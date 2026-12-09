@@ -114,7 +114,7 @@ def nbrs(c, r):
 roadpaths = {
  '西濱快速道路': [(0,8),(0,7),(1,7),(2,6),(2,5),(3,4),(4,4),(5,4),(5,3)],
  '台15線': [(5,3),(6,4),(7,4),(7,5),(8,6),(9,6),(9,7),(9,8),(9,9),(9,10),(8,11),(8,12)],
- '台64線': [(4,4),(4,5),(5,6),(5,7),(6,8),(7,8),(7,9),(8,10),(9,10),(10,10),(10,11)],
+ '台64線': [(4,4),(4,5),(5,6),(5,7),(6,8),(7,8),(7,9),(8,10),(9,10),(10,10),(10,11),(11,12)],
  '台2線': [(6,1),(7,1),(8,2),(8,3),(9,3),(10,4),(10,5),(10,6),(10,7),(11,7),(12,7)],
 }
 for nm, p in roadpaths.items():
@@ -136,6 +136,34 @@ link('ford_guandu', 'ford', '關渡南渡河點', (9,8), (11,8))
 sites['淡江大橋南端'] = tk[0]; sites['淡江大橋北端'] = tk[1]; sites['關渡大橋西端'] = gd[0]; sites['關渡大橋東端'] = gd[1]
 sites['淡水市區'] = (8,3); sites['八里'] = (4,5); sites['灘頭'] = (1,7)
 hexes[tk[1]]['name'] = hexes[tk[1]]['name'] or '沙崙'
+# 南邊與西南邊的都會帶：五股、蘆洲、三重、林口；北邊的淡海新市鎮
+for c, r, nm in [(8,11,'五股'),(9,11,'五股'),(9,10,'蘆洲'),(10,10,'蘆洲'),(10,12,'三重'),(11,12,'三重'),(9,12,'五股'),(3,11,'林口'),(3,12,'林口'),(4,12,'林口'),(2,12,'林口'),(7,0,'淡海新市鎮')]:
+    assert hexes[(c, r)]['t'] not in ('water',), (c, r, hexes[(c, r)]['t'])
+    hexes[(c, r)]['t'] = 'town'; hexes[(c, r)]['name'] = nm
+for k in hexes:
+    if hexes[k]['name'] == '林口台地': hexes[k]['name'] = '林口'
+sites['北出口'] = (12,7); sites['南出口'] = (11,12)
+# 道路的實際走向（依地圖描的近似線，經緯度），畫圖用；橋頭對齊格子中心
+def LL(lo, la): return twd97(lo, la)
+C = lambda c, r: center(c, r)
+road_ll = [
+ ('台61線（西濱快速道路）', 'exp', [LL(121.3330,25.1120), LL(121.3440,25.1215), LL(121.3560,25.1320), LL(121.3690,25.1420), LL(121.3800,25.1490), LL(121.3900,25.1535), LL(121.3990,25.1580), LL(121.4060,25.1625), C(5,3)]),
+ ('台2線', 'rd', [C(6,1), LL(121.4330,25.1750), LL(121.4440,25.1690), LL(121.4540,25.1560), LL(121.4600,25.1400), LL(121.4650,25.1290), C(10,7), LL(121.4950,25.1260), LL(121.5100,25.1280)]),
+ ('台15線', 'rd', [C(5,3), LL(121.4190,25.1580), LL(121.4310,25.1500), LL(121.4420,25.1400), LL(121.4500,25.1290), C(9,7), LL(121.4500,25.1100), LL(121.4400,25.0950), LL(121.4380,25.0850)]),
+ ('台64線', 'rd', [LL(121.3900,25.1535), LL(121.3990,25.1440), LL(121.4100,25.1280), C(6,8), C(7,8), LL(121.4380,25.0980), LL(121.4550,25.0900), LL(121.4750,25.0880), C(11,12)]),
+]
+def chaikin(P, n=3):
+    for _ in range(n):
+        Q = [P[0]]
+        for a, b in zip(P, P[1:]): Q += [(a[0]*0.75+b[0]*0.25, a[1]*0.75+b[1]*0.25), (a[0]*0.25+b[0]*0.75, a[1]*0.25+b[1]*0.75)]
+        P = Q + [P[-1]]
+    return P
+roadlines = []; tunnel = None
+for nm, cls, P in road_ll:
+    sm = chaikin(P); roadlines.append(dict(name=nm, cls=cls, pts=[[round(v, 1) for v in m2px(*q)] for q in sm]))
+    if nm == '台64線':
+        a, b = m2px(*C(6,8)), m2px(*C(7,8)); pa = (a[0]*0.72+b[0]*0.28, a[1]*0.72+b[1]*0.28); pb = (a[0]*0.28+b[0]*0.72, a[1]*0.28+b[1]*0.72)
+        tunnel = dict(a=[round(v, 1) for v in pa], b=[round(v, 1) for v in pb])
 # 兩岸：以淡水河中心線判斷每格在南岸（A）或北岸（B）；基隆河以南、淡水河以東的社子一帶不開放（void）
 def side(e, n, pts):
     P = [twd97(lo, la) for lo, la, w in pts]; best = None; bd = 1e18
@@ -204,7 +232,7 @@ print('tex3 kb', len(b3.getvalue())//1024, 'hm2', fw, fh, 'zmax', float(Zb.max()
 buf = io.BytesIO(); img.convert('RGB').save(buf, 'JPEG', quality=72, optimize=True)
 data = dict(cols=COLS, rows=ROWS, hexW=W/1000*PXKM, hexS=S/1000*PXKM, imgW=IMGW, imgH=IMGH,
             hexes=[hexes[k] for k in sorted(hexes, key=lambda k: (k[1], k[0]))], links=links,
-            sites={k: list(v) for k, v in sites.items()}, roads={k: [list(x) for x in v] for k, v in roadpaths.items()}, blocked=blocked, hm=hm, hm2=hm2, geo=dict(e0=E0, n1=N1, mpp=1000/PXKM),
+            sites={k: list(v) for k, v in sites.items()}, roads={k: [list(x) for x in v] for k, v in roadpaths.items()}, blocked=blocked, hm=hm, hm2=hm2, roadlines=roadlines, tunnel=tunnel, geo=dict(e0=E0, n1=N1, mpp=1000/PXKM),
             img='data:image/jpeg;base64,'+base64.b64encode(buf.getvalue()).decode())
 open(OUT, 'w', encoding='utf-8').write('window.MAPDATA = '+json.dumps(data, ensure_ascii=False, separators=(',', ':'))+';\n')
 print('img', IMGW, IMGH, 'jpeg kb', len(buf.getvalue())//1024, 'hexes', len(hexes))

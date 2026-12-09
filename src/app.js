@@ -21,6 +21,7 @@ const CARDS = {
   blow: ['炸橋的兩難', '炸掉橋，對方過不來，自己的預備隊也過不去——台北港告急時就沒辦法增援。太早炸是自斷手腳，太晚炸橋就落入對方手中。'],
   blowlate: ['太晚了', '對方已經占住橋頭，橋炸不掉了。什麼時候該下決心，是守方最難的判斷。'],
   zoc: ['接敵就停', '部隊走進緊鄰對方的格子，就必須停下來——不能從對方眼前大搖大擺地穿過去。所以少數部隊守住要點，就能擋住一整段正面；想通過，要先把它打垮或壓制。', '薩賓《模擬戰爭》第五章：控制區'],
+  exit: ['兩條進台北的路', '北線：拿下港口，沿台61線過淡江大橋，再走台2線經淡水、竹圍、關渡到北投，沿途城鎮少、路又直。南線：穿過五股、蘆洲、三重的都會區，每一格市區都要花雙倍力氣，守軍又有掩蔽。所以淡江大橋通車後，河口這一段才變得這麼關鍵。'],
   ford: ['渡河', '沒有橋也能過河，但紅軍只有步兵營可以強渡，而且渡河時完全暴露。藍軍則要有工兵在渡河點才能過河。'],
   airdef: ['防空', '空中支援飛進對方防空涵蓋的範圍，有一半機會被攔截。藍軍的防空在淡水與關渡，紅軍的防空跟著灘頭與港口。'],
   port: ['港口是重心', '紅軍占住台北港之後，重裝營會一個接一個從港口上岸；連續控制幾個回合，藍軍就再也趕不走了。所以整場戰鬥的重心在港口：紅軍要搶、要守住，藍軍要頂住或趁早奪回。'],
@@ -60,7 +61,7 @@ function runTurn() {
 }
 
 // ---------- 下令 ----------
-const myUnits = () => st.S.units.filter(u => u.side === st.side && u.str > 0);
+const myUnits = () => st.S.units.filter(u => u.side === st.side && u.str > 0 && !u.out);
 const ord = () => st.O[st.side];
 const supLeft = t => st.S.sup[st.side][t] - ord().support.filter(s => s.type === t).length;
 function supTarget(k) {
@@ -166,7 +167,7 @@ function hexAt(px, py) {
 function unitSlots() {
   const S = st.S, plan = st.view === 'plan', out = [], by = {};
   const sel = plan && !st.pend && st.sel && S.units.find(x => x.id === st.sel), tg = sel && !sel.off ? G.options(S, sel).attack : [];
-  for (const u of S.units) { if (u.str > 0 && !u.off) (by[u.k] = by[u.k] || []).push(u); }
+  for (const u of S.units) { if (u.str > 0 && !u.off && !u.out) (by[u.k] = by[u.k] || []).push(u); }
   for (const k of Object.keys(by)) by[k].forEach((u, i) => { const c = ctr(k), T = TYPES[u.type];
     out.push({ id: u.id, k, side: u.side, type: u.type, ch: T.ch, str: u.str, max: T.str, exposed: u.exposed, sel: st.sel === u.id, has: !!(plan && u.side === st.side && ord().units[u.id]), slot: i, n: by[k].length, px: c[0], py: c[1], tgt: u.side !== st.side && tg.includes(k) }); });
   return out;
@@ -195,11 +196,13 @@ function mapLayers(flat) {
     if (st.hi.includes(k)) { cls += ' hi'; on = true; }
     const p = '<polygon class="' + cls + '" points="' + hexPts(k) + '"/>'; if (on) top += p; else s += p;
   }
-  for (const n of Object.keys(MAP.roads)) { const pts = MAP.roads[n].map(p => ctr(G.K(p[0], p[1])).map(v => v.toFixed(1)).join(',')).join(' '); s += '<polyline class="rdc" points="' + pts + '"/><polyline class="rd" points="' + pts + '"/>'; }
+  for (const r of MAP.roadlines) { const pts = r.pts.map(p => p.join(',')).join(' '); s += r.cls === 'exp' ? '<polyline class="rdc exp" points="' + pts + '"/><polyline class="rd exp" points="' + pts + '"/><polyline class="rdm" points="' + pts + '"/>' : '<polyline class="rdc" points="' + pts + '"/><polyline class="rd" points="' + pts + '"/>'; }
+  { const t = MAP.tunnel; s += '<line class="tun0" x1="' + t.a[0] + '" y1="' + t.a[1] + '" x2="' + t.b[0] + '" y2="' + t.b[1] + '"/><line class="tun" x1="' + t.a[0] + '" y1="' + t.a[1] + '" x2="' + t.b[0] + '" y2="' + t.b[1] + '"/>'; }
   s += top;
   for (const l of Object.values(LINKS)) {
     const a = ctr(l.a), b = ctr(l.b), L = S.links[l.id], mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2;
     if (l.type === 'ford') { s += '<line class="fordl" x1="' + a[0] + '" y1="' + a[1] + '" x2="' + b[0] + '" y2="' + b[1] + '"/>' + (flat ? '<text class="lk ford" x="' + mx + '" y="' + (my - 8) + '">渡河點</text>' : ''); continue; }
+    if (l.type === 'tunnel') { if (flat) s += '<text class="lk ' + L.state + '" x="' + mx + '" y="' + (my - 14) + '">' + l.name + (L.state === 'blocked' ? '（阻絕）' : '') + '</text>'; continue; }
     if (flat || l.type !== 'bridge') s += '<line class="lk-case" x1="' + a[0] + '" y1="' + a[1] + '" x2="' + b[0] + '" y2="' + b[1] + '"/><line class="lk-' + L.state + '" x1="' + a[0] + '" y1="' + a[1] + '" x2="' + b[0] + '" y2="' + b[1] + '"/>';
     const label = l.name + (L.state === 'blocked' ? '（阻絕）' : L.state === 'blown' ? '（已炸毀）' : (L.primed ? '（已備爆破）' : ''));
     if (flat) s += '<text class="lk ' + L.state + (L.primed ? ' primed' : '') + '" x="' + mx + '" y="' + (my - 14) + '">' + label + '</text>';
@@ -208,7 +211,7 @@ function mapLayers(flat) {
   for (const o of OBJ) { if (!o.win) continue; const [x, y] = ctr(o.k), t = o.win === 'port' ? '港 ' + S.portHeld + '/' + S.portTurns : '橋頭';
     s += '<g class="obj c-' + S.control[o.k] + '"><rect x="' + (x - 30) + '" y="' + (y - 53) + '" width="60" height="22" rx="6"/><text x="' + x + '" y="' + (y - 36) + '">' + t + '</text></g>'; }
   if (flat) for (const h of MAP.hexes) { if (!h.name || h.t === 'water') continue; const [x, y] = ctr(G.K(h.c, h.r)); s += '<text class="pn" x="' + x + '" y="' + (y + 49) + '">' + esc(h.name) + '</text>'; }
-  if (flat) { const [x, y] = ctr(SITE.exit); s += '<text class="pn exit" x="' + (x + 6) + '" y="' + (y - 34) + '">往台北 ➜</text>'; }
+  if (flat) for (const e of G.EXITS) { const [x, y] = ctr(e); s += '<text class="pn exit" x="' + (x - 4) + '" y="' + (y - 34) + '">往台北 ➜</text>'; }
   if (plan) s += orderMarks(ord(), st.side, S);
   if ((st.view === 'result' || st.view === 'over' || st.view === 'host') && st.lastO && !(st.view === 'host' && net.phase === 'plan')) { const fp = {}; (st.before || []).forEach(b => { fp[b.id] = b.k; }); s += '<g class="past">' + orderMarks(st.lastO.blue, 'blue', S, fp) + orderMarks(st.lastO.red, 'red', S, fp) + '</g>'; }
   if (!flat) return s;
@@ -233,14 +236,16 @@ function drawMap() {
   $('#mapctl').innerHTML = (V3 ? btn('cam', 'mode', use3 ? '改成平面' : '改成立體') : '') + (use3 ? btn('cam', 'l', '⟲') + btn('cam', 'r', '⟳') + btn('cam', 'up', '俯') + btn('cam', 'down', '仰') + btn('cam', 'in', '＋') + btn('cam', 'out', '－') + btn('cam', 'reset', '回正') : '');
   $('#maptip').textContent = use3 ? '拖曳：旋轉　滾輪或兩指：縮放　右鍵或兩指拖曳：平移' : '';
   $('#maptip').style.display = use3 ? '' : 'none';
-  $('#maplegend').innerHTML = (use3 ? '' : '<span><i class="lt"></i>市區</span><span><i class="lp"></i>港區</span>') + '<span><i class="lr"></i>道路</span><span><i class="lf"></i>渡河點</span><span><i class="le"></i>暴露</span>';
+  $('#maplegend').innerHTML = (use3 ? '' : '<span><i class="lt"></i>市區</span><span><i class="lp"></i>港區</span>') + '<span><i class="lr"></i>道路</span><span><i class="lu"></i>隧道</span><span><i class="lf"></i>渡河點</span><span><i class="le"></i>暴露</span>';
   if (use3) {
     V3.setOverlay('<svg xmlns="http://www.w3.org/2000/svg" width="' + MAP.imgW + '" height="' + MAP.imgH + '" viewBox="0 0 ' + MAP.imgW + ' ' + MAP.imgH + '"><style>' + window.MAPCSS + '</style>' + mapLayers(false) + '</svg>');
     V3.setUnits(unitSlots()); V3.setLinks(S.links);
-    const lb = MAP.hexes.filter(h => h.name && h.t !== 'water').map(h => { const c = ctr(G.K(h.c, h.r)); return { text: h.name, x: c[0], y: c[1] }; });
+    const seenN = {}, lb = MAP.hexes.filter(h => h.name && h.t !== 'water' && !seenN[h.name] && (seenN[h.name] = 1)).map(h => { const c = ctr(G.K(h.c, h.r)); return { text: h.name, x: c[0], y: c[1] }; });
+    for (const e of G.EXITS) { const c = ctr(e); lb.push({ text: '往台北 ➜', x: c[0], y: c[1] - 70, big: true, color: '#b00020', up: 0.5 }); }
+    lb.push({ text: '台61線', x: MAP.roadlines[0].pts[20][0], y: MAP.roadlines[0].pts[20][1] - 40, color: '#7a4a00' });
     for (const l of Object.values(LINKS)) { const a = ctr(l.a), b = ctr(l.b), L = S.links[l.id];
       if (l.type === 'ford') lb.push({ text: '渡河點', x: (a[0] + b[0]) / 2, y: (a[1] + b[1]) / 2 - 40, color: '#0b4f86' });
-      else lb.push({ text: l.name + (L.state === 'blocked' ? '（阻絕）' : L.state === 'blown' ? '（已炸毀）' : (L.primed ? '（已備爆破）' : '')), x: (a[0] + b[0]) / 2, y: (a[1] + b[1]) / 2 - 42, big: true, dark: true, color: L.state === 'blown' ? '#ff8a80' : (L.state === 'blocked' ? '#ffb347' : (L.primed ? '#ffd866' : '#ffffff')), up: l.type === 'bridge' ? 0.5 : 0.1 }); }
+      else lb.push({ text: l.name + (L.state === 'blocked' ? '（阻絕）' : L.state === 'blown' ? '（已炸毀）' : (L.primed ? '（已備爆破）' : '')), x: (a[0] + b[0]) / 2, y: (a[1] + b[1]) / 2 - 42 - (l.id === 'tamkang' ? 30 : 0), big: true, dark: true, color: L.state === 'blown' ? '#ff8a80' : (L.state === 'blocked' ? '#ffb347' : (L.primed ? '#ffd866' : '#ffffff')), up: l.id === 'tamkang' ? 1.25 : (l.type === 'bridge' ? 0.55 : 0.3) }); }
     V3.setLabels(lb); V3.resize();
   } else svg.innerHTML = mapLayers(true);
 }
@@ -259,6 +264,7 @@ function scoreBox() {
   return '<div class="score"><div class="row"><b>第 ' + Math.min(S.turn, G.TURNS) + ' / ' + G.TURNS + ' 回合</b><span class="dim">紅軍達成任一項就獲勝</span></div>'
     + '<div class="goal"><b>①</b>連續 ' + S.portTurns + ' 回合控制台北港 ' + pp + '</div>'
     + '<div class="goal"><b>②</b>同時控制兩座橋的北岸橋頭' + dot(SITE.tkN) + '淡江' + dot(SITE.gdE) + '關渡</div>'
+    + '<div class="goal"><b>③</b>' + G.EXIT_NEED + ' 個單位從「往台北」出口突破 ' + [0, 1].map(i => '<i class="pp' + (i < S.exited ? ' on' : '') + '"></i>').join('') + '</div>'
     + '<div class="dim">藍軍撐過 ' + G.TURNS + ' 回合就獲勝。</div></div>';
 }
 function orderText(S, u, o) {
@@ -338,7 +344,8 @@ function menuHtml() {
     + '<div class="mrow">' + btn('start', 'hot', '<b>兩組對抗（同一台裝置輪流）</b><small>藍軍先下令，再換紅軍，同時結算</small>', 'm') + btn('start', 'demo', '<b>看電腦示範一局</b><small>雙方都由電腦下令</small>', 'm') + '</div>'
     + '<div class="mrow">' + (window.FIREBASE_CONFIG || Q.get('be') === 'local' ? btn('h_open', null, '<b>連線對抗：老師開房間</b><small>紅藍兩組各用一台裝置，掃 QR 碼加入</small>', 'm host') : '<div class="dim">連線對抗（兩組各用一台裝置）要從正式網址開啟才能使用。</div>') + '</div>'
     + '<div class="rules"><h3>三條規則</h3><ol><li><b>暴露就會被打。</b>走大路快，但會暴露；遠程火力只打得到暴露的部隊。</li><li><b>先壓制，再突擊。</b>被火力壓制的部隊不能還手，這時候攻擊效果加倍。</li><li><b>留預備隊，等對方深入再逆襲。</b>紅軍離灘頭和港口越遠，藍軍的反擊越有力。</li></ol>'
-    + '<h3>怎麼分勝負</h3><p>紅軍在 10 回合內達成下面任何一項就獲勝，否則藍軍獲勝：</p><ol><li><b>連續 3 回合控制台北港。</b>港口一到手，後續兵力就會源源不絕上岸。</li><li><b>同時控制淡江大橋北端與關渡大橋東端。</b>兩座橋的北岸橋頭都被拿下，淡水的藍軍就被前後包圍。</li></ol></div>'
+    + '<h3>怎麼分勝負</h3><p>紅軍在 10 回合內達成下面任何一項就獲勝，否則藍軍獲勝：</p><ol><li><b>連續 3 回合控制台北港。</b>港口一到手，後續兵力就會源源不絕上岸。</li><li><b>同時控制淡江大橋北端與關渡大橋東端。</b>兩座橋的北岸橋頭都被拿下，淡水的藍軍就被前後包圍。</li><li><b>2 個單位從「往台北」的出口突破。</b>北線走淡水、關渡到北投；南線要穿過五股、蘆洲的都會區。</li></ol>'
+    + '<h3>為什麼是這裡</h3><p>以前從河口南岸進台北，要穿過五股、新莊、三重的密集市區才到得了橋，一路被城鎮拖住。淡江大橋接通之後，拿下台北港的一方可以沿台61線直接過河，從淡水、關渡這條城鎮少得多的路往台北去。所以港口、台61線和淡江大橋，是這一局雙方都要搶的三樣東西；守方什麼時候設阻絕、什麼時候炸橋，是最難的決定。</p></div>'
     + '<p class="dim">這是為教學設計的假想情境，雙方是不具名的紅軍與藍軍。</p></div>';
 }
 function render() {
@@ -359,7 +366,7 @@ function render() {
   if (st.view !== 'menu') drawMap();
 }
 function helpHtml() {
-  return '<div class="box help"><b>怎麼下命令</b><ul><li>點自己的棋子，地圖會亮起可以去的格子：綠色是利用地形（一回合 1 到 2 格，不暴露），黃色是走大路（沿道路最多 4 格，會暴露），紅色是可以攻擊的對手。</li><li>一格最多站兩個單位。選了棋子之後點另一個自己人所在、亮起來的格子，就是前往會合；想改選別的棋子，用右邊的清單最穩。</li><li>車輛（戰車、機步、重裝）走得比步兵快：利用地形 3 點移動力、走大路 6 格；步兵是 2 點、4 格。進市區或山地要花 2 點。</li><li>接敵就停：走進緊鄰對方的格子必須停下，不能從對方旁邊穿過去。</li><li>攻擊也可以用右邊的「攻擊 →」按鈕下令，不一定要在地圖上點。</li><li>攻擊不會自動前進：把守軍打垮後，下一回合要再下令走進去才算占領。</li><li>棋子下方的圓點是兵力，歸零就退出。黃色虛線圈表示暴露。</li><li>遠程火力和空中支援只打得到暴露的部隊，一次打一個單位。對方躲在掩蔽裡時，要先派無人機偵察。</li><li>工兵可以在橋頭兩格內設阻絕、撤阻絕；藍軍工兵還能準備爆破。</li><li>雙方下完命令後同時結算：引爆 → 偵察 → 火力 → 移動 → 交戰 → 工兵作業。</li></ul>'
+  return '<div class="box help"><b>怎麼下命令</b><ul><li>點自己的棋子，地圖會亮起可以去的格子：綠色是利用地形（一回合 1 到 2 格，不暴露），黃色是走大路（沿道路最多 4 格，會暴露），紅色是可以攻擊的對手。</li><li>一格最多站兩個單位。選了棋子之後點另一個自己人所在、亮起來的格子，就是前往會合；想改選別的棋子，用右邊的清單最穩。</li><li>車輛（戰車、機步、重裝）走得比步兵快：利用地形 3 點移動力、走大路 6 格；步兵是 2 點、4 格。進市區或山地要花 2 點。</li><li>接敵就停：走進緊鄰對方的格子必須停下，不能從對方旁邊穿過去。</li><li>走大路穿過市區，一格算兩格；所以南邊的都會區走起來很慢。</li><li>炸橋要兩步：工兵先在橋頭兩格內花一回合「準備爆破」，之後的回合才能下令引爆；對方只要占住任一端橋頭就炸不了。</li><li>攻擊也可以用右邊的「攻擊 →」按鈕下令，不一定要在地圖上點。</li><li>攻擊不會自動前進：把守軍打垮後，下一回合要再下令走進去才算占領。</li><li>棋子下方的圓點是兵力，歸零就退出。黃色虛線圈表示暴露。</li><li>遠程火力和空中支援只打得到暴露的部隊，一次打一個單位。對方躲在掩蔽裡時，要先派無人機偵察。</li><li>工兵可以在橋頭兩格內設阻絕、撤阻絕；藍軍工兵還能準備爆破。</li><li>雙方下完命令後同時結算：引爆 → 偵察 → 火力 → 移動 → 交戰 → 工兵作業。</li></ul>'
     + '<div class="dim">市區、港區、山地有掩蔽：躲在裡面被攻擊時損失減半，但進去要多花力氣；裝甲單位打市區效果減半，打開闊地加成。</div></div>';
 }
 document.addEventListener('click', e => {
@@ -505,6 +512,6 @@ async function netInit() {
   }, 1000);
   render();
 }
-window.TS = { st, G, AI, start, act, onHex, net };
+window.TS = { st, G, AI, start, act, onHex, net, view: o => V3 && V3.view(o) };
 if (ONLINE) netInit(); else render();
 })();

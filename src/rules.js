@@ -23,7 +23,8 @@ function makeGame(MAP) {
   const linkBetween = (a, b, type) => Object.values(LINKS).find(l => (!type || l.type === type) && ((l.a === a && l.b === b) || (l.a === b && l.b === a)));
   const st = n => K(MAP.sites[n][0], MAP.sites[n][1]);
   const SITE = { port: st('台北港'), tkS: st('淡江大橋南端'), tkN: st('淡江大橋北端'), gdW: st('關渡大橋西端'), gdE: st('關渡大橋東端'),
-    tamsui: st('淡水市區'), guanyin: st('觀音山'), beach: st('灘頭'), exit: '12,7' };
+    tamsui: st('淡水市區'), guanyin: st('觀音山'), beach: st('灘頭'), exit: st('北出口'), exitS: st('南出口') };
+  const EXITS = [SITE.exit, SITE.exitS], EXIT_NEED = 2;
   // 關鍵地點。win: 'port' 連續控制即獲勝；win: 'bridge' 兩處同時控制即獲勝
   const OBJ = [
     { k: SITE.port, name: '台北港', win: 'port' }, { k: SITE.tkN, name: '淡江大橋北端', win: 'bridge' }, { k: SITE.gdE, name: '關渡大橋東端', win: 'bridge' },
@@ -57,17 +58,17 @@ function makeGame(MAP) {
     add('red', 'inf', '1,7', '步兵一營'); add('red', 'inf', '2,6', '步兵二營'); add('red', 'inf', '0,7', '步兵三營');
     add('red', 'arm', '0,8', '戰車營'); add('red', 'eng', '1,8', '工兵連'); add('red', 'air', null, '機降營', true);
     add('blue', 'gar', SITE.port, '守備一營'); add('blue', 'gar', SITE.tkS, '守備二營'); add('blue', 'gar', SITE.tamsui, '守備三營');
-    add('blue', 'mech', SITE.tkN, '機步營'); add('blue', 'arm', SITE.gdE, '戰車營'); add('blue', 'eng', SITE.tkN, '工兵連');
+    add('blue', 'gar', '9,10', '守備四營'); add('blue', 'mech', SITE.tkN, '機步營'); add('blue', 'arm', SITE.gdE, '戰車營'); add('blue', 'eng', SITE.tkN, '工兵連');
     const links = {}; Object.keys(LINKS).forEach(id => { links[id] = { state: 'open', primed: false }; });
     const control = {}; OBJ.forEach(o => { control[o.k] = 'blue'; });
     const sup = opt.sup || { red: { recon: 2, fire: 2, air: 1 }, blue: { recon: 2, fire: 3, air: 1 } };
-    return { turn: 1, over: null, rf: opt.rf || 1, portTurns: opt.portTurns || PORT_TURNS, units: U, links, control, sup: JSON.parse(JSON.stringify(sup)), portHeld: 0, reinf: 0, seed: (seed >>> 0) || 1,
+    return { turn: 1, over: null, exited: 0, rf: opt.rf || 1, portTurns: opt.portTurns || PORT_TURNS, units: U, links, control, sup: JSON.parse(JSON.stringify(sup)), portHeld: 0, reinf: 0, seed: (seed >>> 0) || 1,
       stats: { loss: { red: 0, blue: 0 }, blown: [], objTurn: {}, hist: [], counter: 0, wasted: { red: 0, blue: 0 }, hitExposed: { red: 0, blue: 0 } }, ai: {} };
   }
   function rnd(S) { let t = (S.seed += 0x6D2B79F5) >>> 0; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }
-  const alive = (S, side) => S.units.filter(u => u.str > 0 && !u.off && (!side || u.side === side));
-  const unitsAt = (S, k) => S.units.filter(u => u.str > 0 && !u.off && u.k === k);
-  const unitAt = (S, k) => S.units.find(u => u.str > 0 && !u.off && u.k === k);
+  const alive = (S, side) => S.units.filter(u => u.str > 0 && !u.off && !u.out && (!side || u.side === side));
+  const unitsAt = (S, k) => S.units.filter(u => u.str > 0 && !u.off && !u.out && u.k === k);
+  const unitAt = (S, k) => S.units.find(u => u.str > 0 && !u.off && !u.out && u.k === k);
   // 這一格還容得下 side 的單位嗎（不能有對方，己方最多兩個）
   const room = (S, k, side) => { const a = unitsAt(S, k); return !a.length || (a[0].side === side && a.length < STACK); };
   const score = S => OBJ.filter(o => o.win && S.control[o.k] === 'red').length;
@@ -99,6 +100,7 @@ function makeGame(MAP) {
   }
   // 接敵：這一格緊鄰對方部隊（隔著河不算，橋通著才算）。走進接敵的格子就必須停下
   const contact = (S, k, side) => steps(S, k, 'normal').some(x => { const e = unitAt(S, x.to); return e && e.side !== side; });
+  const roadCost = k => H[k].t === 'town' ? 2 : 1;      // 走大路穿過市區，一格算兩格
   const enterCost = k => cover(k) && H[k].t !== 'port' ? 2 : 1;
   function canFord(S, u) {
     const out = [];
@@ -131,12 +133,13 @@ function makeGame(MAP) {
     }
     // 走大路：沿幹道步兵最多 4 格、車輛最多 6 格；同樣接敵就停
     if (H[u.k].road) {
-      const seen = { [u.k]: 1 }, q2 = [[u.k, []]];
+      const seen = { [u.k]: 0 }, q2 = [[u.k, [], 0]];
       while (q2.length) {
-        const [k, p] = q2.shift(); if (p.length >= T.road) continue;
+        const [k, p, c] = q2.shift();
         for (const s of steps(S, k, 'road')) {
-          if (seen[s.to] || enemyAt(s.to)) continue;
-          seen[s.to] = 1; const np = p.concat(s.to); o.road[s.to] = np; if (!contact(S, s.to, u.side)) q2.push([s.to, np]);
+          const nc = c + roadCost(s.to);
+          if (nc > T.road || enemyAt(s.to) || (seen[s.to] !== undefined && seen[s.to] <= nc)) continue;
+          seen[s.to] = nc; const np = p.concat(s.to); o.road[s.to] = np; if (!contact(S, s.to, u.side)) q2.push([s.to, np, nc]);
         }
       }
     }
@@ -208,7 +211,7 @@ function makeGame(MAP) {
     for (const side of ['blue', 'red']) for (const id of Object.keys(O[side].units)) {
       const o = O[side].units[id], u = byId(id); if (!u || u.side !== side) continue;
       if ((o.type === 'move' || o.type === 'road') && !u.off && Array.isArray(o.path) && o.path.length)
-        movers.push({ u, path: o.path.slice(0, o.type === 'road' ? TYPES[u.type].road : 3), i: 0, mode: o.type === 'road' ? 'road' : 'normal', mp: TYPES[u.type].mp, done: false });
+        movers.push({ u, path: o.path.slice(0, o.type === 'road' ? TYPES[u.type].road : 3), i: 0, mode: o.type === 'road' ? 'road' : 'normal', mp: TYPES[u.type].mp, rc: TYPES[u.type].road, done: false });
       if (o.type === 'ford' && !u.off) { const f = canFord(S, u).find(x => x.link === o.link); if (f) movers.push({ u, path: [f.to], i: 0, mode: 'ford', mp: 2, done: false }); }
     }
     movers.sort((a, b) => a.path.length - b.path.length || (a.u.side === 'blue' ? -1 : 1));
@@ -231,10 +234,11 @@ function makeGame(MAP) {
             const ok = steps(S, u.k, m.mode).some(s => s.to === nx);
             if (!ok) { m.done = true; if (m.mode === 'road' && linkBetween(u.k, nx, 'tunnel')) { u.nx = '被擋在隧道口'; log('stop', uname(u) + '被擋在觀音山隧道口。', [u.k], 'block'); } continue; }
             if (m.mode === 'normal') { const c = enterCost(nx); if (m.i > 0 && c > m.mp) { m.done = true; continue; } m.mp -= c; }
+            if (m.mode === 'road') { const c = roadCost(nx); if (c > m.rc) { m.done = true; continue; } m.rc -= c; }
           }
           const occ = unitsAt(S, nx);
           if (occ.length && occ[0].side !== u.side) { m.done = true; log('stop', uname(u) + '前進時遇到' + uname(occ[0]) + '，停在' + hexName(u.k) + '。', [u.k]); continue; }
-          if (occ.length >= STACK) { if (m.mode === 'normal') m.mp += enterCost(nx); m.full = nx; continue; }
+          if (occ.length >= STACK) { if (m.mode === 'normal') m.mp += enterCost(nx); if (m.mode === 'road') m.rc += roadCost(nx); m.full = nx; continue; }
           u.k = nx; m.i++; u.moved = true; moved.add(m); prog = true;
           if (m.mode === 'road') u.nx = '走大路';
           if (m.mode !== 'ford' && m.i < m.path.length && contact(S, nx, u.side)) { m.done = true; m.met = true; }
@@ -316,6 +320,10 @@ function makeGame(MAP) {
         log('control', SIDE[u.side] + (u.side === 'red' ? '占領' : '奪回') + o.name + '。', [o.k], u.side === 'red' && o.k === SITE.port ? 'port' : null);
       }
     }
+    for (const u of alive(S, 'red')) {
+      if (!EXITS.includes(u.k)) continue;
+      u.out = true; S.exited++; log('exit', uname(u) + '從' + hexName(u.k) + '突破，往台北市區前進（已有 ' + S.exited + ' 個單位突破，滿 ' + EXIT_NEED + ' 個紅軍就獲勝）。', [u.k], 'exit');
+    }
     if (S.control[SITE.port] === 'red') S.portHeld++; else S.portHeld = 0;
     if (S.portHeld >= 2 && S.portHeld < S.portTurns && S.reinf < 4) {
       const spot = [SITE.port].concat(nbrs(SITE.port)).find(k => land(k) && room(S, k, 'red'));
@@ -326,16 +334,17 @@ function makeGame(MAP) {
     }
     if (S.portHeld > 0 && S.portHeld < S.portTurns) log('port', '紅軍已連續 ' + S.portHeld + ' 回合控制台北港（滿 ' + S.portTurns + ' 回合就獲勝）。', [SITE.port]);
     S.stats.hist.push({ turn: S.turn, port: S.portHeld, keys: score(S), lossR: S.stats.loss.red, lossB: S.stats.loss.blue });
-    if (S.portHeld >= S.portTurns) S.over = { winner: 'red', how: 'port', why: '紅軍連續 ' + S.portTurns + ' 回合控制台北港，後續兵力源源不絕上岸，藍軍已經無法逆轉。', turn: S.turn };
+    if (S.exited >= EXIT_NEED) S.over = { winner: 'red', how: 'exit', why: '紅軍有 ' + S.exited + ' 個單位突破防線，往台北市區前進。', turn: S.turn };
+    else if (S.portHeld >= S.portTurns) S.over = { winner: 'red', how: 'port', why: '紅軍連續 ' + S.portTurns + ' 回合控制台北港，後續兵力源源不絕上岸，藍軍已經無法逆轉。', turn: S.turn };
     else if (S.control[SITE.tkN] === 'red' && S.control[SITE.gdE] === 'red') S.over = { winner: 'red', how: 'bridge', why: '紅軍同時控制兩座橋的北岸橋頭，淡水一帶的藍軍被前後包圍。', turn: S.turn };
-    else if (!S.units.some(u => u.side === 'red' && u.str > 0)) S.over = { winner: 'blue', how: 'wipe', why: '紅軍已無可用兵力。', turn: S.turn };
+    else if (!S.units.some(u => u.side === 'red' && u.str > 0 && !u.out)) S.over = { winner: 'blue', how: 'wipe', why: '紅軍已無可用兵力。', turn: S.turn };
     else if (S.turn >= TURNS) S.over = { winner: 'blue', how: 'time', why: '藍軍撐過 ' + TURNS + ' 回合，紅軍沒有在時限內達成任何一個目標。', turn: S.turn };
     if (S.over) log('over', (S.over.winner === 'red' ? '紅軍獲勝：' : '藍軍獲勝：') + S.over.why, []);
     else S.turn++;
     return ev;
   }
 
-  return { MAP, H, K, P, LINKS, SITE, OBJ, TYPES, SIDE, PORT_TURNS, STACK, TURNS, RANGE, ADR, unitsAt, room, other, nbrs, dist, land, cover, steps, options, canFord, enterCost,
+  return { MAP, H, K, P, LINKS, SITE, OBJ, TYPES, SIDE, EXITS, EXIT_NEED, roadCost, PORT_TURNS, STACK, TURNS, RANGE, ADR, unitsAt, room, other, nbrs, dist, land, cover, steps, options, canFord, enterCost,
     newState, resolve, emptyOrders, alive, unitAt, score, engLinks, contact, anchors, inAD, inFireRange, farFromBase, hexName, uname, linkBetween, rnd };
 }
 root.makeGame = makeGame;

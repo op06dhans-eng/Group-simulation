@@ -132,3 +132,4 @@ button.m.host{background:#2e5d4a;border-color:#5fc48a}
 .v-menu #maplegend,.v-lobbybig #maplegend{display:none}
 button.atkb{border-color:#ff2a1f;background:#5c1b17}
 button.fordb{border-color:#0d8fe0;background:#123a55}
+#maplegend .lu{height:.5rem;background:repeating-linear-gradient(90deg,#bdbdbd 0 5px,#1d1d1d 5px 10px);border:1px solid #1d1d1d;border-radius:0}

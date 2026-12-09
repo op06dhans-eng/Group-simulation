@@ -105,25 +105,83 @@ function make3D(el, MAP, cb) {
   }
   function setLinks(st) { for (const id of Object.keys(bridges)) { const s = st[id] || {}; bridges[id].mid.visible = s.state !== 'blown'; bridges[id].bar.visible = s.state === 'blocked'; } render(); }
 
-  // ---------- 部隊模型 ----------
-  const SIDE = { red: { main: 0xc23a30, dark: 0x7d221c, base: 0xd9534a }, blue: { main: 0x2f66b8, dark: 0x1b3f78, base: 0x4d86d6 } };
-  const HEAD = new T.SphereGeometry(0.022, 8, 6), CYL = new T.CylinderGeometry(1, 1, 1, 10);
-  function soldier(g, c, x, z) { box(g, 0.04, 0.05, 0.03, 0x3a3f38, x, 0.075, z); box(g, 0.05, 0.06, 0.035, c.main, x, 0.13, z); const h = new T.Mesh(HEAD, LAM(c.dark)); h.position.set(x, 0.18, z); h.castShadow = true; g.add(h); }
-  function cyl(g, r, len, c, x, y, z, axis) { const m = new T.Mesh(CYL, LAM(c)); m.scale.set(r, len, r); if (axis === 'x') m.rotation.z = Math.PI / 2; if (axis === 'z') m.rotation.x = Math.PI / 2; m.position.set(x, y, z); m.castShadow = true; g.add(m); return m; }
-  function tank(g, c, k) {
-    box(g, 0.34 * k, 0.05, 0.05, 0x2b2d2a, 0, 0.075, -0.085 * k); box(g, 0.34 * k, 0.05, 0.05, 0x2b2d2a, 0, 0.075, 0.085 * k);
-    box(g, 0.32 * k, 0.06, 0.15 * k, c.main, 0, 0.11, 0); box(g, 0.15 * k, 0.055, 0.12 * k, c.dark, -0.02 * k, 0.165, 0); cyl(g, 0.012 * k, 0.24 * k, c.dark, 0.16 * k, 0.168, 0, 'x');
+  const SIDE = { red: { main: 0xc23a30, dark: 0x7d221c, lite: 0xe0685f }, blue: { main: 0x2f66b8, dark: 0x1b3f78, lite: 0x6a9be0 } };
+  const HEAD = new T.SphereGeometry(0.02, 8, 6), HELM = new T.SphereGeometry(0.024, 8, 5, 0, Math.PI * 2, 0, Math.PI / 2), CYL = new T.CylinderGeometry(1, 1, 1, 12), DARK = 0x2a2c2a, STEEL = 0x4a4f54;
+  // 隧道口：台64線鑽進觀音山的兩個洞口
+  {
+    const t = MAP.tunnel, ax = t.a[0] / 100, az = t.a[1] / 100, bx = t.b[0] / 100, bz = t.b[1] / 100, ang = -Math.atan2(bz - az, bx - ax);
+    for (const [x, z, dir] of [[ax, az, 1], [bx, bz, -1]]) {
+      const g = new T.Group(), y = heightAt(x, z); g.position.set(x, y - 0.02, z); g.rotation.y = ang;
+      box(g, 0.05, 0.2, 0.3, 0x8d8f92, 0, 0.1, 0); box(g, 0.07, 0.05, 0.34, 0xb9bcc0, 0, 0.21, 0); box(g, 0.052, 0.13, 0.16, 0x111111, -0.004 * dir, 0.065, 0);
+      box(g, 0.25, 0.012, 0.14, 0x3a3a3a, -0.13 * dir, 0.02, 0); scene.add(g);
+    }
   }
+  // 外海的船：兩艘登陸艦靠近灘頭，兩艘護衛的軍艦在外圍（裝飾用，不是棋子）
+  {
+    const ship = (k, type, rot) => {
+      const [x, z] = hexXZ(k), g = new T.Group(); g.position.set(x, 0.012, z); g.rotation.y = rot;
+      if (type === 'lst') {       // 登陸艦：方頭、平甲板、艦尾有艦橋
+        box(g, 0.62, 0.07, 0.16, 0x7d858c, 0, 0.035, 0); box(g, 0.1, 0.09, 0.16, 0x8f979e, 0.31, 0.045, 0); box(g, 0.14, 0.11, 0.13, 0xa7aeb4, -0.2, 0.125, 0); box(g, 0.05, 0.05, 0.09, 0xa7aeb4, -0.2, 0.2, 0);
+        box(g, 0.012, 0.14, 0.012, 0x4a4f54, -0.2, 0.28, 0); for (let i = 0; i < 3; i++) box(g, 0.07, 0.035, 0.05, [0x4b5d3a, 0x5a6b45, 0x3f4f33][i], 0.02 + i * 0.09, 0.09, i % 2 ? 0.03 : -0.03);
+      } else {                    // 軍艦：細長船身、艦橋、桅杆、艦砲
+        box(g, 0.74, 0.06, 0.1, 0x6f7880, 0, 0.03, 0); box(g, 0.12, 0.05, 0.06, 0x6f7880, 0.4, 0.035, 0); box(g, 0.2, 0.08, 0.085, 0x98a1a8, -0.02, 0.1, 0); box(g, 0.09, 0.06, 0.07, 0xaab2b8, 0.0, 0.17, 0);
+        box(g, 0.012, 0.2, 0.012, 0x4a4f54, -0.01, 0.3, 0); box(g, 0.05, 0.012, 0.1, 0x4a4f54, -0.01, 0.34, 0); box(g, 0.05, 0.035, 0.045, 0x59626a, 0.25, 0.078, 0); cyl(g, 0.007, 0.1, 0x3a3f44, 0.31, 0.085, 0, 'x'); box(g, 0.1, 0.04, 0.06, 0x8a939a, -0.24, 0.08, 0);
+      }
+      box(g, 0.07, 0.04, 0.004, 0xc23a30, -0.33, 0.16, 0); box(g, 0.006, 0.12, 0.006, 0x4a4f54, -0.365, 0.12, 0);
+      const wake = new T.Mesh(new T.PlaneGeometry(0.5, 0.16), new T.MeshBasicMaterial({ color: 0xe8f4fa, transparent: true, opacity: 0.35 })); wake.rotation.x = -Math.PI / 2; wake.position.set(-0.55, 0.002, 0); g.add(wake); scene.add(g);
+    };
+    ship('0,5', 'lst', 0.75); ship('1,5', 'lst', 0.6); ship('0,3', 'war', 0.5); ship('2,2', 'war', 0.25); ship('1,1', 'war', 0.1); ship('4,1', 'war', -0.2);
+  }
+
+  // ---------- 部隊模型 ----------
+  function cyl(g, r, len, c, x, y, z, axis) { const m = new T.Mesh(CYL, LAM(c)); m.scale.set(r, len, r); if (axis === 'x') m.rotation.z = Math.PI / 2; if (axis === 'z') m.rotation.x = Math.PI / 2; m.position.set(x, y, z); m.castShadow = true; g.add(m); return m; }
+  function soldier(g, c, x, z, rot) {     // 小兵：腿、身體、背包、手臂、頭、鋼盔、步槍
+    const s = new T.Group(); s.position.set(x, 0.05, z); s.rotation.y = rot || 0; g.add(s);
+    box(s, 0.018, 0.06, 0.02, 0x3d4236, 0, 0.03, -0.013); box(s, 0.018, 0.06, 0.02, 0x3d4236, 0, 0.03, 0.013);
+    box(s, 0.034, 0.065, 0.05, c.main, 0, 0.093, 0); box(s, 0.022, 0.05, 0.036, 0x4f5540, -0.028, 0.098, 0);
+    box(s, 0.016, 0.05, 0.014, c.dark, 0.006, 0.095, -0.033); box(s, 0.016, 0.05, 0.014, c.dark, 0.006, 0.095, 0.033);
+    const h = new T.Mesh(HEAD, LAM(0xd9b08c)); h.position.set(0, 0.145, 0); h.castShadow = true; s.add(h);
+    const k = new T.Mesh(HELM, LAM(c.dark)); k.position.set(0, 0.146, 0); k.castShadow = true; s.add(k);
+    const r = box(s, 0.085, 0.01, 0.01, DARK, 0.035, 0.105, 0.022); r.rotation.z = 0.35;
+  }
+  function tracks(g, len, wz, k) { for (const z of [-wz, wz]) { box(g, len, 0.045 * k, 0.05 * k, DARK, 0, 0.073 * k, z); for (let i = 0; i < 5; i++) cyl(g, 0.024 * k, 0.052 * k, STEEL, -len / 2 + len * (i + 0.5) / 5, 0.07 * k, z, 'z'); box(g, len * 0.96, 0.014 * k, 0.06 * k, 0x3a3d3a, 0, 0.102 * k, z); } }
+  function tank(g, c, k) {                  // 戰車：履帶、路輪、傾斜前裝甲、砲塔、砲管、車長艙蓋、天線
+    tracks(g, 0.36 * k, 0.085 * k, k);
+    box(g, 0.34 * k, 0.05 * k, 0.13 * k, c.main, 0, 0.115 * k, 0); const gl = box(g, 0.1 * k, 0.012 * k, 0.13 * k, c.lite, 0.165 * k, 0.118 * k, 0); gl.rotation.z = -0.5;
+    box(g, 0.08 * k, 0.03 * k, 0.11 * k, c.dark, -0.14 * k, 0.15 * k, 0);
+    const t = new T.Group(); t.position.set(0.01 * k, 0.14 * k, 0); t.rotation.y = 0.18; g.add(t);
+    box(t, 0.17 * k, 0.05 * k, 0.125 * k, c.main, 0, 0.03 * k, 0); box(t, 0.07 * k, 0.04 * k, 0.1 * k, c.dark, -0.11 * k, 0.03 * k, 0); box(t, 0.04 * k, 0.04 * k, 0.06 * k, c.dark, 0.095 * k, 0.03 * k, 0);
+    cyl(t, 0.011 * k, 0.26 * k, STEEL, 0.24 * k, 0.032 * k, 0, 'x'); cyl(t, 0.016 * k, 0.03 * k, DARK, 0.36 * k, 0.032 * k, 0, 'x');
+    cyl(t, 0.026 * k, 0.014 * k, c.dark, -0.02 * k, 0.062 * k, 0.03 * k); cyl(t, 0.004, 0.012, DARK, -0.02 * k, 0.075 * k, 0.03 * k); box(t, 0.004, 0.14 * k, 0.004, DARK, -0.07 * k, 0.12 * k, -0.045 * k);
+  }
+  function wheels(g, xs, wz, r) { for (const x of xs) for (const z of [-wz, wz]) { cyl(g, r, 0.035, DARK, x, r + 0.05, z, 'z'); cyl(g, r * 0.5, 0.038, STEEL, x, r + 0.05, z, 'z'); } }
   function model(u) {
     const g = new T.Group(), c = SIDE[u.side], t = u.type;
-    const b = new T.Mesh(CYL, LAM(c.base)); b.scale.set(0.3, 0.05, 0.3); b.position.y = 0.025; b.castShadow = true; b.receiveShadow = true; g.add(b);
-    const m = new T.Group(); g.add(m); m.rotation.y = u.side === 'red' ? -0.5 : Math.PI + 0.5;
-    if (t === 'arm') tank(m, c, 1); else if (t === 'heavy') { tank(m, c, 1.12); box(m, 0.1, 0.03, 0.08, c.dark, -0.06, 0.21, 0); }
-    else if (t === 'mech') { box(m, 0.34, 0.09, 0.15, c.main, 0, 0.125, 0); box(m, 0.1, 0.05, 0.15, c.dark, 0.15, 0.1, 0); box(m, 0.09, 0.04, 0.09, c.dark, -0.03, 0.19, 0); for (const x of [-0.11, 0, 0.11]) for (const z of [-0.08, 0.08]) cyl(m, 0.035, 0.03, 0x2b2d2a, x, 0.085, z, 'z'); }
-    else if (t === 'eng') { box(m, 0.2, 0.07, 0.13, c.main, -0.05, 0.12, 0); box(m, 0.09, 0.1, 0.13, c.dark, 0.1, 0.13, 0); box(m, 0.03, 0.1, 0.2, 0xe8b530, 0.18, 0.1, 0); for (const x of [-0.1, 0.08]) for (const z of [-0.07, 0.07]) cyl(m, 0.035, 0.03, 0x2b2d2a, x, 0.085, z, 'z'); }
-    else if (t === 'air') { box(m, 0.22, 0.08, 0.09, c.main, 0, 0.36, 0); box(m, 0.16, 0.025, 0.03, c.dark, -0.17, 0.37, 0); box(m, 0.02, 0.07, 0.02, c.dark, -0.24, 0.4, 0); const r = new T.Mesh(CYL, new T.MeshLambertMaterial({ color: 0x222222, transparent: true, opacity: 0.35 })); r.scale.set(0.2, 0.006, 0.2); r.position.set(0, 0.42, 0); m.add(r); soldier(m, c, -0.06, 0.1); soldier(m, c, 0.06, -0.1); }
-    else if (t === 'gar') { for (let i = -2; i <= 2; i++) box(m, 0.05, 0.05, 0.06, 0xb9a57a, 0.13 - Math.abs(i) * 0.02, 0.075, i * 0.055); soldier(m, c, 0.02, -0.07); soldier(m, c, 0.02, 0.07); soldier(m, c, -0.09, 0); }
-    else { soldier(m, c, 0.08, -0.07); soldier(m, c, 0.08, 0.07); soldier(m, c, -0.04, -0.1); soldier(m, c, -0.04, 0.1); soldier(m, c, -0.13, 0); box(m, 0.008, 0.2, 0.008, 0x3a3f38, 0.14, 0.15, 0); box(m, 0.09, 0.055, 0.006, c.main, 0.095, 0.225, 0); }
+    const rim = new T.Mesh(CYL, LAM(c.main)); rim.scale.set(0.34, 0.03, 0.34); rim.position.y = 0.015; rim.castShadow = true; g.add(rim);
+    const b = new T.Mesh(CYL, LAM(0xd9d4c6)); b.scale.set(0.3, 0.05, 0.3); b.position.y = 0.025; b.receiveShadow = true; g.add(b);
+    const m = new T.Group(); g.add(m); m.rotation.y = u.side === 'red' ? -0.5 : Math.PI + 0.5; m.scale.setScalar(1.25); m.position.y = -0.0125;
+    if (t === 'arm') tank(m, c, 0.92);
+    else if (t === 'heavy') { tank(m, c, 1.02); box(m, 0.2, 0.012, 0.012, c.lite, 0, 0.13, 0.068); box(m, 0.2, 0.012, 0.012, c.lite, 0, 0.13, -0.068); }
+    else if (t === 'mech') {            // 輪型裝甲車：八輪、斜車頭、小砲塔
+      wheels(m, [-0.12, -0.04, 0.04, 0.12], 0.075, 0.03); box(m, 0.33, 0.07, 0.12, c.main, 0, 0.135, 0); const f = box(m, 0.09, 0.012, 0.12, c.lite, 0.165, 0.14, 0); f.rotation.z = -0.6;
+      box(m, 0.2, 0.02, 0.1, c.dark, -0.04, 0.178, 0); box(m, 0.07, 0.04, 0.07, c.dark, 0.03, 0.205, 0); cyl(m, 0.006, 0.14, STEEL, 0.12, 0.21, 0, 'x'); box(m, 0.02, 0.03, 0.08, DARK, -0.17, 0.13, 0);
+    } else if (t === 'eng') {           // 工兵車：履帶底盤、推土鏟、挖斗手臂
+      tracks(m, 0.28, 0.075, 0.9); box(m, 0.24, 0.06, 0.12, c.main, -0.01, 0.125, 0); box(m, 0.09, 0.06, 0.09, c.dark, -0.06, 0.185, 0);
+      box(m, 0.025, 0.09, 0.2, 0xe8b530, 0.19, 0.09, 0); box(m, 0.06, 0.014, 0.014, DARK, 0.15, 0.1, 0.06); box(m, 0.06, 0.014, 0.014, DARK, 0.15, 0.1, -0.06);
+      const a1 = box(m, 0.16, 0.018, 0.018, 0xe8b530, 0.04, 0.24, 0); a1.rotation.z = 0.6; const a2 = box(m, 0.1, 0.016, 0.016, 0xe8b530, 0.135, 0.25, 0); a2.rotation.z = -0.9; box(m, 0.035, 0.03, 0.04, DARK, 0.165, 0.2, 0);
+    } else if (t === 'air') {           // 直升機：機身、尾桁、旋翼、滑橇，旁邊兩個兵
+      const h = new T.Group(); h.position.y = 0.26; m.add(h);
+      box(h, 0.2, 0.075, 0.085, c.main, 0, 0.06, 0); box(h, 0.07, 0.05, 0.08, 0x9fd0e8, 0.1, 0.065, 0); box(h, 0.2, 0.022, 0.026, c.dark, -0.18, 0.075, 0); box(h, 0.02, 0.07, 0.012, c.dark, -0.27, 0.105, 0);
+      cyl(h, 0.008, 0.04, DARK, 0, 0.115, 0); box(h, 0.46, 0.006, 0.025, DARK, 0, 0.138, 0); box(h, 0.025, 0.006, 0.46, DARK, 0, 0.138, 0); box(h, 0.006, 0.09, 0.012, DARK, -0.275, 0.11, 0.012);
+      for (const z of [-0.05, 0.05]) { box(h, 0.18, 0.008, 0.008, DARK, 0, 0.0, z); box(h, 0.008, 0.03, 0.008, DARK, 0.05, 0.015, z); box(h, 0.008, 0.03, 0.008, DARK, -0.05, 0.015, z); }
+      soldier(m, c, 0.05, 0.14, 0.3); soldier(m, c, -0.06, -0.14, -0.2);
+    } else if (t === 'gar') {           // 守備營：沙包工事、機槍、三個兵
+      for (let r = 0; r < 2; r++) for (let i = -2; i <= 2; i++) box(m, 0.045, 0.035, 0.058, r ? 0xcbb98c : 0xb9a57a, 0.14 - Math.abs(i) * 0.022, 0.068 + r * 0.035, i * 0.06 + (r ? 0.015 : 0));
+      box(m, 0.11, 0.01, 0.01, DARK, 0.15, 0.15, 0); soldier(m, c, 0.05, 0, 0); soldier(m, c, 0.0, -0.1, 0.25); soldier(m, c, 0.0, 0.1, -0.25);
+    } else {                            // 步兵營：五個兵成楔形，帶一面隊旗
+      soldier(m, c, 0.12, 0, 0); soldier(m, c, 0.03, -0.085, 0.1); soldier(m, c, 0.03, 0.085, -0.1); soldier(m, c, -0.07, -0.15, 0.15); soldier(m, c, -0.07, 0.15, -0.15);
+      box(m, 0.008, 0.24, 0.008, DARK, -0.08, 0.17, 0); box(m, 0.1, 0.06, 0.005, c.main, -0.03, 0.26, 0); box(m, 0.1, 0.012, 0.006, 0xffffff, -0.03, 0.26, 0);
+    }
     return g;
   }
   const texCache = {};
@@ -146,7 +204,7 @@ function make3D(el, MAP, cb) {
     for (const u of list) {
       seen.add(u.id); let o = units.get(u.id);
       if (!o) {
-        const g = model(u), tag = new T.Sprite(new T.SpriteMaterial({ depthTest: false, transparent: true })); tag.scale.set(0.6, 0.6375, 1); tag.center.set(0.5, 0); tag.position.y = u.type === 'air' ? 0.5 : 0.3; tag.renderOrder = 10; g.add(tag);
+        const g = model(u), tag = new T.Sprite(new T.SpriteMaterial({ depthTest: false, transparent: true })); tag.scale.set(0.6, 0.6375, 1); tag.center.set(0.5, 0); tag.position.y = u.type === 'air' ? 0.6 : 0.4; tag.renderOrder = 10; g.add(tag);
         const ring = new T.Mesh(RING, RM(0xffffff)); ring.rotation.x = -Math.PI / 2; ring.position.y = 0.012; ring.renderOrder = 5; g.add(ring);
         g.traverse(x => { x.userData.uid = u.id; }); scene.add(g); o = { g, tag, ring }; units.set(u.id, o);
       }
@@ -221,7 +279,7 @@ function make3D(el, MAP, cb) {
   }
   resize();
   return { setOverlay, setUnits, setLinks, setLabels, resize, render,
-    turn: d => { cam.az += d; render(); }, zoom: f => { cam.dist *= f; render(); }, tilt: d => { cam.pol += d; render(); }, reset: () => { Object.assign(cam, home); render(); } };
+    turn: d => { cam.az += d; render(); }, zoom: f => { cam.dist *= f; render(); }, tilt: d => { cam.pol += d; render(); }, reset: () => { Object.assign(cam, home); render(); }, view: o => { Object.assign(cam, o); render(); } };
 }
 root.make3D = make3D;
 })(typeof window !== 'undefined' ? window : globalThis);
