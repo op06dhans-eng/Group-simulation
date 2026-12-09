@@ -153,7 +153,7 @@ function make3D(el, MAP, cb) {
     for (let k = 0; k < p.length; k++) pf[k] = p[k] / 30000;
     for (let v = 0; v < c.length / 3; v++) {
       let r = c[v * 3] / 255, g = c[v * 3 + 1] / 255, bl = c[v * 3 + 2] / 255;
-      if (tc) { const l = 0.5 + 0.5 * (0.3 * r + 0.59 * g + 0.11 * bl), y = pf[v * 3 + 1], use = th && y > o.dim[1] * 0.62 ? th : tc; r = use.r * l; g = use.g * l; bl = use.b * l; if (low && y < low) { r = 0.17; g = 0.18; bl = 0.17; } }
+      if (tc) { const l = Math.min(1.12, 0.66 + 0.75 * (0.3 * r + 0.59 * g + 0.11 * bl)), y = pf[v * 3 + 1], use = th && y > o.dim[1] * 0.62 ? th : tc; r = use.r * l; g = use.g * l; bl = use.b * l; if (low && y < low) { r = 0.17; g = 0.18; bl = 0.17; } }
       cf[v * 3] = r; cf[v * 3 + 1] = g; cf[v * 3 + 2] = bl;
     }
     const g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(pf, 3)); g.setAttribute('color', new T.BufferAttribute(cf, 3)); g.setIndex(new T.BufferAttribute(idx, 1)); g.computeVertexNormals();
@@ -168,6 +168,7 @@ function make3D(el, MAP, cb) {
   function cyl(g, r, len, c, x, y, z, axis) { const m = new T.Mesh(CYL, LAM(c)); m.scale.set(r, len, r); if (axis === 'x') m.rotation.z = Math.PI / 2; if (axis === 'z') m.rotation.x = Math.PI / 2; m.position.set(x, y, z); m.castShadow = true; g.add(m); return m; }
   function soldier(g, c, x, z, rot) {     // 小兵：腿、身體、背包、手臂、頭、鋼盔、步槍
     const s = new T.Group(); s.position.set(x, 0.05, z); s.rotation.y = rot || 0; g.add(s);
+    if (asset(s, 'inf', { size: 0.135, tint: c.main })) { const r = box(s, 0.09, 0.009, 0.009, DARK, 0.024, 0.082, 0.004); r.rotation.z = 0.55; r.rotation.y = 0.25; return; }       // 外部步兵模型，整個染成陣營色，再加一把步槍
     box(s, 0.018, 0.06, 0.02, c.dark, 0, 0.03, -0.013); box(s, 0.018, 0.06, 0.02, c.dark, 0, 0.03, 0.013);
     box(s, 0.034, 0.065, 0.05, c.main, 0, 0.093, 0); box(s, 0.022, 0.05, 0.036, c.dark, -0.028, 0.098, 0);
     box(s, 0.016, 0.05, 0.014, c.dark, 0.006, 0.095, -0.033); box(s, 0.016, 0.05, 0.014, c.dark, 0.006, 0.095, 0.033);
@@ -192,6 +193,8 @@ function make3D(el, MAP, cb) {
     const b = new T.Mesh(CYL, LAM(0xd9d4c6)); b.scale.set(0.3, 0.05, 0.3); b.position.y = 0.025; b.receiveShadow = true; g.add(b);
     const m = new T.Group(); g.add(m); m.rotation.y = u.side === 'red' ? -0.5 : Math.PI + 0.5; m.scale.setScalar(1.25); m.position.y = -0.0125;
     if (t === 'arm' && u.side === 'blue' && asset(m, 'm60', { size: 0.5, rot: Math.PI / 2, tint: c.main, hi: c.lite, low: 0.105, y: 0.05, x: -0.05 })) { /* 守方戰車：M60 */ }
+    else if (t === 'arm' && u.side === 'red' && asset(m, 'ztz', { size: 0.5, rot: Math.PI / 2, tint: c.main, low: 0.075, y: 0.05, x: -0.05 })) { /* 攻擊軍戰車：ZTZ-99A */ }
+    else if (t === 'heavy' && u.side === 'red' && asset(m, 'ztz', { size: 0.56, rot: Math.PI / 2, tint: c.dark, hi: c.main, low: 0.075, y: 0.05, x: -0.05 })) { box(m, 0.2, 0.012, 0.012, c.lite, -0.02, 0.2, 0.07); box(m, 0.2, 0.012, 0.012, c.lite, -0.02, 0.2, -0.07); }
     else if (t === 'arm') tank(m, c, 0.92);
     else if (t === 'heavy') { tank(m, c, 1.02); box(m, 0.2, 0.012, 0.012, c.lite, 0, 0.13, 0.068); box(m, 0.2, 0.012, 0.012, c.lite, 0, 0.13, -0.068); }
     else if (t === 'mech') {            // 輪型裝甲車：八輪、斜車頭、小砲塔
@@ -271,7 +274,12 @@ function make3D(el, MAP, cb) {
   }
   function mkDrone() { const g = new T.Group(); if (asset(g, 'drone', { size: 0.42, rot: -Math.PI / 2, tint: 0x565c63, y: -0.06 })) return g; box(g, 0.1, 0.03, 0.05, 0x3a3f44, 0, 0, 0); box(g, 0.03, 0.012, 0.34, 0x8a939a, 0.01, 0.012, 0); box(g, 0.012, 0.012, 0.1, 0x8a939a, -0.07, 0.02, 0); box(g, 0.035, 0.035, 0.035, 0x111111, 0.05, -0.025, 0); g.scale.setScalar(2.2); return g; }
   function mkJet(c) { const g = new T.Group(); box(g, 0.42, 0.05, 0.06, 0x8a939a, 0, 0, 0); box(g, 0.1, 0.035, 0.04, 0x9fd0e8, 0.12, 0.04, 0); const w1 = box(g, 0.2, 0.012, 0.22, 0x7d858c, -0.04, 0, 0.12); w1.rotation.y = 0.5; const w2 = box(g, 0.2, 0.012, 0.22, 0x7d858c, -0.04, 0, -0.12); w2.rotation.y = -0.5; box(g, 0.08, 0.1, 0.012, c.main, -0.18, 0.06, 0); g.scale.setScalar(1.9); return g; }
-  function mkHeli(c) { const h = new T.Group(); box(h, 0.24, 0.085, 0.09, 0x5a6b45, 0, 0, 0); box(h, 0.08, 0.05, 0.085, 0x9fd0e8, 0.12, 0.01, 0); box(h, 0.24, 0.022, 0.026, 0x4f5540, -0.22, 0.02, 0); box(h, 0.02, 0.08, 0.012, c.main, -0.33, 0.05, 0); box(h, 0.05, 0.012, 0.22, 0x3a3f38, 0.0, -0.03, 0); const r = new T.Group(); box(r, 0.56, 0.006, 0.03, 0x1d1d1d, 0, 0, 0); box(r, 0.03, 0.006, 0.56, 0x1d1d1d, 0, 0, 0); r.position.y = 0.07; h.add(r); h.userData.rotor = r; h.scale.setScalar(1.7); return h; }
+  function mkHeli(c) { const h = new T.Group(), ah = MD.ah64;
+    if (ah && asset(h, 'ah64', { size: 1.05, rot: Math.PI, y: -0.1 })) {       // AH-64：機身用外部模型，主旋翼另外做成會轉的
+      const r = new T.Group(), R = ah.hub[3] * 1.05; for (let i = 0; i < 4; i++) { const b = box(r, R, 0.004, 0.03, 0x22262a, R / 2, 0, 0), p = new T.Group(); r.remove(b); p.add(b); p.rotation.y = i * Math.PI / 2; r.add(p); }
+      const disc = new T.Mesh(new T.CircleGeometry(R, 24), new T.MeshBasicMaterial({ color: 0x20242a, transparent: true, opacity: 0.16, side: T.DoubleSide, depthWrite: false })); disc.rotation.x = -Math.PI / 2; r.add(disc);
+      r.position.set(-ah.hub[0] * 1.05, ah.hub[1] * 1.05 - 0.1 + 0.004, 0); h.add(r); h.userData.rotor = r; return h; }
+ box(h, 0.24, 0.085, 0.09, 0x5a6b45, 0, 0, 0); box(h, 0.08, 0.05, 0.085, 0x9fd0e8, 0.12, 0.01, 0); box(h, 0.24, 0.022, 0.026, 0x4f5540, -0.22, 0.02, 0); box(h, 0.02, 0.08, 0.012, c.main, -0.33, 0.05, 0); box(h, 0.05, 0.012, 0.22, 0x3a3f38, 0.0, -0.03, 0); const r = new T.Group(); box(r, 0.56, 0.006, 0.03, 0x1d1d1d, 0, 0, 0); box(r, 0.03, 0.006, 0.56, 0x1d1d1d, 0, 0, 0); r.position.y = 0.07; h.add(r); h.userData.rotor = r; h.scale.setScalar(1.7); return h; }
   function mkTransport() {       // 運輸機：粗機身、高單翼、四具發動機、T 型尾翼
     const g = new T.Group(); if (asset(g, 'y8', { size: 1.45, rot: Math.PI / 2, y: -0.12 })) return g;
     box(g, 0.9, 0.16, 0.16, 0x8f979e, 0, 0, 0); box(g, 0.14, 0.12, 0.13, 0x7d858c, 0.5, -0.01, 0); box(g, 0.1, 0.05, 0.1, 0x9fd0e8, 0.47, 0.06, 0);
