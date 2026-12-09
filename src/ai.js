@@ -84,7 +84,7 @@ function makeAI(G) {
     if (!mem.plan) { mem.plan = G.rnd(S) < 0.65 ? 'port' : 'bridge'; mem.assign = {}; }
     const mine = S.units.filter(u => u.side === 'red' && u.str > 0), load = {}, put = mk(O, load);
     const first = u => {
-      if (u.type === 'air') return u.label === '空降二營' ? SITE.tkS : (mem.plan === 'bridge' ? SITE.gdE : SITE.guanyin);
+      if (TYPES[u.type].drop) return ({ '空降一營': mem.plan === 'bridge' ? SITE.gdE : SITE.tkS, '空降二營': SITE.tkS, '空降三營': SITE.tkN, '空降輕裝甲營': mem.plan === 'bridge' ? SITE.gdE : SITE.tkN })[u.label] || SITE.tkS;
       if (mem.plan === 'port') return ({ '步兵一營': SITE.port, '步兵二營': SITE.port, '步兵三營': SITE.tkS, '戰車一營': SITE.port, '戰車二營': SITE.port, '戰車三營': SITE.tkS, '工兵連': SITE.tkS })[u.label] || SITE.tkS;
       return ({ '步兵一營': SITE.port, '步兵三營': SITE.port, '戰車一營': SITE.port, '步兵二營': SITE.gdE })[u.label] || SITE.tkN;       // 戰車二、三營走台61線過淡江大橋
     };
@@ -94,6 +94,9 @@ function makeAI(G) {
       if (!u.off && t && t !== u.k && !route(S, u, t)) { const f = fallback(u); t = f ? f.k : null; }
       // 港口拿下、站滿兩個單位後，多出來的人去堵淡江大橋南端
       if (t === SITE.port && S.control[SITE.port] === 'red' && u.k !== SITE.port && G.unitsAt(S, SITE.port).length >= G.STACK) t = SITE.tkS;
+      // 據點到手後繼續往前推：淡江大橋南端 → 北端 → 關渡大橋東端；每個據點留一個單位看守
+      const next = { [SITE.tkS]: SITE.tkN, [SITE.tkN]: SITE.gdE }[t];
+      if (next && u.k === t && S.control[t] === 'red' && !TYPES[u.type].eng && G.unitsAt(S, t).filter(e => e.side === 'red').length >= 2 && route(S, u, next)) t = next;
       mem.assign[u.id] = t;
     }
     const order = mine.slice().sort((a, b) => { const f = u => { const t = mem.assign[u.id]; if (u.off || !t) return 99; if (u.k === t) return -1; const p = route(S, u, t); return p ? p.cost : 99; }; return f(a) - f(b); });
@@ -110,8 +113,8 @@ function makeAI(G) {
       if (busy.has(u.id)) continue;
       const t = mem.assign[u.id];
       if (u.off) {
-        if (!t) continue;
-        const spots = G.options(S, u).land.filter(k => !G.nbrs(k).some(n => enemyAt(S, n, 'red')));
+        if (!t || Object.values(O.units).filter(x => x.type === 'land').length >= G.DROP_MAX) continue;
+        const spots = G.options(S, u).land.filter(k => (load[k] || 0) < G.STACK && !G.nbrs(k).some(n => enemyAt(S, n, 'red')));
         let best = null, bv = 1e9;
         for (const k of spots) { if (G.dist(k, t) > 4) continue; const p = k === t ? { cost: 0 } : route(S, Object.assign({}, u, { k, off: false }), t); if (p && p.cost < bv) { bv = p.cost; best = k; } }
         if (best) put(u, { type: 'land', target: best });

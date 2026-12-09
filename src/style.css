@@ -141,3 +141,8 @@ button.atkb small,button.joinb small{display:block;font-size:.78rem;opacity:.85;
 .box.odds .od{margin-top:.35rem;padding:.3rem .45rem;border-radius:.4rem;background:#12202b}
 .box.odds .od0,.box.odds .od1{box-shadow:inset .25rem 0 0 #e5484d}.box.odds .od2{box-shadow:inset .25rem 0 0 #f2c230}.box.odds .od3,.box.odds .od4,.box.odds .od5{box-shadow:inset .25rem 0 0 #19c37d}
 .goal .dim{font-size:.8rem;margin-left:1.6rem}
+
+.vpbar{height:.7rem;background:#12202b;border-radius:.4rem;overflow:hidden;margin:.3rem 0}.vpbar i{display:block;height:100%;background:linear-gradient(90deg,#e5484d,#ff8a3d)}
+.vpn{font-size:1.25rem;color:#ffb38a}
+.vps{display:flex;flex-wrap:wrap;gap:.2rem .7rem;margin:.15rem 0 .25rem}.vps span{white-space:nowrap}.vps b{color:#ffb38a}
+table.vpt{width:100%;border-collapse:collapse;font-size:.85rem;margin:.3rem 0}table.vpt th,table.vpt td{border-bottom:1px solid #223444;padding:.2rem .3rem;text-align:left;vertical-align:top}table.vpt td:nth-child(-n+3){white-space:nowrap}

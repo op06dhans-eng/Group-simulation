@@ -18,20 +18,22 @@ const CARDS = {
   retreat: ['被逼退', '戰力比夠高時，守方除了損失兵力還得往後退一格，位置也會暴露。無路可退的部隊會多損失一點兵力，所以別把自己擠到河邊或被包圍。', '薩賓《模擬戰爭》第六章：後撤是地面戰鬥最常見的結果'],
   advance: ['乘勝前進', '守軍被趕走或被擊潰後，攻擊力最強的攻方單位會直接占領那一格，不用再等一回合。想留在原地（例如守著港口不離開），下令時可以改成「打完留在原地」。', '薩賓《模擬戰爭》第六章：戰鬥後前進'],
   contest: ['占住，不等於能用', '港口要能卸貨，周圍必須安全。只要港口 2 格內還有藍軍，紅軍占著港口也不計入回合數。紅軍得把周邊的藍軍趕走；藍軍則要想辦法留在港口附近牽制，躲在八里市區這類有掩蔽的地方最耐打。'],
+  vp: ['戰果分數', '勝負不是看最後一刻誰站在哪裡，而是看整場下來累積了多少。紅軍每回合結束時，手上的據點各自得分：台北港 2 分、淡江大橋南端 1 分、兩座橋的北岸橋頭各 2 分；往台北突破、殲滅對方也有分。光守著港口不動，分數不夠；藍軍什麼都不做或只會炸橋，也擋不住分數累積。', '薩賓《模擬戰爭》第八章：以逐回合累計的勝利分數取代「最後占領某地」的單一條件'],
+  drop: ['空降', '空降部隊可以越過河和防線，直接落在對方後方，但限制很多：只能落在開闊地、不能進對方的防空範圍、一回合最多空投 2 個單位，落地當回合位置暴露、不能攻擊。空降營是輕裝步兵，在開闊地打不動裝甲；空降輕裝甲營可以，但兵力薄。空降是用來搶時間、斷後路的，不是用來硬碰硬的。'],
   armor: ['裝甲與步兵', '戰車和重裝營打開闊地的目標，攻擊力是一倍半；打市區只剩一半。反過來，步兵、空降、守備營和工兵在開闊地打裝甲單位，攻擊力只剩一半；但在市區、山地裡，步兵打裝甲不打折。所以裝甲要走開闊地和大路集中突擊，步兵要把裝甲拖進城鎮打。', '畢德爾《軍事力量》第三章：兵種協同；薩賓《模擬戰爭》第十章「地獄之門」：戰車在開闊地戰力加倍'],
   reserve: ['增援到了', '藍軍後方的預備隊在第 2 回合抵達關渡大橋東端一帶。守方的任務不是一開始就打贏，而是撐到預備隊趕到，再回頭反擊或牽制。', '畢德爾《軍事力量》第三章：縱深與預備隊'],
   cover: ['地形是守方的朋友', '躲在市區、舊市區或山地的部隊，防禦戰力加倍，而且攻擊的一方自己會暴露。硬攻不划算，要先用火力壓制，或集中好幾個營一起打。', '畢德爾《軍事力量》第三章'],
   counter: ['預備隊與逆襲', '攻方離開灘頭和港口越遠，後面的火力與補給越跟不上。守方把機動部隊留在後方，等攻方深入後再打回去，效果是平常的一倍半。', '畢德爾《軍事力量》第三章：縱深、預備隊與逆襲'],
   block: ['阻絕', '工兵在橋上或隧道口設置阻絕，雙方都暫時過不去。被擋在橋頭的部隊會暴露。阻絕可以再撤除，炸橋則不行。'],
   prime: ['爆破準備', '工兵要先花一回合做好準備，之後才能下令引爆。但只要對方占住橋的任何一端，就來不及炸了。'],
-  blow: ['炸橋的兩難', '炸掉橋，對方過不來，自己的預備隊也過不去——台北港告急時就沒辦法增援。太早炸是自斷手腳，太晚炸橋就落入對方手中。'],
+  blow: ['炸橋的兩難', '炸掉橋，對方的裝甲過不來，但自己的預備隊也過不去——台北港丟了就沒辦法反攻，紅軍照樣每回合拿分。而且每炸一座橋，紅軍直接多 ' + G.VP_BLOW + ' 分：這代表守方承認守不住，也自斷了後路。太早炸是自斷手腳，太晚炸橋就落入對方手中。'],
   blowlate: ['太晚了', '對方已經占住橋頭，橋炸不掉了。什麼時候該下決心，是守方最難的判斷。'],
   zoc: ['接敵就停', '部隊走進緊鄰對方的格子，就必須停下來——不能從對方眼前大搖大擺地穿過去。所以少數部隊守住要點，就能擋住一整段正面；想通過，要先把它打垮或壓制。', '薩賓《模擬戰爭》第五章：控制區'],
   city: ['舊市區的巷戰', '五股、蘆洲、三重是早年發展起來的市區，道路狹窄又錯綜複雜。在這裡走大路一格算兩格，守軍躲在巷弄裡伏擊，攻方只要沒有一舉擊退守軍，就會多損失一點兵力。這就是南線為什麼又慢又痛。'],
   exit: ['兩條進台北的路', '北線：拿下港口，沿台61線過淡江大橋，再走台2線經淡水、竹圍、關渡到北投，沿途城鎮少、路又直。南線：穿過五股、蘆洲、三重的都會區，每一格市區都要花雙倍力氣，守軍又有掩蔽。所以淡江大橋通車後，河口這一段才變得這麼關鍵。'],
   ford: ['渡河', '沒有橋也能過河，但紅軍只有步兵營可以強渡，而且渡河時完全暴露。藍軍則要有工兵在渡河點才能過河。'],
   airdef: ['防空', '空中支援飛進對方防空涵蓋的範圍，有一半機會被攔截。藍軍的防空在淡水與關渡，紅軍的防空跟著灘頭與港口。'],
-  port: ['港口是重心', '紅軍占住台北港之後，重裝營會一個接一個從港口上岸；連續控制滿 ' + G.PORT_TURNS + ' 回合，藍軍就再也趕不走了。港區是開闊的碼頭，沒有掩蔽：好打，也不好守，藍軍的預備隊隨時可能反攻回來。所以整場戰鬥的重心在港口：紅軍要搶、要守住，藍軍要頂住或趁早奪回。'],
+  port: ['港口是重心', '紅軍占住台北港，每回合得 2 分；連續控制兩回合後，重裝營還會一個接一個從港口上岸。港區是開闊的碼頭，沒有掩蔽：好打，也不好守，藍軍的預備隊隨時可能反攻回來。所以整場戰鬥的重心在港口：紅軍要搶、要守住，藍軍要頂住或趁早奪回。'],
 };
 
 const Q = new URLSearchParams(location.search);
@@ -107,7 +109,9 @@ function onHex(k, uid) {
   if (st.pend && st.pend.kind === 'sup') { supTarget(k); return; }
   if (st.pend && st.pend.kind === 'land') {
     const u = S.units.find(x => x.id === st.pend.id);
-    if (!G.options(S, u).land.includes(k)) { toast('這裡不能空降（水面、有對方部隊、已站滿，或在藍軍防空範圍內）'); return; }
+    if (!G.options(S, u).land.includes(k)) { toast('這裡不能空降：要是開闊地、在藍軍防空範圍外，而且沒有對方部隊、還站得下。'); return; }
+    if (Object.keys(o.units).filter(id => id !== u.id && o.units[id].type === 'land').length >= G.DROP_MAX) { toast('一回合最多空投 ' + G.DROP_MAX + ' 個單位，這回合的運輸機已經排滿了。'); return; }
+    if (fullMsg(k, u.id)) return;
     o.units[u.id] = { type: 'land', target: k }; st.pend = null; st.sel = null; render(); return;
   }
   const mine = G.unitsAt(S, k).filter(u => u.side === st.side), sel = st.sel && S.units.find(x => x.id === st.sel);
@@ -258,7 +262,7 @@ function mapLayers(flat) {
     if (flat) s += '<text class="lk ' + L.state + (L.primed ? ' primed' : '') + '" x="' + mx + '" y="' + (my - 14) + '">' + label + '</text>';
   }
   if (flat) { const [x, y] = ctr(SITE.port); s += '<text class="anchor" x="' + x + '" y="' + (y + 16) + '">⚓</text>'; }
-  for (const o of OBJ) { if (!o.win) continue; const [x, y] = ctr(o.k), t = o.win === 'port' ? '港 ' + S.portHeld + '/' + S.portTurns : '橋頭';
+  for (const o of OBJ) { const vs = G.VP_SITE.find(v => v[0] === o.k); if (!vs) continue; const [x, y] = ctr(o.k), t = '每回合 +' + vs[2];
     s += '<g class="obj c-' + S.control[o.k] + '"><rect x="' + (x - 30) + '" y="' + (y - 53) + '" width="60" height="22" rx="6"/><text x="' + x + '" y="' + (y - 36) + '">' + t + '</text></g>'; }
   if (flat) for (const h of MAP.hexes) { if (!h.name || h.t === 'water') continue; const [x, y] = ctr(G.K(h.c, h.r)); s += '<text class="pn" x="' + x + '" y="' + (y + 49) + '">' + esc(h.name) + '</text>'; }
   if (flat) for (const e of G.EXITS) { const [x, y] = ctr(e); s += '<text class="pn exit" x="' + (x - 4) + '" y="' + (y - 34) + '">往台北 ➜</text>'; }
@@ -310,13 +314,14 @@ function camAct(a) {
 // ---------- 右側面板 ----------
 const btn = (a, arg, label, cls, dis) => '<button class="' + (cls || '') + '" data-a="' + a + '"' + (arg !== undefined && arg !== null ? ' data-arg="' + esc(arg) + '"' : '') + (dis ? ' disabled' : '') + '>' + label + '</button>';
 function scoreBox() {
-  const S = st.S, dot = k => '<i class="cdot c-' + S.control[k] + '"></i>';
-  let pp = ''; for (let i = 0; i < S.portTurns; i++) pp += '<i class="pp' + (i < S.portHeld ? ' on' : '') + '"></i>';
-  return '<div class="score"><div class="row"><b>第 ' + Math.min(S.turn, G.TURNS) + ' / ' + G.TURNS + ' 回合</b><span class="dim">紅軍達成任一項就獲勝</span></div>'
-    + '<div class="goal"><b>①</b>連續 ' + S.portTurns + ' 回合控制台北港 ' + pp + (S.contest ? '<div class="dim">港口 ' + S.contest + ' 格內還有藍軍的回合不算</div>' : '') + '</div>'
-    + '<div class="goal"><b>②</b>同時控制兩座橋的北岸橋頭' + dot(SITE.tkN) + '淡江' + dot(SITE.gdE) + '關渡</div>'
-    + '<div class="goal"><b>③</b>' + G.EXIT_NEED + ' 個單位從「往台北」出口突破 ' + [0, 1].map(i => '<i class="pp' + (i < S.exited ? ' on' : '') + '"></i>').join('') + '</div>'
-    + '<div class="dim">藍軍撐過 ' + G.TURNS + ' 回合就獲勝。</div></div>';
+  const S = st.S, dot = k => '<i class="cdot c-' + S.control[k] + '"></i>', pct = Math.max(0, Math.min(100, S.vp / S.vpGoal * 100));
+  const last = S.vpHist.length ? S.vpHist[S.vpHist.length - 1] : null;
+  return '<div class="score"><div class="row"><b>第 ' + Math.min(S.turn, G.TURNS) + ' / ' + G.TURNS + ' 回合</b><span class="dim">紅軍戰果 <b class="vpn">' + S.vp + '</b> / ' + S.vpGoal + ' 分</span></div>'
+    + '<div class="vpbar"><i style="width:' + pct.toFixed(1) + '%"></i></div>'
+    + '<div class="dim">紅軍累積到 ' + S.vpGoal + ' 分就獲勝；撐過 ' + G.TURNS + ' 回合還沒到，藍軍獲勝。' + (last ? '上回合 ' + (last.got >= 0 ? '+' : '') + last.got + ' 分。' : '') + '</div>'
+    + '<div class="goal">每回合結束，紅軍控制的據點得分：</div>'
+    + '<div class="vps">' + G.VP_SITE.map(v => '<span>' + dot(v[0]) + v[1] + ' <b>+' + v[2] + '</b></span>').join('') + '</div>'
+    + '<div class="dim">往台北突破每個單位 +' + G.VP_EXIT + '；藍軍每炸一座橋，紅軍 +' + G.VP_BLOW + '；每殲滅對方一個單位 ±' + G.VP_KILL + '。</div></div>';
 }
 function orderText(S, u, o) {
   if (!o) return '原地固守';
@@ -341,7 +346,7 @@ function planPanel() {
   let s = '<div class="who ' + side + '">' + SIDE[side] + '下令' + (st.ctl[other(side)] === 'human' ? '（請不要讓對方看到）' : '') + '</div>' + scoreBox();
   const sel = st.sel && S.units.find(x => x.id === st.sel);
   if (st.pend) {
-    s += '<div class="box hint">' + (st.pend.kind === 'land' ? '請在地圖上點選空降地點（藍色的格子）。' : '請在地圖上點選「' + { recon: '無人機偵察', fire: '遠程火力', air: '空中支援' }[st.pend.type] + '」的目標格。' + (st.pend.type === 'recon' ? '偵察範圍是那一格和周圍一圈。' : '橘色格子是已經暴露、打得到的對手；黃色虛線格子的對手還躲在掩蔽裡，點下去會自動先派無人機偵察。')) + '</div>';
+    s += '<div class="box hint">' + (st.pend.kind === 'land' ? '請在地圖上點選空降地點（藍色的格子）：只能落在開闊地、藍軍防空範圍外，一回合最多空投 ' + G.DROP_MAX + ' 個單位。' : '請在地圖上點選「' + { recon: '無人機偵察', fire: '遠程火力', air: '空中支援' }[st.pend.type] + '」的目標格。' + (st.pend.type === 'recon' ? '偵察範圍是那一格和周圍一圈。' : '橘色格子是已經暴露、打得到的對手；黃色虛線格子的對手還躲在掩蔽裡，點下去會自動先派無人機偵察。')) + '</div>';
   } else if (sel) {
     const T = TYPES[sel.type], op = G.options(S, sel);
     s += '<div class="box unit ' + side + '"><div class="un">' + esc(sel.label) + '</div><div class="ud">攻擊力 ' + T.atk + '　兵力 ' + sel.str + ' / ' + T.str + '　移動 ' + T.mp + '（大路 ' + T.road + ' 格）' + (sel.exposed ? '　<span class="warn">已暴露：' + esc(sel.why) + '</span>' : '') + '</div>';
@@ -388,7 +393,8 @@ function resultPanel() {
 }
 function reviewPanel() {
   const S = st.S, R = S.stats, w = S.over.winner;
-  let s = '<div class="who ' + w + '">' + SIDE[w] + '獲勝</div><div class="box">' + esc(S.over.why) + '</div>';
+  let s = '<div class="who ' + w + '">' + SIDE[w] + (S.over.level || '獲勝') + '</div><div class="box">' + esc(S.over.why) + '</div>';
+  s += '<div class="sec">戰果是怎麼累積的</div><table class="vpt"><tr><th>回合</th><th>這回合</th><th>累計</th><th>來源</th></tr>' + S.vpHist.map(h => '<tr><td>' + h.turn + '</td><td>' + (h.got >= 0 ? '+' : '') + h.got + '</td><td>' + h.vp + '</td><td>' + h.parts.map(p => esc(p[0]) + ' ' + (p[1] > 0 ? '+' : '') + p[1]).join('、') + '</td></tr>').join('') + '</table>';
   s += '<div class="sec">戰後檢討：四個面向</div>';
   const held = OBJ.filter(o => S.control[o.k] === 'red');
   s += '<div class="rv"><b>土地</b>' + (held.length ? '紅軍最後控制：' + held.map(o => o.name).join('、') + '。' : '紅軍沒有控制任何關鍵地點。') + '</div>';
@@ -396,7 +402,7 @@ function reviewPanel() {
   s += '<div class="rv"><b>時間</b>這一局打了 ' + S.over.turn + ' 回合。' + (tl ? '紅軍占領順序：' + tl + '。' : '') + '</div>';
   s += '<div class="rv"><b>損失</b>紅軍損失 ' + R.loss.red + ' 點兵力，藍軍損失 ' + R.loss.blue + ' 點兵力。</div>';
   const bl = R.blown.map(b => '第 ' + b.turn + ' 回合炸毀' + LINKS[b.id].name).join('、');
-  s += '<div class="rv"><b>代價</b>' + (bl ? '藍軍' + bl + '，擋住了對方，也斷了自己增援的路。' : '兩座橋都沒有炸。') + '藍軍逆襲 ' + R.counter + ' 次；落空的火力：紅軍 ' + R.wasted.red + ' 次、藍軍 ' + R.wasted.blue + ' 次。</div>';
+  s += '<div class="rv"><b>代價</b>' + (bl ? '藍軍' + bl + '，擋住了對方，也斷了自己增援的路，每座橋還讓紅軍多了 ' + G.VP_BLOW + ' 分。' : '兩座橋都沒有炸。') + '藍軍逆襲 ' + R.counter + ' 次；落空的火力：紅軍 ' + R.wasted.red + ' 次、藍軍 ' + R.wasted.blue + ' 次。</div>';
   s += '<div class="sec">想一想</div><ol class="qs"><li>藍軍把預備隊壓在台北港死守，和留在後方等對方深入再逆襲，哪一種比較划算？先讓出去的土地，政治上承受得起嗎？</li><li>橋應該什麼時候炸？太早和太晚，各自的代價是什麼？</li><li>紅軍走大路搶時間，和利用地形慢慢推進，這一局哪一種比較划算？為什麼？</li></ol>';
   s += '<div class="dim">這是為教學設計的假想情境，雙方是不具名的紅軍與藍軍；海上、空中、後勤與民間的因素都沒有模擬。</div>';
   if (!ONLINE) s += btn('menu', null, '回到主選單', 'primary');
@@ -409,7 +415,7 @@ function menuHtml() {
     + '<div class="mrow">' + btn('start', 'hot', '<b>兩組對抗（同一台裝置輪流）</b><small>藍軍先下令，再換紅軍，同時結算</small>', 'm') + btn('start', 'demo', '<b>看電腦示範一局</b><small>雙方都由電腦下令</small>', 'm') + '</div>'
     + '<div class="mrow">' + (window.FIREBASE_CONFIG || Q.get('be') === 'local' ? btn('h_open', null, '<b>連線對抗：老師開房間</b><small>紅藍兩組各用一台裝置，掃 QR 碼加入</small>', 'm host') : '<div class="dim">連線對抗（兩組各用一台裝置）要從正式網址開啟才能使用。</div>') + '</div>'
     + '<div class="rules"><h3>三條規則</h3><ol><li><b>暴露就會被打。</b>走大路快，但會暴露；遠程火力只打得到暴露的部隊。</li><li><b>先壓制，再集中兵力突擊。</b>打同一格的部隊合併計算戰力比；被火力壓制的守軍戰力減半，2 比 1 以上就能把守軍逼退並占領。</li><li><b>留預備隊，等對方深入再逆襲。</b>紅軍離灘頭和港口越遠，藍軍的反擊越有力。</li></ol>'
-    + '<h3>怎麼分勝負</h3><p>紅軍在 10 回合內達成下面任何一項就獲勝，否則藍軍獲勝：</p><ol><li><b>連續 ' + G.PORT_TURNS + ' 回合控制台北港。</b>港口一到手，後續兵力就會源源不絕上岸；被藍軍奪回就要重新算。</li><li><b>同時控制淡江大橋北端與關渡大橋東端。</b>兩座橋的北岸橋頭都被拿下，淡水的藍軍就被前後包圍。</li><li><b>2 個單位從「往台北」的出口突破。</b>北線走淡水、關渡到北投；南線要穿過五股、蘆洲的都會區。</li></ol>'
+    + '<h3>怎麼分勝負</h3><p>看<b>紅軍的戰果分數</b>。紅軍在 10 回合內累積到 ' + G.VP_GOAL + ' 分就獲勝；沒有達到，藍軍獲勝（分數越低，藍軍贏得越漂亮）。</p><ol><li><b>據點：</b>每回合結束時，紅軍控制台北港得 2 分、淡江大橋南端 1 分、淡江大橋北端 2 分、關渡大橋東端 2 分。</li><li><b>突破：</b>紅軍每有一個單位從「往台北」的出口離開，得 ' + G.VP_EXIT + ' 分。</li><li><b>炸橋的代價：</b>藍軍每炸一座橋，紅軍得 ' + G.VP_BLOW + ' 分。</li><li><b>殲滅：</b>每消滅對方一個單位，對自己有利 ' + G.VP_KILL + ' 分。</li></ol><p>所以紅軍光占著港口不動不會贏，藍軍光靠炸橋或放棄部隊也守不住。</p>'
     + '<h3>為什麼是這裡</h3><p>以前從河口南岸進台北，要穿過五股、新莊、三重的密集市區才到得了橋，一路被城鎮拖住。淡江大橋接通之後，拿下台北港的一方可以沿台61線直接過河，從淡水、關渡這條城鎮少得多的路往台北去。所以港口、台61線和淡江大橋，是這一局雙方都要搶的三樣東西；守方什麼時候設阻絕、什麼時候炸橋，是最難的決定。</p></div>'
     + '<p class="dim">這是為教學設計的假想情境，雙方是不具名的紅軍與藍軍。</p></div>';
 }
@@ -444,6 +450,7 @@ function helpHtml() {
     + '<li>車輛（戰車、機步、重裝）走得比步兵快：利用地形 3 點移動力、走大路 6 格；步兵是 2 點、4 格。進市區或山地要花 2 點。走進緊鄰對方的格子就必須停下。</li>'
     + '<li>南邊的五股、蘆洲、三重是「舊市區」：走大路一格算兩格，攻方沒能擊退守軍時會多損失一點兵力。</li>'
     + '<li>炸橋要兩步：藍軍工兵先在橋頭兩格內花一回合「準備爆破」，之後的回合才能下令引爆；對方只要占住任一端橋頭就炸不了。工兵也能設阻絕、撤阻絕。</li>'
+    + '<li><b>空降：</b>紅軍有三個空降營和一個空降輕裝甲營。只能落在開闊地、藍軍防空範圍（淡水與關渡東端 3 格內）之外，一回合最多空投 ' + G.DROP_MAX + ' 個單位；落地當回合會暴露、不能攻擊。</li>'
     + '<li>藍軍的預備隊（機步二營、戰車二營）在第 2 回合抵達關渡大橋東端一帶。</li>'
     + '<li>棋子牌子下方的圓點是兵力，歸零就退出。黃色表示暴露。</li>'
     + '<li>雙方下完命令後同時結算：引爆 → 偵察 → 火力 → 移動 → 交戰（含後撤與前進）→ 工兵作業。</li></ul></div>'

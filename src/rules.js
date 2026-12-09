@@ -31,12 +31,15 @@ function makeGame(MAP) {
     { k: SITE.port, name: '台北港', win: 'port' }, { k: SITE.tkN, name: '淡江大橋北端', win: 'bridge' }, { k: SITE.gdE, name: '關渡大橋東端', win: 'bridge' },
     { k: SITE.tkS, name: '淡江大橋南端' }, { k: SITE.gdW, name: '關渡大橋西端' }, { k: SITE.tamsui, name: '淡水市區' }, { k: SITE.guanyin, name: '觀音山' }];
   const PORT_TURNS = 4, TURNS = 10, RANGE = 6, ADR = 3, STACK = 2;
+  // 戰果分數：每回合結束時，紅軍控制的據點各得幾分；另有突破、炸橋、殲滅的加減分。紅軍累積到 VP_GOAL 分就獲勝
+  const VP_GOAL = 28, VP_SITE = [[SITE.port, '台北港', 2], [SITE.tkS, '淡江大橋南端', 1], [SITE.tkN, '淡江大橋北端', 2], [SITE.gdE, '關渡大橋東端', 2]], VP_EXIT = 3, VP_BLOW = 2, VP_KILL = 1;
   // mp：利用地形時的移動力；road：走大路最多幾格；armor：裝甲單位（攻擊開闊地加成、攻擊市區減半）
   const TYPES = {
     // soft：徒步或輕裝的部隊，在開闊地打裝甲單位時攻擊力減半
     inf:   { name: '步兵營', ch: '步', atk: 3, str: 3, mp: 2, road: 4, ford: true, soft: true },
     arm:   { name: '戰車營', ch: '戰', atk: 4, str: 4, mp: 3, road: 6, armor: true, townHalf: true },
-    air:   { name: '空降營', ch: '降', atk: 2, str: 2, mp: 2, road: 4, soft: true },
+    air:   { name: '空降營', ch: '降', atk: 2, str: 2, mp: 2, road: 4, soft: true, drop: true },
+    lav:   { name: '空降輕裝甲營', ch: '輕', atk: 3, str: 3, mp: 3, road: 6, armor: true, townHalf: true, drop: true },       // 可以空投的輕型裝甲車
     eng:   { name: '工兵連', ch: '工', atk: 1, str: 2, mp: 2, road: 4, eng: true, soft: true },
     heavy: { name: '重裝營', ch: '重', atk: 5, str: 5, mp: 3, road: 6, armor: true, townHalf: true },
     gar:   { name: '守備營', ch: '守', atk: 2, str: 4, mp: 2, road: 4, soft: true },
@@ -60,13 +63,13 @@ function makeGame(MAP) {
     // 紅軍：裝甲集群擺在最前面（靠港口、台61線這一側），步兵和工兵跟在後面
     add('red', 'arm', '2,5', '戰車一營'); add('red', 'arm', '2,5', '戰車二營'); if ((opt.redArm || 3) >= 3) add('red', 'arm', '2,6', '戰車三營');
     add('red', 'inf', '2,6', '步兵一營'); add('red', 'inf', '1,7', '步兵二營'); add('red', 'inf', '1,7', '步兵三營'); add('red', 'eng', '0,7', '工兵連');
-    add('red', 'air', null, '空降一營', true); add('red', 'air', null, '空降二營', true);
+    add('red', 'air', null, '空降一營', true); add('red', 'air', null, '空降二營', true); add('red', 'air', null, '空降三營', true); add('red', 'lav', null, '空降輕裝甲營', true);
     add('blue', 'gar', SITE.port, '守備一營', false, opt.portStr || 3); add('blue', 'gar', SITE.tkS, '守備二營'); add('blue', 'gar', SITE.tamsui, '守備三營');
     add('blue', 'gar', '9,10', '守備四營'); add('blue', 'mech', SITE.tkN, '機步營'); add('blue', 'arm', SITE.gdE, '戰車營'); add('blue', 'eng', SITE.tkN, '工兵連');
     const links = {}; Object.keys(LINKS).forEach(id => { links[id] = { state: 'open', primed: false }; });
     const control = {}; OBJ.forEach(o => { control[o.k] = 'blue'; });
     const sup = opt.sup || { red: { recon: 3, fire: 3, air: 2 }, blue: { recon: 2, fire: 3, air: 1 } };
-    return { turn: 1, over: null, exited: 0, rf: opt.rf || 1, portTurns: opt.portTurns || PORT_TURNS, contest: opt.contest === undefined ? 0 : +opt.contest, blueReinf: opt.blueReinf === undefined ? [[2, 'mech', '機步二營'], [2, 'arm', '戰車二營']] : (typeof opt.blueReinf === 'number' ? (opt.blueReinf ? [[opt.blueReinf, 'mech', '機步二營'], [opt.blueReinf, 'arm', '戰車二營']] : []) : opt.blueReinf), units: U, links, control, sup: JSON.parse(JSON.stringify(sup)), portHeld: 0, reinf: 0, seed: (seed >>> 0) || 1,
+    return { vp: 0, vpGoal: opt.vpGoal || VP_GOAL, vpHist: [], turn: 1, over: null, exited: 0, rf: opt.rf || 1, portTurns: opt.portTurns || PORT_TURNS, contest: opt.contest === undefined ? 0 : +opt.contest, blueReinf: opt.blueReinf === undefined ? [[2, 'mech', '機步二營'], [2, 'arm', '戰車二營']] : (typeof opt.blueReinf === 'number' ? (opt.blueReinf ? [[opt.blueReinf, 'mech', '機步二營'], [opt.blueReinf, 'arm', '戰車二營']] : []) : opt.blueReinf), units: U, links, control, sup: JSON.parse(JSON.stringify(sup)), portHeld: 0, reinf: 0, seed: (seed >>> 0) || 1,
       stats: { loss: { red: 0, blue: 0 }, blown: [], objTurn: {}, hist: [], counter: 0, wasted: { red: 0, blue: 0 }, hitExposed: { red: 0, blue: 0 } }, ai: {} };
   }
   function rnd(S) { let t = (S.seed += 0x6D2B79F5) >>> 0; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }
@@ -121,7 +124,7 @@ function makeGame(MAP) {
   function options(S, u) {
     const o = { normal: {}, road: {}, attack: [], atkPath: {}, atkAll: {}, ford: [], eng: [], land: [] };
     if (u.off) {
-      if (u.type === 'air') o.land = Object.keys(H).filter(k => land(k) && !inAD(S, 'blue', k) && room(S, k, 'red'));
+      if (TYPES[u.type].drop) o.land = Object.keys(H).filter(k => dropZone(S, k));
       return o;
     }
     const enemyAt = k => { const e = unitAt(S, k); return e && e.side !== u.side; };
@@ -163,6 +166,8 @@ function makeGame(MAP) {
     }
     return o;
   }
+  // 空降場：要是開闊地、不在藍軍防空涵蓋內、沒有對方部隊、還站得下
+  const DROP_MAX = 2, dropZone = (S, k) => land(k) && H[k].t === 'open' && !inAD(S, 'blue', k) && room(S, k, 'red');
   const emptyOrders = () => ({ units: {}, support: [], detonate: [] });
   // ---- 交戰用的共用計算（結算和下令時的預估都用同一套） ----
   // 戰力比落在哪一欄，以及每一欄的結果：d 守方損失、a 攻方損失、r 守方是否被迫後撤
@@ -215,6 +220,7 @@ function makeGame(MAP) {
     const hurt = (u, d) => { d = Math.min(d, u.str); u.str -= d; S.stats.loss[u.side] += d; return d; };
     const died = u => { if (u.str <= 0) log('dead', uname(u) + '失去戰力，退出戰場。', [u.k]); };
     S.units.forEach(u => { u.nx = ''; u.moved = false; });
+    const dead0 = { red: S.units.filter(u => u.side === 'red' && u.str <= 0).length, blue: S.units.filter(u => u.side === 'blue' && u.str <= 0).length }, blown0 = S.stats.blown.length, exit0 = S.exited;
     ['blue', 'red'].forEach(s => { O[s] = Object.assign(emptyOrders(), O[s] || {}); });
 
     // 一、引爆
@@ -306,9 +312,12 @@ function makeGame(MAP) {
     movers.forEach(m => { if (m.met && m.u.str > 0) log('stop', uname(m.u) + '在' + hexName(m.u.k) + '接敵，必須停下。', [m.u.k], 'zoc'); });
     movers.forEach(m => { if (m.mode === 'road' && m.i > 0) log('move', uname(m.u) + '走大路趕到' + hexName(m.u.k) + '，速度快但位置暴露。', [m.u.k], 'exposed'); });
     // 空降
+    let drops = 0;
     for (const id of Object.keys(O.red.units)) {
-      const o = O.red.units[id], u = byId(id); if (!u || o.type !== 'land' || !u.off || u.type !== 'air') continue;
-      if (!land(o.target) || inAD(S, 'blue', o.target) || !room(S, o.target, 'red')) { log('stop', '紅軍空降取消：降落點不能使用。', H[o.target] ? [o.target] : []); continue; }
+      const o = O.red.units[id], u = byId(id); if (!u || o.type !== 'land' || !u.off || !TYPES[u.type].drop) continue;
+      if (drops >= DROP_MAX) { log('stop', uname(u) + '這回合排不上運輸機（一回合最多空投 ' + DROP_MAX + ' 個單位）。', []); continue; }
+      if (!H[o.target] || !dropZone(S, o.target)) { log('stop', '紅軍空降取消：降落點不能使用（要是開闊地、在藍軍防空範圍外、而且站得下）。', H[o.target] ? [o.target] : []); continue; }
+      drops++;
       u.off = false; u.k = o.target; u.nx = '剛空降'; u.moved = true;
       log('land', uname(u) + '空降在' + hexName(u.k) + '，落地時位置暴露。', [u.k], 'exposed', { t: 'drop', k: u.k, id: u.id });
     }
@@ -389,7 +398,7 @@ function makeGame(MAP) {
     }
     for (const u of alive(S, 'red')) {
       if (!EXITS.includes(u.k)) continue;
-      u.out = true; S.exited++; log('exit', uname(u) + '從' + hexName(u.k) + '突破，往台北市區前進（已有 ' + S.exited + ' 個單位突破，滿 ' + EXIT_NEED + ' 個紅軍就獲勝）。', [u.k], 'exit');
+      u.out = true; S.exited++; log('exit', uname(u) + '從' + hexName(u.k) + '突破，往台北市區前進。', [u.k], 'exit');
     }
     // 港口要「能用」才算數：紅軍占著，而且緊鄰港口的格子沒有藍軍（對方貼在旁邊，船就卸不了貨）
     const contested = S.contest > 0 && alive(S, 'blue').some(e => H[e.k].bank === H[SITE.port].bank && dist(e.k, SITE.port) <= S.contest);
@@ -403,26 +412,33 @@ function makeGame(MAP) {
         S.units.push({ id: 'b' + S.units.length, side: 'blue', type, k, label, str: TYPES[type].str, exposed: false, suppressed: false, off: false, why: '' }); });
       if (got.length) log('reinf', '藍軍增援抵達：' + got.join('、') + '從後方趕到關渡大橋東端一帶。', [SITE.gdE], 'reserve');
     }
-    if (S.control[SITE.port] === 'red' && !contested && S.portHeld >= 2 && S.portHeld < S.portTurns && S.reinf < 4) {
+    if (S.control[SITE.port] === 'red' && !contested && S.portHeld >= 2 && S.reinf < 4) {
       const spot = [SITE.port].concat(nbrs(SITE.port)).find(k => land(k) && room(S, k, 'red'));
       if (spot) {
         S.reinf++; S.units.push({ id: 'r' + S.units.length, side: 'red', type: 'heavy', k: spot, label: '重裝' + '一二三四'[S.reinf - 1] + '營', str: TYPES.heavy.str, exposed: true, suppressed: false, off: false, why: '剛下船' });
         log('reinf', '紅軍重裝營從台北港上岸（第 ' + S.reinf + ' 個）。只要港口還在紅軍手上，後續兵力就會一直進來。', [spot], 'port');
       }
     }
-    if (S.control[SITE.port] === 'red' && !contested && S.portHeld > 0 && S.portHeld < S.portTurns) log('port', '紅軍已連續控制台北港 ' + S.portHeld + ' 回合（滿 ' + S.portTurns + ' 回合就獲勝）。', [SITE.port]);
-    S.stats.hist.push({ turn: S.turn, port: S.portHeld, keys: score(S), lossR: S.stats.loss.red, lossB: S.stats.loss.blue });
-    if (S.exited >= EXIT_NEED) S.over = { winner: 'red', how: 'exit', why: '紅軍有 ' + S.exited + ' 個單位突破防線，往台北市區前進。', turn: S.turn };
-    else if (S.portHeld >= S.portTurns) S.over = { winner: 'red', how: 'port', why: '紅軍連續控制台北港滿 ' + S.portTurns + ' 回合，後續兵力源源不絕上岸，藍軍已經無法逆轉。', turn: S.turn };
-    else if (S.control[SITE.tkN] === 'red' && S.control[SITE.gdE] === 'red') S.over = { winner: 'red', how: 'bridge', why: '紅軍同時控制兩座橋的北岸橋頭，淡水一帶的藍軍被前後包圍。', turn: S.turn };
-    else if (!S.units.some(u => u.side === 'red' && u.str > 0 && !u.out)) S.over = { winner: 'blue', how: 'wipe', why: '紅軍已無可用兵力。', turn: S.turn };
-    else if (S.turn >= TURNS) S.over = { winner: 'blue', how: 'time', why: '藍軍撐過 ' + TURNS + ' 回合，紅軍沒有在時限內達成任何一個目標。', turn: S.turn };
-    if (S.over) log('over', (S.over.winner === 'red' ? '紅軍獲勝：' : '藍軍獲勝：') + S.over.why, []);
+    // 戰果結算：據點（每回合）、突破、藍軍炸橋的代價、雙方被殲滅的單位
+    const parts = [];
+    for (const [k, nm, v] of VP_SITE) if (S.control[k] === 'red') parts.push([nm, v]);
+    if (S.exited > exit0) parts.push(['突破 ' + (S.exited - exit0) + ' 個單位', (S.exited - exit0) * VP_EXIT]);
+    if (S.stats.blown.length > blown0) parts.push(['藍軍炸橋', (S.stats.blown.length - blown0) * VP_BLOW]);
+    const kb = S.units.filter(u => u.side === 'blue' && u.str <= 0).length - dead0.blue, kr = S.units.filter(u => u.side === 'red' && u.str <= 0).length - dead0.red;
+    if (kb) parts.push(['殲滅藍軍 ' + kb + ' 個單位', kb * VP_KILL]); if (kr) parts.push(['紅軍被殲滅 ' + kr + ' 個單位', -kr * VP_KILL]);
+    const got = parts.reduce((n, p) => n + p[1], 0); S.vp += got; S.vpHist.push({ turn: S.turn, got, vp: S.vp, parts });
+    log('vp', '本回合紅軍戰果 ' + (got >= 0 ? '+' : '') + got + ' 分' + (parts.length ? '（' + parts.map(p => p[0] + ' ' + (p[1] > 0 ? '+' : '') + p[1]).join('、') + '）' : '') + '，累計 ' + S.vp + ' / ' + S.vpGoal + ' 分。', [], 'vp');
+    S.stats.hist.push({ turn: S.turn, port: S.portHeld, keys: score(S), vp: S.vp, lossR: S.stats.loss.red, lossB: S.stats.loss.blue });
+    const pct = S.vp / S.vpGoal;
+    if (S.vp >= S.vpGoal) S.over = { winner: 'red', how: 'vp', level: S.turn <= 7 ? '大勝' : '勝', why: '紅軍在第 ' + S.turn + ' 回合累積到 ' + S.vp + ' 分戰果：登陸場站穩、通往台北的路打開，藍軍已經無法逆轉。', turn: S.turn };
+    else if (!S.units.some(u => u.side === 'red' && u.str > 0 && !u.out)) S.over = { winner: 'blue', how: 'wipe', level: '大勝', why: '紅軍已無可用兵力。', turn: S.turn };
+    else if (S.turn >= TURNS) S.over = { winner: 'blue', how: 'time', level: pct < 0.5 ? '大勝' : (pct < 0.8 ? '勝' : '險勝'), why: '藍軍撐過 ' + TURNS + ' 回合，紅軍只累積到 ' + S.vp + ' / ' + S.vpGoal + ' 分戰果。', turn: S.turn };
+    if (S.over) log('over', (S.over.winner === 'red' ? '紅軍' : '藍軍') + (S.over.level || '') + (S.over.level && S.over.level.endsWith('勝') ? '：' : '獲勝：') + S.over.why, []);
     else S.turn++;
     return ev;
   }
 
-  return { MAP, H, K, P, LINKS, SITE, OBJ, TYPES, SIDE, EXITS, EXIT_NEED, roadCost, urban, PORT_TURNS, STACK, TURNS, RANGE, ADR, unitsAt, room, other, nbrs, dist, land, cover, steps, options, canFord, enterCost,
+  return { VP_GOAL, VP_SITE, VP_EXIT, VP_BLOW, VP_KILL, DROP_MAX, dropZone, MAP, H, K, P, LINKS, SITE, OBJ, TYPES, SIDE, EXITS, EXIT_NEED, roadCost, urban, PORT_TURNS, STACK, TURNS, RANGE, ADR, unitsAt, room, other, nbrs, dist, land, cover, steps, options, canFord, enterCost,
     newState, resolve, emptyOrders, estimate, strength, adjVia, CRT, alive, unitAt, score, engLinks, contact, anchors, inAD, inFireRange, farFromBase, hexName, uname, linkBetween, rnd };
 }
 root.makeGame = makeGame;
