@@ -1,4 +1,6 @@
 .hx{fill:transparent;stroke:#1b2a37;stroke-opacity:.55;stroke-width:1.6}
+.hx.d3{stroke:#fff;stroke-opacity:.42;stroke-width:1.8}
+.hx.d3.t-void{fill:#000;fill-opacity:.22;stroke:none}
 .hx.t-hill{fill:#5a3d12;fill-opacity:.16}
 .hx.t-town{fill:url(#pt-town);fill-opacity:.92;stroke:#2b2b2b;stroke-opacity:.9;stroke-width:3}
 .hx.t-port{fill:url(#pt-port);fill-opacity:.92;stroke:#0b2a55;stroke-opacity:1;stroke-width:3.5}
@@ -23,7 +25,7 @@
 text{font-family:"Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif;pointer-events:none}
 .lk{font-size:18px;font-weight:700;text-anchor:middle;fill:#fff;paint-order:stroke;stroke:#000;stroke-width:4.5}
 .lk.blocked{fill:#ffb347}.lk.blown{fill:#ff6b61}.lk.primed{fill:#ffd866}.lk.ford{fill:#d9f1ff;font-size:15px}
-.pn{font-size:17px;text-anchor:middle;fill:#111;font-weight:700;paint-order:stroke;stroke:#fff;stroke-width:4}
+.pn{font-size:19px;text-anchor:middle;fill:#111;font-weight:700;paint-order:stroke;stroke:#fff;stroke-width:4}
 .pn.exit{fill:#8a0018;font-size:17px}
 .obj rect{stroke:#fff;stroke-width:2.5}.obj.c-blue rect{fill:#1f5fb4}.obj.c-red rect{fill:#d0312d}
 .obj text{font-size:16px;font-weight:800;text-anchor:middle;fill:#fff}

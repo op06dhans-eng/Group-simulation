@@ -3,6 +3,7 @@ import sys, json, math, base64, io
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 from matplotlib.colors import LightSource
+from scipy.ndimage import gaussian_filter
 
 DEM = sys.argv[1]; OUT = sys.argv[2]; DBG = sys.argv[3]
 G = np.load(DEM); GE0, GN0, RES = 280000, 2766000, 20
@@ -165,10 +166,45 @@ Zs = np.nan_to_num(np.where(water, 0, Zf), nan=0)[:hh*HS, :hw*HS].reshape(hh, HS
 from scipy.ndimage import gaussian_filter
 Zs = gaussian_filter(Zs, 1.6)
 hm = dict(w=hw, h=hh, max=640, data=base64.b64encode(np.clip(Zs/640*255, 0, 255).astype(np.uint8).tobytes()).decode())
+# ---------- 立體場景：比戰場更大的一圈地形（26 公里見方），邊緣淡入霧色 ----------
+FN, FE = G.shape; fy, fx = np.mgrid[0:FN, 0:FE]
+FCE = GE0 + (fx+0.5)*RES; FCN = GN0 + (fy+0.5)*RES
+def near_full(pts):
+    m = np.zeros(G.shape, bool); P = [(*twd97(lo, la), w) for lo, la, w in pts]
+    for (x1, y1, w1), (x2, y2, w2) in zip(P, P[1:]):
+        dx, dy = x2-x1, y2-y1; t = np.clip(((FCE-x1)*dx+(FCN-y1)*dy)/(dx*dx+dy*dy), 0, 1)
+        m |= np.hypot(FCE-(x1+t*dx), FCN-(y1+t*dy)) <= (w1+(w2-w1)*t)
+    return m
+fsea = np.isnan(G); FZ = np.where(fsea, 0, G)
+friv = (near_full(river + [(121.4950,25.0760,300),(121.5050,25.0640,280),(121.5020,25.0480,260)]) | near_full(keelung + [(121.5200,25.1000,180),(121.5300,25.0850,160)])) & (FZ <= 2.4)
+fwater = fsea | friv
+fhs = LightSource(315, 45).hillshade(gaussian_filter(FZ, 0.8), vert_exag=2.6, dx=RES, dy=RES)
+gyy, gxx = np.gradient(gaussian_filter(FZ, 2)); fsl = np.hypot(gxx, gyy)/RES*20
+fzn = np.clip(FZ/520, 0, 1); rng = np.random.default_rng(11)
+n1 = gaussian_filter(rng.normal(size=G.shape), 1.0); n2 = gaussian_filter(rng.normal(size=G.shape), 12); n2 = n2/np.abs(n2).max()
+mixc = lambda a, b, t: np.array(a, float)+(np.array(b, float)-np.array(a, float))*t[..., None]
+land3 = mixc((86, 118, 66), (40, 78, 46), np.clip(fzn*1.5+fsl*0.25, 0, 1))
+flat3 = (fsl < 0.35) & (FZ < 40)
+land3 = np.where(flat3[..., None], mixc((150, 152, 128), (118, 140, 92), np.clip(n2*0.5+0.5, 0, 1)), land3)
+land3 = land3*(0.66+0.58*fhs[..., None]) + n1[..., None]*7
+dsea = gaussian_filter((~fwater).astype(float), 22)
+wat3 = mixc((30, 78, 122), (70, 138, 160), np.clip(dsea*2.2, 0, 1)) + n1[..., None]*3
+tex = np.where(fwater[..., None], wat3, land3)
+HAZE = np.array([207, 219, 226.])
+edge = np.minimum.reduce([fx, fy, FE-1-fx, FN-1-fy]).astype(float)*RES; fade = np.clip(edge/4200, 0, 1); fade = fade*fade*(3-2*fade)
+tex = HAZE + (tex-HAZE)*fade[..., None]
+tex3 = Image.fromarray(np.clip(tex, 0, 255).astype(np.uint8)[::-1]).resize((2080, 2080), Image.LANCZOS)
+b3 = io.BytesIO(); tex3.save(b3, 'JPEG', quality=80, optimize=True)
+F5 = 5; fh, fw = FN//F5, FE//F5
+Zb = (np.where(fwater, 0, FZ)*fade)[:fh*F5, :fw*F5].reshape(fh, F5, fw, F5).mean(axis=(1, 3))[::-1]
+Zb = gaussian_filter(Zb, 1.3)
+hm2 = dict(w=fw, h=fh, max=1150, e0=GE0, n1=GN0+FN*RES, span=fw*F5*RES, data=base64.b64encode(np.clip(Zb/1150*255, 0, 255).astype(np.uint8).tobytes()).decode(),
+           img='data:image/jpeg;base64,'+base64.b64encode(b3.getvalue()).decode())
+print('tex3 kb', len(b3.getvalue())//1024, 'hm2', fw, fh, 'zmax', float(Zb.max()))
 buf = io.BytesIO(); img.convert('RGB').save(buf, 'JPEG', quality=72, optimize=True)
 data = dict(cols=COLS, rows=ROWS, hexW=W/1000*PXKM, hexS=S/1000*PXKM, imgW=IMGW, imgH=IMGH,
             hexes=[hexes[k] for k in sorted(hexes, key=lambda k: (k[1], k[0]))], links=links,
-            sites={k: list(v) for k, v in sites.items()}, roads={k: [list(x) for x in v] for k, v in roadpaths.items()}, blocked=blocked, hm=hm,
+            sites={k: list(v) for k, v in sites.items()}, roads={k: [list(x) for x in v] for k, v in roadpaths.items()}, blocked=blocked, hm=hm, hm2=hm2, geo=dict(e0=E0, n1=N1, mpp=1000/PXKM),
             img='data:image/jpeg;base64,'+base64.b64encode(buf.getvalue()).decode())
 open(OUT, 'w', encoding='utf-8').write('window.MAPDATA = '+json.dumps(data, ensure_ascii=False, separators=(',', ':'))+';\n')
 print('img', IMGW, IMGH, 'jpeg kb', len(buf.getvalue())//1024, 'hexes', len(hexes))

@@ -168,7 +168,7 @@ function unitSlots() {
   const sel = plan && !st.pend && st.sel && S.units.find(x => x.id === st.sel), tg = sel && !sel.off ? G.options(S, sel).attack : [];
   for (const u of S.units) { if (u.str > 0 && !u.off) (by[u.k] = by[u.k] || []).push(u); }
   for (const k of Object.keys(by)) by[k].forEach((u, i) => { const c = ctr(k), T = TYPES[u.type];
-    out.push({ id: u.id, k, side: u.side, ch: T.ch, str: u.str, max: T.str, exposed: u.exposed, sel: st.sel === u.id, has: !!(plan && u.side === st.side && ord().units[u.id]), slot: i, n: by[k].length, px: c[0], py: c[1], tgt: u.side !== st.side && tg.includes(k) }); });
+    out.push({ id: u.id, k, side: u.side, type: u.type, ch: T.ch, str: u.str, max: T.str, exposed: u.exposed, sel: st.sel === u.id, has: !!(plan && u.side === st.side && ord().units[u.id]), slot: i, n: by[k].length, px: c[0], py: c[1], tgt: u.side !== st.side && tg.includes(k) }); });
   return out;
 }
 // 地圖各圖層。平面模式全部畫；立體模式只拿格子、道路、箭頭這些貼到地形上
@@ -184,7 +184,7 @@ function mapLayers(flat) {
   let top = '';
   for (const h of MAP.hexes) {
     const k = G.K(h.c, h.r); if (h.t === 'water') continue;
-    let cls = 'hx' + (h.t === 'hill' && !flat ? '' : ' t-' + h.t), on = false;
+    let cls = flat ? 'hx t-' + h.t : 'hx d3' + (h.t === 'void' ? ' t-void' : ''), on = false;
     if (op && !sel.off && !st.pend) { if (op.attack.includes(k)) cls += ' o-atk'; else if (k !== sel.k && op.normal[k]) cls += ' o-move'; else if (k !== sel.k && op.road[k]) cls += ' o-road'; else if (op.ford.some(f => f.to === k)) cls += ' o-ford'; on = cls.includes(' o-'); }
     if (landing && landing.includes(k)) { cls += ' o-ford'; on = true; }
     if (sup && h.t !== 'void') {
@@ -199,16 +199,16 @@ function mapLayers(flat) {
   s += top;
   for (const l of Object.values(LINKS)) {
     const a = ctr(l.a), b = ctr(l.b), L = S.links[l.id], mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2;
-    if (l.type === 'ford') { s += '<line class="fordl" x1="' + a[0] + '" y1="' + a[1] + '" x2="' + b[0] + '" y2="' + b[1] + '"/><text class="lk ford" x="' + mx + '" y="' + (my - 8) + '">渡河點</text>'; continue; }
-    s += '<line class="lk-case" x1="' + a[0] + '" y1="' + a[1] + '" x2="' + b[0] + '" y2="' + b[1] + '"/><line class="lk-' + L.state + '" x1="' + a[0] + '" y1="' + a[1] + '" x2="' + b[0] + '" y2="' + b[1] + '"/>';
+    if (l.type === 'ford') { s += '<line class="fordl" x1="' + a[0] + '" y1="' + a[1] + '" x2="' + b[0] + '" y2="' + b[1] + '"/>' + (flat ? '<text class="lk ford" x="' + mx + '" y="' + (my - 8) + '">渡河點</text>' : ''); continue; }
+    if (flat || l.type !== 'bridge') s += '<line class="lk-case" x1="' + a[0] + '" y1="' + a[1] + '" x2="' + b[0] + '" y2="' + b[1] + '"/><line class="lk-' + L.state + '" x1="' + a[0] + '" y1="' + a[1] + '" x2="' + b[0] + '" y2="' + b[1] + '"/>';
     const label = l.name + (L.state === 'blocked' ? '（阻絕）' : L.state === 'blown' ? '（已炸毀）' : (L.primed ? '（已備爆破）' : ''));
-    s += '<text class="lk ' + L.state + (L.primed ? ' primed' : '') + '" x="' + mx + '" y="' + (my - 14) + '">' + label + '</text>';
+    if (flat) s += '<text class="lk ' + L.state + (L.primed ? ' primed' : '') + '" x="' + mx + '" y="' + (my - 14) + '">' + label + '</text>';
   }
-  { const [x, y] = ctr(SITE.port); s += '<text class="anchor" x="' + x + '" y="' + (y + 16) + '">⚓</text>'; }
+  if (flat) { const [x, y] = ctr(SITE.port); s += '<text class="anchor" x="' + x + '" y="' + (y + 16) + '">⚓</text>'; }
   for (const o of OBJ) { if (!o.win) continue; const [x, y] = ctr(o.k), t = o.win === 'port' ? '港 ' + S.portHeld + '/' + S.portTurns : '橋頭';
     s += '<g class="obj c-' + S.control[o.k] + '"><rect x="' + (x - 30) + '" y="' + (y - 53) + '" width="60" height="22" rx="6"/><text x="' + x + '" y="' + (y - 36) + '">' + t + '</text></g>'; }
-  for (const h of MAP.hexes) { if (!h.name || h.t === 'water') continue; const [x, y] = ctr(G.K(h.c, h.r)); s += '<text class="pn" x="' + x + '" y="' + (y + 49) + '">' + esc(h.name) + '</text>'; }
-  { const [x, y] = ctr(SITE.exit); s += '<text class="pn exit" x="' + (x + 6) + '" y="' + (y - 34) + '">往台北 ➜</text>'; }
+  if (flat) for (const h of MAP.hexes) { if (!h.name || h.t === 'water') continue; const [x, y] = ctr(G.K(h.c, h.r)); s += '<text class="pn" x="' + x + '" y="' + (y + 49) + '">' + esc(h.name) + '</text>'; }
+  if (flat) { const [x, y] = ctr(SITE.exit); s += '<text class="pn exit" x="' + (x + 6) + '" y="' + (y - 34) + '">往台北 ➜</text>'; }
   if (plan) s += orderMarks(ord(), st.side, S);
   if ((st.view === 'result' || st.view === 'over' || st.view === 'host') && st.lastO && !(st.view === 'host' && net.phase === 'plan')) { const fp = {}; (st.before || []).forEach(b => { fp[b.id] = b.k; }); s += '<g class="past">' + orderMarks(st.lastO.blue, 'blue', S, fp) + orderMarks(st.lastO.red, 'red', S, fp) + '</g>'; }
   if (!flat) return s;
@@ -233,10 +233,15 @@ function drawMap() {
   $('#mapctl').innerHTML = (V3 ? btn('cam', 'mode', use3 ? '改成平面' : '改成立體') : '') + (use3 ? btn('cam', 'l', '⟲') + btn('cam', 'r', '⟳') + btn('cam', 'up', '俯') + btn('cam', 'down', '仰') + btn('cam', 'in', '＋') + btn('cam', 'out', '－') + btn('cam', 'reset', '回正') : '');
   $('#maptip').textContent = use3 ? '拖曳：旋轉　滾輪或兩指：縮放　右鍵或兩指拖曳：平移' : '';
   $('#maptip').style.display = use3 ? '' : 'none';
-  $('#maplegend').innerHTML = '<span><i class="lt"></i>市區</span><span><i class="lp"></i>港區</span><span><i class="lr"></i>道路</span><span><i class="lf"></i>渡河點</span><span><i class="le"></i>暴露</span>';
+  $('#maplegend').innerHTML = (use3 ? '' : '<span><i class="lt"></i>市區</span><span><i class="lp"></i>港區</span>') + '<span><i class="lr"></i>道路</span><span><i class="lf"></i>渡河點</span><span><i class="le"></i>暴露</span>';
   if (use3) {
     V3.setOverlay('<svg xmlns="http://www.w3.org/2000/svg" width="' + MAP.imgW + '" height="' + MAP.imgH + '" viewBox="0 0 ' + MAP.imgW + ' ' + MAP.imgH + '"><style>' + window.MAPCSS + '</style>' + mapLayers(false) + '</svg>');
-    V3.setUnits(unitSlots()); V3.resize();
+    V3.setUnits(unitSlots()); V3.setLinks(S.links);
+    const lb = MAP.hexes.filter(h => h.name && h.t !== 'water').map(h => { const c = ctr(G.K(h.c, h.r)); return { text: h.name, x: c[0], y: c[1] }; });
+    for (const l of Object.values(LINKS)) { const a = ctr(l.a), b = ctr(l.b), L = S.links[l.id];
+      if (l.type === 'ford') lb.push({ text: '渡河點', x: (a[0] + b[0]) / 2, y: (a[1] + b[1]) / 2 - 40, color: '#0b4f86' });
+      else lb.push({ text: l.name + (L.state === 'blocked' ? '（阻絕）' : L.state === 'blown' ? '（已炸毀）' : (L.primed ? '（已備爆破）' : '')), x: (a[0] + b[0]) / 2, y: (a[1] + b[1]) / 2 - 42, big: true, dark: true, color: L.state === 'blown' ? '#ff8a80' : (L.state === 'blocked' ? '#ffb347' : (L.primed ? '#ffd866' : '#ffffff')), up: l.type === 'bridge' ? 0.5 : 0.1 }); }
+    V3.setLabels(lb); V3.resize();
   } else svg.innerHTML = mapLayers(true);
 }
 function camAct(a) {
