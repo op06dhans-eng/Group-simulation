@@ -7,7 +7,7 @@ function makeGame(MAP) {
   const H = {}; MAP.hexes.forEach(h => { H[K(h.c, h.r)] = h; });
   const land = k => !!H[k] && H[k].t !== 'water' && H[k].t !== 'void';
   const urban = k => H[k].t === 'town' || H[k].t === 'city';
-  const cover = k => (urban(k) || H[k].t === 'hill' || H[k].t === 'port');
+  const cover = k => (urban(k) || H[k].t === 'hill');       // 有掩蔽的地形：市區、舊市區、山地。港區是開闊的碼頭，沒有掩蔽
   function nbrs(k) {
     const [c, r] = P(k);
     const d = (r & 1) ? [[-1, 0], [1, 0], [0, -1], [1, -1], [0, 1], [1, 1]] : [[-1, 0], [1, 0], [-1, -1], [0, -1], [-1, 1], [0, 1]];
@@ -30,15 +30,16 @@ function makeGame(MAP) {
   const OBJ = [
     { k: SITE.port, name: '台北港', win: 'port' }, { k: SITE.tkN, name: '淡江大橋北端', win: 'bridge' }, { k: SITE.gdE, name: '關渡大橋東端', win: 'bridge' },
     { k: SITE.tkS, name: '淡江大橋南端' }, { k: SITE.gdW, name: '關渡大橋西端' }, { k: SITE.tamsui, name: '淡水市區' }, { k: SITE.guanyin, name: '觀音山' }];
-  const PORT_TURNS = 5, TURNS = 10, RANGE = 6, ADR = 3, STACK = 2;
+  const PORT_TURNS = 4, TURNS = 10, RANGE = 6, ADR = 3, STACK = 2;
   // mp：利用地形時的移動力；road：走大路最多幾格；armor：裝甲單位（攻擊開闊地加成、攻擊市區減半）
   const TYPES = {
-    inf:   { name: '步兵營', ch: '步', atk: 3, str: 3, mp: 2, road: 4, ford: true },
-    arm:   { name: '戰車營', ch: '戰', atk: 4, str: 3, mp: 3, road: 6, armor: true, townHalf: true },
-    air:   { name: '空降營', ch: '降', atk: 2, str: 2, mp: 2, road: 4 },
-    eng:   { name: '工兵連', ch: '工', atk: 1, str: 2, mp: 2, road: 4, eng: true },
-    heavy: { name: '重裝營', ch: '重', atk: 5, str: 4, mp: 3, road: 6, armor: true, townHalf: true },
-    gar:   { name: '守備營', ch: '守', atk: 2, str: 4, mp: 2, road: 4 },
+    // soft：徒步或輕裝的部隊，在開闊地打裝甲單位時攻擊力減半
+    inf:   { name: '步兵營', ch: '步', atk: 3, str: 3, mp: 2, road: 4, ford: true, soft: true },
+    arm:   { name: '戰車營', ch: '戰', atk: 4, str: 4, mp: 3, road: 6, armor: true, townHalf: true },
+    air:   { name: '空降營', ch: '降', atk: 2, str: 2, mp: 2, road: 4, soft: true },
+    eng:   { name: '工兵連', ch: '工', atk: 1, str: 2, mp: 2, road: 4, eng: true, soft: true },
+    heavy: { name: '重裝營', ch: '重', atk: 5, str: 5, mp: 3, road: 6, armor: true, townHalf: true },
+    gar:   { name: '守備營', ch: '守', atk: 2, str: 4, mp: 2, road: 4, soft: true },
     mech:  { name: '機步營', ch: '機', atk: 3, str: 3, mp: 3, road: 6 },
   };
   const SIDE = { red: '紅軍', blue: '藍軍' };
@@ -56,15 +57,16 @@ function makeGame(MAP) {
     opt = opt || {};
     const U = [];
     const add = (side, type, k, label, off, str) => U.push({ id: side[0] + U.length, side, type, k, label: label || TYPES[type].name, str: str || TYPES[type].str, exposed: false, suppressed: false, off: !!off, why: '' });
-    add('red', 'inf', '2,5', '步兵一營'); add('red', 'inf', '2,6', '步兵二營'); add('red', 'inf', '1,7', '步兵三營');
-    add('red', 'arm', '2,6', '戰車一營'); if (opt.redArm !== 1) add('red', 'arm', '1,7', '戰車二營'); add('red', 'eng', '0,7', '工兵連');
+    // 紅軍：裝甲集群擺在最前面（靠港口、台61線這一側），步兵和工兵跟在後面
+    add('red', 'arm', '2,5', '戰車一營'); add('red', 'arm', '2,5', '戰車二營'); if ((opt.redArm || 3) >= 3) add('red', 'arm', '2,6', '戰車三營');
+    add('red', 'inf', '2,6', '步兵一營'); add('red', 'inf', '1,7', '步兵二營'); add('red', 'inf', '1,7', '步兵三營'); add('red', 'eng', '0,7', '工兵連');
     add('red', 'air', null, '空降一營', true); add('red', 'air', null, '空降二營', true);
     add('blue', 'gar', SITE.port, '守備一營', false, opt.portStr || 3); add('blue', 'gar', SITE.tkS, '守備二營'); add('blue', 'gar', SITE.tamsui, '守備三營');
     add('blue', 'gar', '9,10', '守備四營'); add('blue', 'mech', SITE.tkN, '機步營'); add('blue', 'arm', SITE.gdE, '戰車營'); add('blue', 'eng', SITE.tkN, '工兵連');
     const links = {}; Object.keys(LINKS).forEach(id => { links[id] = { state: 'open', primed: false }; });
     const control = {}; OBJ.forEach(o => { control[o.k] = 'blue'; });
     const sup = opt.sup || { red: { recon: 3, fire: 3, air: 2 }, blue: { recon: 2, fire: 3, air: 1 } };
-    return { turn: 1, over: null, exited: 0, rf: opt.rf || 1, portTurns: opt.portTurns || PORT_TURNS, contest: opt.contest === undefined ? 2 : +opt.contest, blueReinf: opt.blueReinf === undefined ? [[2, 'mech', '機步二營'], [2, 'arm', '戰車二營']] : (typeof opt.blueReinf === 'number' ? (opt.blueReinf ? [[opt.blueReinf, 'mech', '機步二營'], [opt.blueReinf, 'arm', '戰車二營']] : []) : opt.blueReinf), units: U, links, control, sup: JSON.parse(JSON.stringify(sup)), portHeld: 0, reinf: 0, seed: (seed >>> 0) || 1,
+    return { turn: 1, over: null, exited: 0, rf: opt.rf || 1, portTurns: opt.portTurns || PORT_TURNS, contest: opt.contest === undefined ? 0 : +opt.contest, blueReinf: opt.blueReinf === undefined ? [[2, 'mech', '機步二營'], [2, 'arm', '戰車二營']] : (typeof opt.blueReinf === 'number' ? (opt.blueReinf ? [[opt.blueReinf, 'mech', '機步二營'], [opt.blueReinf, 'arm', '戰車二營']] : []) : opt.blueReinf), units: U, links, control, sup: JSON.parse(JSON.stringify(sup)), portHeld: 0, reinf: 0, seed: (seed >>> 0) || 1,
       stats: { loss: { red: 0, blue: 0 }, blown: [], objTurn: {}, hist: [], counter: 0, wasted: { red: 0, blue: 0 }, hitExposed: { red: 0, blue: 0 } }, ai: {} };
   }
   function rnd(S) { let t = (S.seed += 0x6D2B79F5) >>> 0; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }
@@ -103,7 +105,7 @@ function makeGame(MAP) {
   // 接敵：這一格緊鄰對方部隊（隔著河不算，橋通著才算）。走進接敵的格子就必須停下
   const contact = (S, k, side) => steps(S, k, 'normal').some(x => { const e = unitAt(S, x.to); return e && e.side !== side; });
   const roadCost = k => H[k].t === 'city' ? 2 : 1;      // 走大路穿過巷弄狹窄的舊市區，一格算兩格
-  const enterCost = k => cover(k) && H[k].t !== 'port' ? 2 : 1;
+  const enterCost = k => cover(k) ? 2 : 1;
   function canFord(S, u) {
     const out = [];
     for (const l of Object.values(LINKS)) {
@@ -175,8 +177,10 @@ function makeGame(MAP) {
   // 攻守戰力：攻方＝各單位攻擊力（依情況加減）相加；守方＝那一格所有守軍的兵力相加，有掩蔽加倍、被壓制減半
   function strength(S, side, t, as, assumeSup) {
     const why = []; const add = w => { if (!why.includes(w)) why.push(w); }; let A = 0;
+    const armorInOpen = H[t].t === 'open' && unitsAt(S, t).some(e => e.side !== side && TYPES[e.type].armor);
     for (const a of as) {
       const T = TYPES[a.u.type]; let m = 1;
+      if (T.soft && armorInOpen) { m *= 0.5; add('步兵在開闊地打不動裝甲'); }
       if (T.townHalf && urban(t)) { m *= 0.5; add('裝甲不利市區'); }
       if (T.armor && H[t].t === 'open') { m *= 1.5; add('裝甲衝擊開闊地'); }
       if (a.via === 'ford') { m *= 0.5; add('隔河強渡'); }
@@ -406,10 +410,10 @@ function makeGame(MAP) {
         log('reinf', '紅軍重裝營從台北港上岸（第 ' + S.reinf + ' 個）。只要港口還在紅軍手上，後續兵力就會一直進來。', [spot], 'port');
       }
     }
-    if (S.control[SITE.port] === 'red' && !contested && S.portHeld > 0 && S.portHeld < S.portTurns) log('port', '紅軍已經使用台北港 ' + S.portHeld + ' 回合（滿 ' + S.portTurns + ' 回合就獲勝）。', [SITE.port]);
+    if (S.control[SITE.port] === 'red' && !contested && S.portHeld > 0 && S.portHeld < S.portTurns) log('port', '紅軍已連續控制台北港 ' + S.portHeld + ' 回合（滿 ' + S.portTurns + ' 回合就獲勝）。', [SITE.port]);
     S.stats.hist.push({ turn: S.turn, port: S.portHeld, keys: score(S), lossR: S.stats.loss.red, lossB: S.stats.loss.blue });
     if (S.exited >= EXIT_NEED) S.over = { winner: 'red', how: 'exit', why: '紅軍有 ' + S.exited + ' 個單位突破防線，往台北市區前進。', turn: S.turn };
-    else if (S.portHeld >= S.portTurns) S.over = { winner: 'red', how: 'port', why: '紅軍占領並使用台北港滿 ' + S.portTurns + ' 回合，後續兵力源源不絕上岸，藍軍已經無法逆轉。', turn: S.turn };
+    else if (S.portHeld >= S.portTurns) S.over = { winner: 'red', how: 'port', why: '紅軍連續控制台北港滿 ' + S.portTurns + ' 回合，後續兵力源源不絕上岸，藍軍已經無法逆轉。', turn: S.turn };
     else if (S.control[SITE.tkN] === 'red' && S.control[SITE.gdE] === 'red') S.over = { winner: 'red', how: 'bridge', why: '紅軍同時控制兩座橋的北岸橋頭，淡水一帶的藍軍被前後包圍。', turn: S.turn };
     else if (!S.units.some(u => u.side === 'red' && u.str > 0 && !u.out)) S.over = { winner: 'blue', how: 'wipe', why: '紅軍已無可用兵力。', turn: S.turn };
     else if (S.turn >= TURNS) S.over = { winner: 'blue', how: 'time', why: '藍軍撐過 ' + TURNS + ' 回合，紅軍沒有在時限內達成任何一個目標。', turn: S.turn };

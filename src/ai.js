@@ -85,8 +85,8 @@ function makeAI(G) {
     const mine = S.units.filter(u => u.side === 'red' && u.str > 0), load = {}, put = mk(O, load);
     const first = u => {
       if (u.type === 'air') return u.label === '空降二營' ? SITE.tkS : (mem.plan === 'bridge' ? SITE.gdE : SITE.guanyin);
-      if (mem.plan === 'port') return ({ '步兵一營': SITE.port, '步兵二營': SITE.port, '步兵三營': SITE.port, '戰車一營': SITE.port, '戰車二營': SITE.tkS, '工兵連': SITE.tkS })[u.label] || SITE.tkS;
-      return ({ '步兵一營': SITE.port, '步兵三營': SITE.port, '戰車一營': SITE.port, '步兵二營': SITE.gdE })[u.label] || SITE.tkN;
+      if (mem.plan === 'port') return ({ '步兵一營': SITE.port, '步兵二營': SITE.port, '步兵三營': SITE.tkS, '戰車一營': SITE.port, '戰車二營': SITE.port, '戰車三營': SITE.tkS, '工兵連': SITE.tkS })[u.label] || SITE.tkS;
+      return ({ '步兵一營': SITE.port, '步兵三營': SITE.port, '戰車一營': SITE.port, '步兵二營': SITE.gdE })[u.label] || SITE.tkN;       // 戰車二、三營走台61線過淡江大橋
     };
     const fallback = u => [SITE.port, SITE.tkS, SITE.guanyin].map(k => ({ k, p: k === u.k ? { cost: 0 } : route(S, u, k) })).filter(x => x.p).sort((a, b) => a.p.cost - b.p.cost)[0];
     for (const u of mine) {
@@ -155,7 +155,8 @@ function makeAI(G) {
     const ring = Object.keys(H).filter(k => G.land(k) && k !== SITE.port && H[k].bank === H[SITE.port].bank && G.dist(k, SITE.port) <= (S.contest || 1));
     const contest = (u, opt) => {
       if (S.control[SITE.port] !== 'red') return null;
-      if (ring.includes(u.k) && (G.cover(u.k) || !ring.some(k => G.cover(k) && opt.normal[k] && (load[k] || 0) < G.STACK))) return { type: 'hold' };
+      if (opt.atkAll[SITE.port]) return { type: 'attack', target: SITE.port, path: pickPath(opt, SITE.port, load) || opt.atkPath[SITE.port] };       // 打得到港口就反攻（戰力比不夠時 prune 會改成只靠上去）
+      if (ring.includes(u.k)) return { type: 'hold' };
       const c = ring.filter(k => (load[k] || 0) < G.STACK && !enemyAt(S, k, 'blue')).map(k => ({ k, p: route(S, u, k, load) })).filter(x => x.p && x.p.length && !x.p.some(q => q.link && S.links[q.link].state !== 'open')).sort((a, b) => (a.p.cost - (G.cover(a.k) ? 1.5 : 0)) - (b.p.cost - (G.cover(b.k) ? 1.5 : 0)))[0];
       if (!c) return null;
       return hitOrder(S, u, c.p, opt, load) || (enemyAt(S, c.p[0].k, 'blue') ? null : advance(S, u, c.p, nearestEnemy(S, u) > 2, load));

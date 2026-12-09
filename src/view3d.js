@@ -233,7 +233,7 @@ function make3D(el, MAP, cb) {
   }
   const RING = new T.RingGeometry(0.33, 0.4, 28), ringMat = {}, RM = c => ringMat[c] || (ringMat[c] = new T.MeshBasicMaterial({ color: c, side: T.DoubleSide, transparent: true, opacity: 0.95, depthTest: false }));
   const units = new Map();
-  function setUnits(list) {
+  function setUnits(list, anim) {
     const seen = new Set();
     for (const u of list) {
       seen.add(u.id); let o = units.get(u.id);
@@ -244,7 +244,13 @@ function make3D(el, MAP, cb) {
       }
       o.tag.material.map = tagTex(u); o.tag.material.needsUpdate = true;
       const rc = u.tgt ? 0xff2a1f : (u.sel ? 0xffd866 : (u.has ? 0x19c37d : (u.exposed ? 0xffd400 : 0))); o.ring.visible = !!rc; if (rc) o.ring.material = RM(rc);
-      const x = u.px / 100, z = u.py / 100; o.d = { id: u.id, k: u.k, x, z, y: heightAt(x, z) + 0.01, slot: u.slot, n: u.n };
+      const x = u.px / 100, z = u.py / 100;
+      if (anim && o.d && (Math.abs(o.d.x - x) > 0.02 || Math.abs(o.d.z - z) > 0.02)) {       // 位置變了：沿著走過的路滑過去
+        const pts = [[o.d.x, o.d.z]].concat((u.via || []).map(p => [p[0] / 100, p[1] / 100])).concat([[x, z]]), len = []; let L = 0;
+        for (let i = 1; i < pts.length; i++) { L += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]); len.push(L); }
+        const dur = Math.max(0.7, Math.min(2.4, L * 0.55)); o.mv = { pts, len, L, t0: now() + 0.35, dur }; fxAdd({ t0: now(), update: t => t < dur + 0.6 });
+      }
+      o.d = { id: u.id, k: u.k, x, z, y: heightAt(x, z) + 0.01, slot: u.slot, n: u.n };
     }
     units.forEach((o, id) => { if (!seen.has(id)) { scene.remove(o.g); units.delete(id); } });
     render();
@@ -484,7 +490,7 @@ function make3D(el, MAP, cb) {
 
   // ---------- 鏡頭 ----------
   const camera = new T.PerspectiveCamera(36, 1, 0.1, 400);
-  const home = { az: 0.2, pol: 0.84, dist: 12.4, tx: W / 2 - 0.2, tz: D / 2 + 0.2 }, cam = Object.assign({}, home);
+  const home = { az: 0.2, pol: 0.8, dist: 9.2, tx: W * 0.36, tz: D * 0.4 }, cam = Object.assign({}, home);       // 開場鏡頭拉近，對準灘頭、港口、淡江大橋這一帶
   let need = false;
   function frame() {
     need = false;
@@ -492,7 +498,10 @@ function make3D(el, MAP, cb) {
     const s = Math.sin(cam.pol), ty = heightAt(cam.tx, cam.tz);
     camera.position.set(cam.tx + cam.dist * s * Math.sin(cam.az), ty + cam.dist * Math.cos(cam.pol), cam.tz + cam.dist * s * Math.cos(cam.az)); camera.lookAt(cam.tx, ty, cam.tz);
     const rx = Math.cos(cam.az), rz = -Math.sin(cam.az);      // 同一格兩個單位沿畫面左右排開
-    units.forEach(o => { const d = o.d, off = (d.slot - (d.n - 1) / 2) * 0.5; o.g.position.set(d.x + rx * off, d.y, d.z + rz * off); o.g.scale.setScalar(d.n > 1 ? 0.82 : 1); });
+    units.forEach(o => { const d = o.d, off = (d.slot - (d.n - 1) / 2) * 0.5; let x = d.x, z = d.z, y = d.y;
+      if (o.mv) { const m = o.mv, k = (now() - m.t0) / m.dur;
+        if (k >= 1) o.mv = null; else { const e = k <= 0 ? 0 : k * k * (3 - 2 * k), s = e * m.L; let i = 0; while (i < m.len.length - 1 && m.len[i] < s) i++; const s0 = i ? m.len[i - 1] : 0, f = m.len[i] - s0 > 1e-6 ? (s - s0) / (m.len[i] - s0) : 1; x = m.pts[i][0] + (m.pts[i + 1][0] - m.pts[i][0]) * f; z = m.pts[i][1] + (m.pts[i + 1][1] - m.pts[i][1]) * f; y = heightAt(x, z) + 0.01; } }
+      o.g.position.set(x + rx * off, y, z + rz * off); o.g.scale.setScalar(d.n > 1 ? 0.82 : 1); });
     renderer.render(scene, camera);
   }
   const render = () => { if (!need) { need = true; requestAnimationFrame(frame); } };
