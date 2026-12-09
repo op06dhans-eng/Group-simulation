@@ -5,7 +5,7 @@ function make3D(el, MAP, cb) {
   const THREE = root.THREE; if (!THREE) return null;
   let renderer;
   try { renderer = new THREE.WebGLRenderer({ antialias: true }); } catch (e) { return null; }
-  const W = MAP.imgW / 100, D = MAP.imgH / 100, hm = MAP.hm, EX = 2.4;
+  const W = MAP.imgW / 100, D = MAP.imgH / 100, hm = MAP.hm, EX = 1.75;
   const hb = atob(hm.data), hv = (i, j) => hb.charCodeAt(Math.max(0, Math.min(hm.h - 1, j)) * hm.w + Math.max(0, Math.min(hm.w - 1, i))) / 255 * hm.max / 1250 * EX;
   function heightAt(x, z) {
     const fx = x / W * (hm.w - 1), fz = z / D * (hm.h - 1), i = Math.floor(fx), j = Math.floor(fz), a = fx - i, b = fz - j;
@@ -25,7 +25,7 @@ function make3D(el, MAP, cb) {
   const tex = new THREE.CanvasTexture(cv); tex.anisotropy = renderer.capabilities.getMaxAnisotropy(); tex.minFilter = THREE.LinearMipmapLinearFilter;
   const scene = new THREE.Scene(); scene.background = new THREE.Color(0x0d161e);
   const mesh = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ map: tex })); scene.add(mesh);
-  scene.add(new THREE.AmbientLight(0xffffff, 0.78)); const sun = new THREE.DirectionalLight(0xffffff, 0.42); sun.position.set(-6, 9, -5); scene.add(sun);
+  scene.add(new THREE.AmbientLight(0xffffff, 0.9)); const sun = new THREE.DirectionalLight(0xfff4e0, 0.22); sun.position.set(-6, 10, -5); scene.add(sun);
   const camera = new THREE.PerspectiveCamera(36, 1, 0.1, 200);
   const home = { az: 0, pol: 0.62, dist: 15.2, tx: W / 2, tz: D / 2 + 0.5 }, cam = Object.assign({}, home);
   renderer.setPixelRatio(Math.min(2, root.devicePixelRatio || 1)); el.appendChild(renderer.domElement);
@@ -39,7 +39,7 @@ function make3D(el, MAP, cb) {
     camera.up.set(0, 1, 0); camera.lookAt(cam.tx, ty, cam.tz);
     // 同一格兩個立牌沿著畫面的左右方向排開
     const rx = Math.cos(cam.az), rz = -Math.sin(cam.az);
-    sprites.forEach(sp => { const d = sp.userData; const off = (d.slot - (d.n - 1) / 2) * 0.56; sp.position.set(d.x + rx * off, d.y, d.z + rz * off); });
+    sprites.forEach(sp => { const d = sp.userData; const off = (d.slot - (d.n - 1) / 2) * 0.52; sp.position.set(d.x + rx * off, d.y, d.z + rz * off); });
     renderer.render(scene, camera);
   }
   const render = () => { if (!need) { need = true; requestAnimationFrame(frame); } };
@@ -59,7 +59,7 @@ function make3D(el, MAP, cb) {
   // 棋子立牌
   const sprites = new Map(), texCache = {};
   function tokenTex(u) {
-    const key = [u.side, u.ch, u.str, u.max, u.exposed ? 1 : 0, u.sel ? 1 : 0, u.has ? 1 : 0].join('|');
+    const key = [u.side, u.ch, u.str, u.max, u.exposed ? 1 : 0, u.sel ? 1 : 0, u.has ? 1 : 0, u.tgt ? 1 : 0].join('|');
     if (texCache[key]) return texCache[key];
     const c = document.createElement('canvas'); c.width = 160; c.height = 200; const g = c.getContext('2d');
     const X = 80, Y = 122;
@@ -67,6 +67,7 @@ function make3D(el, MAP, cb) {
     const r = 16, x0 = X - 46, y0 = Y - 46, s = 92;
     g.beginPath(); g.moveTo(x0 + r, y0); g.arcTo(x0 + s, y0, x0 + s, y0 + s, r); g.arcTo(x0 + s, y0 + s, x0, y0 + s, r); g.arcTo(x0, y0 + s, x0, y0, r); g.arcTo(x0, y0, x0 + s, y0, r); g.closePath();
     g.fillStyle = u.side === 'blue' ? '#1f5fb4' : '#c62f2b'; g.fill();
+    if (u.tgt) { g.lineWidth = 20; g.strokeStyle = '#ff2a1f'; g.stroke(); }
     g.lineWidth = u.sel ? 11 : (u.has ? 9 : 5); g.strokeStyle = u.sel ? '#ffd866' : (u.has ? '#19c37d' : '#ffffff'); g.stroke();
     g.fillStyle = '#fff'; g.font = '800 46px "Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(u.ch, X, Y - 8);
     for (let i = 0; i < u.max; i++) { g.beginPath(); g.arc(X - (u.max - 1) * 10 + i * 20, Y + 30, 7, 0, Math.PI * 2); g.fillStyle = i < u.str ? '#fff' : 'rgba(0,0,0,.4)'; g.fill(); }
@@ -77,7 +78,7 @@ function make3D(el, MAP, cb) {
     const seen = new Set();
     for (const u of list) {
       seen.add(u.id); let sp = sprites.get(u.id);
-      if (!sp) { sp = new THREE.Sprite(new THREE.SpriteMaterial({ depthTest: false, transparent: true })); sp.scale.set(0.98, 1.225, 1); sp.center.set(0.5, 0.22); sp.renderOrder = 10; scene.add(sp); sprites.set(u.id, sp); }
+      if (!sp) { sp = new THREE.Sprite(new THREE.SpriteMaterial({ depthTest: false, transparent: true })); sp.scale.set(0.88, 1.1, 1); sp.center.set(0.5, 0.22); sp.renderOrder = 10; scene.add(sp); sprites.set(u.id, sp); }
       sp.material.map = tokenTex(u); sp.material.needsUpdate = true;
       const x = u.px / 100, z = u.py / 100; sp.userData = { id: u.id, k: u.k, x, z, y: heightAt(x, z) + 0.06, slot: u.slot, n: u.n };
     }
@@ -109,9 +110,9 @@ function make3D(el, MAP, cb) {
   function pick(clientX, clientY) {
     const r = dom.getBoundingClientRect(), v = new THREE.Vector2((clientX - r.left) / r.width * 2 - 1, -((clientY - r.top) / r.height) * 2 + 1);
     ray.setFromCamera(v, camera);
-    const hs = ray.intersectObjects([...sprites.values()]);
-    if (hs.length) { const d = hs[0].object.userData; cb.onPick(d.k, d.id); return; }
-    const hit = ray.intersectObject(mesh)[0]; if (hit) cb.onPick(cb.hexAt(hit.point.x * 100, hit.point.z * 100), null);
+    const hs = ray.intersectObjects([...sprites.values()]).map(h => ({ k: h.object.userData.k, id: h.object.userData.id }));
+    const hit = ray.intersectObject(mesh)[0];
+    cb.onPick(hs, hit ? cb.hexAt(hit.point.x * 100, hit.point.z * 100) : null);
   }
   resize();
   return { setOverlay, setUnits, resize, render,

@@ -29,14 +29,15 @@ function makeGame(MAP) {
     { k: SITE.port, name: '台北港', win: 'port' }, { k: SITE.tkN, name: '淡江大橋北端', win: 'bridge' }, { k: SITE.gdE, name: '關渡大橋東端', win: 'bridge' },
     { k: SITE.tkS, name: '淡江大橋南端' }, { k: SITE.gdW, name: '關渡大橋西端' }, { k: SITE.tamsui, name: '淡水市區' }, { k: SITE.guanyin, name: '觀音山' }];
   const PORT_TURNS = 3, TURNS = 10, RANGE = 6, ADR = 3, STACK = 2;
+  // mp：利用地形時的移動力；road：走大路最多幾格；armor：裝甲單位（攻擊開闊地加成、攻擊市區減半）
   const TYPES = {
-    inf:   { name: '步兵營', ch: '步', atk: 3, str: 3, ford: true },
-    arm:   { name: '戰車營', ch: '戰', atk: 4, str: 3, townHalf: true },
-    air:   { name: '機降營', ch: '降', atk: 2, str: 2 },
-    eng:   { name: '工兵連', ch: '工', atk: 1, str: 2, eng: true },
-    heavy: { name: '重裝營', ch: '重', atk: 5, str: 4, townHalf: true },
-    gar:   { name: '守備營', ch: '守', atk: 2, str: 3 },
-    mech:  { name: '機步營', ch: '機', atk: 3, str: 3 },
+    inf:   { name: '步兵營', ch: '步', atk: 3, str: 3, mp: 2, road: 4, ford: true },
+    arm:   { name: '戰車營', ch: '戰', atk: 4, str: 3, mp: 3, road: 6, armor: true, townHalf: true },
+    air:   { name: '機降營', ch: '降', atk: 2, str: 2, mp: 2, road: 4 },
+    eng:   { name: '工兵連', ch: '工', atk: 1, str: 2, mp: 2, road: 4, eng: true },
+    heavy: { name: '重裝營', ch: '重', atk: 5, str: 4, mp: 3, road: 6, armor: true, townHalf: true },
+    gar:   { name: '守備營', ch: '守', atk: 2, str: 4, mp: 2, road: 4 },
+    mech:  { name: '機步營', ch: '機', atk: 3, str: 3, mp: 3, road: 6 },
   };
   const SIDE = { red: '紅軍', blue: '藍軍' };
   const other = s => s === 'red' ? 'blue' : 'red';
@@ -96,6 +97,8 @@ function makeGame(MAP) {
     }
     return out;
   }
+  // 接敵：這一格緊鄰對方部隊（隔著河不算，橋通著才算）。走進接敵的格子就必須停下
+  const contact = (S, k, side) => steps(S, k, 'normal').some(x => { const e = unitAt(S, x.to); return e && e.side !== side; });
   const enterCost = k => cover(k) && H[k].t !== 'port' ? 2 : 1;
   function canFord(S, u) {
     const out = [];
@@ -116,24 +119,24 @@ function makeGame(MAP) {
       return o;
     }
     const enemyAt = k => { const e = unitAt(S, k); return e && e.side !== u.side; };
-    // 利用地形：2 點移動力，進市區或山地要 2 點
-    const best = { [u.k]: 0 }, q = [[u.k, 0, []]];
+    // 利用地形：步兵 2 點、車輛 3 點移動力，進市區或山地要 2 點；走進接敵的格子就停
+    const T = TYPES[u.type], best = { [u.k]: 0 }, q = [[u.k, 0, []]];
     while (q.length) {
       const [k, c, p] = q.shift();
       for (const s of steps(S, k, 'normal')) {
         const nc = c + enterCost(s.to);
-        if (nc > 2 || enemyAt(s.to) || (best[s.to] !== undefined && best[s.to] <= nc)) continue;
-        best[s.to] = nc; const np = p.concat(s.to); o.normal[s.to] = np; q.push([s.to, nc, np]);
+        if ((nc > T.mp && p.length) || enemyAt(s.to) || (best[s.to] !== undefined && best[s.to] <= nc)) continue;
+        best[s.to] = nc; const np = p.concat(s.to); o.normal[s.to] = np; if (nc < T.mp && !contact(S, s.to, u.side)) q.push([s.to, nc, np]);
       }
     }
-    // 走大路：沿幹道最多 4 格
+    // 走大路：沿幹道步兵最多 4 格、車輛最多 6 格；同樣接敵就停
     if (H[u.k].road) {
       const seen = { [u.k]: 1 }, q2 = [[u.k, []]];
       while (q2.length) {
-        const [k, p] = q2.shift(); if (p.length >= 4) continue;
+        const [k, p] = q2.shift(); if (p.length >= T.road) continue;
         for (const s of steps(S, k, 'road')) {
           if (seen[s.to] || enemyAt(s.to)) continue;
-          seen[s.to] = 1; const np = p.concat(s.to); o.road[s.to] = np; q2.push([s.to, np]);
+          seen[s.to] = 1; const np = p.concat(s.to); o.road[s.to] = np; if (!contact(S, s.to, u.side)) q2.push([s.to, np]);
         }
       }
     }
@@ -205,11 +208,11 @@ function makeGame(MAP) {
     for (const side of ['blue', 'red']) for (const id of Object.keys(O[side].units)) {
       const o = O[side].units[id], u = byId(id); if (!u || u.side !== side) continue;
       if ((o.type === 'move' || o.type === 'road') && !u.off && Array.isArray(o.path) && o.path.length)
-        movers.push({ u, path: o.path.slice(0, 4), i: 0, mode: o.type === 'road' ? 'road' : 'normal', mp: 2, done: false });
+        movers.push({ u, path: o.path.slice(0, o.type === 'road' ? TYPES[u.type].road : 3), i: 0, mode: o.type === 'road' ? 'road' : 'normal', mp: TYPES[u.type].mp, done: false });
       if (o.type === 'ford' && !u.off) { const f = canFord(S, u).find(x => x.link === o.link); if (f) movers.push({ u, path: [f.to], i: 0, mode: 'ford', mp: 2, done: false }); }
     }
     movers.sort((a, b) => a.path.length - b.path.length || (a.u.side === 'blue' ? -1 : 1));
-    for (let round = 0; round < 4; round++) {
+    for (let round = 0; round < 6; round++) {
       const moved = new Set(); let prog = true;
       while (prog) {
         prog = false;
@@ -234,11 +237,13 @@ function makeGame(MAP) {
           if (occ.length >= STACK) { if (m.mode === 'normal') m.mp += enterCost(nx); m.full = nx; continue; }
           u.k = nx; m.i++; u.moved = true; moved.add(m); prog = true;
           if (m.mode === 'road') u.nx = '走大路';
+          if (m.mode !== 'ford' && m.i < m.path.length && contact(S, nx, u.side)) { m.done = true; m.met = true; }
           if (m.mode === 'ford') { u.nx = '正在渡河'; log('ford', uname(u) + '渡河到' + hexName(nx) + '，渡河時位置暴露。', [nx], 'ford'); m.done = true; }
         }
       }
     }
     movers.forEach(m => { if (!m.done && m.i < m.path.length && m.full && m.u.str > 0) log('stop', uname(m.u) + '要去的' + hexName(m.full) + '已經站滿（一格最多兩個單位），停在' + hexName(m.u.k) + '。', [m.u.k]); });
+    movers.forEach(m => { if (m.met && m.u.str > 0) log('stop', uname(m.u) + '在' + hexName(m.u.k) + '接敵，必須停下。', [m.u.k], 'zoc'); });
     movers.forEach(m => { if (m.mode === 'road' && m.i > 0) log('move', uname(m.u) + '走大路趕到' + hexName(m.u.k) + '，速度快但位置暴露。', [m.u.k], 'exposed'); });
     // 機降
     for (const id of Object.keys(O.red.units)) {
@@ -264,7 +269,8 @@ function makeGame(MAP) {
     for (const a of atks) {
       const T = TYPES[a.u.type]; let mod = 1; const why = [];
       if (cover(a.t)) { mod *= 0.5; why.push('目標有地形掩蔽'); }
-      if (T.townHalf && H[a.t].t === 'town') { mod *= 0.5; why.push('戰車不利市區'); }
+      if (T.townHalf && H[a.t].t === 'town') { mod *= 0.5; why.push('裝甲不利市區'); }
+      if (T.armor && H[a.t].t === 'open') { mod *= 1.5; why.push('裝甲衝擊開闊地'); }
       if (a.viaFord) { mod *= 0.5; why.push('隔河強渡'); }
       if (a.d.suppressed) { mod *= 2; why.push('目標被壓制'); }
       const ctr = a.u.side === 'blue' && farFromBase(S, a.t);
@@ -330,7 +336,7 @@ function makeGame(MAP) {
   }
 
   return { MAP, H, K, P, LINKS, SITE, OBJ, TYPES, SIDE, PORT_TURNS, STACK, TURNS, RANGE, ADR, unitsAt, room, other, nbrs, dist, land, cover, steps, options, canFord, enterCost,
-    newState, resolve, emptyOrders, alive, unitAt, score, engLinks, anchors, inAD, inFireRange, farFromBase, hexName, uname, linkBetween, rnd };
+    newState, resolve, emptyOrders, alive, unitAt, score, engLinks, contact, anchors, inAD, inFireRange, farFromBase, hexName, uname, linkBetween, rnd };
 }
 root.makeGame = makeGame;
 if (typeof module !== 'undefined') module.exports = { makeGame };

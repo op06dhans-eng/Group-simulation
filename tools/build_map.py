@@ -162,6 +162,8 @@ for k in [(0,7),(1,7),(2,6),(0,8),(1,8),(11,7),(12,7),(12,8),(6,4),(5,4),(4,5)]:
 # 立體地形用的高度格網：每 100 公尺一點，0–255 對應 0–640 公尺
 HS = 5; hh, hw = ny//HS, nx//HS
 Zs = np.nan_to_num(np.where(water, 0, Zf), nan=0)[:hh*HS, :hw*HS].reshape(hh, HS, hw, HS).mean(axis=(1, 3))[::-1]   # 第 0 列是北邊
+from scipy.ndimage import gaussian_filter
+Zs = gaussian_filter(Zs, 1.6)
 hm = dict(w=hw, h=hh, max=640, data=base64.b64encode(np.clip(Zs/640*255, 0, 255).astype(np.uint8).tobytes()).decode())
 buf = io.BytesIO(); img.convert('RGB').save(buf, 'JPEG', quality=72, optimize=True)
 data = dict(cols=COLS, rows=ROWS, hexW=W/1000*PXKM, hexS=S/1000*PXKM, imgW=IMGW, imgH=IMGH,

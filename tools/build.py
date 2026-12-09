@@ -14,7 +14,7 @@ html = '''<!DOCTYPE html>
 </style>
 </head>
 <body>
-<div id="app"><div id="mapwrap"><svg id="map" viewBox="0 0 %d %d" xmlns="http://www.w3.org/2000/svg"></svg><div id="gl"></div><div id="mapctl"></div><div id="maptip"></div></div><div id="panel"></div></div>
+<div id="app"><div id="mapwrap"><svg id="map" viewBox="0 0 %d %d" xmlns="http://www.w3.org/2000/svg"></svg><div id="gl"></div><div id="mapctl"></div><div id="maptip"></div><div id="maplegend"></div></div><div id="panel"></div></div>
 <div id="menu"></div><div id="pass"></div><div id="toast"></div>
 <script src="config.js?v=1"></script>
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>

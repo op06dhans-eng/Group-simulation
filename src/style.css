@@ -120,3 +120,15 @@ button.m.host{background:#2e5d4a;border-color:#5fc48a}
 .tl span{display:inline-flex;align-items:center;gap:.25rem;margin-right:.6rem;font-size:.8rem;color:#c5d3de}
 .tl i{display:inline-block;width:.9rem;height:.9rem;border-radius:.2rem}
 .k-port{border-left-color:#ff5148;font-weight:700}
+
+#maplegend{position:absolute;left:.6rem;top:.6rem;z-index:5;display:flex;gap:.7rem;flex-wrap:wrap;background:#12202bdd;border-radius:.5rem;padding:.3rem .6rem;font-size:.85rem;pointer-events:none}
+#maplegend span{display:inline-flex;align-items:center;gap:.3rem}
+#maplegend i{display:inline-block;width:1.1rem;height:1.1rem;border-radius:.2rem}
+#maplegend .lt{background:#e4dfd6;background-image:linear-gradient(90deg,#6b6661 45%,transparent 45%,transparent 55%,#8d8781 55%);border:2px solid #2b2b2b}
+#maplegend .lp{background:repeating-linear-gradient(45deg,#cfe0f2 0 4px,#5d8fc9 4px 8px);border:2px solid #0b2a55}
+#maplegend .lr{height:.35rem;background:#fff3b0;border:1px solid #6b5a1e;border-radius:.2rem}
+#maplegend .lf{height:0;border-top:.25rem dashed #0d8fe0;border-radius:0}
+#maplegend .le{border:.18rem dashed #ffd400;border-radius:50%;background:transparent}
+.v-menu #maplegend,.v-lobbybig #maplegend{display:none}
+button.atkb{border-color:#ff2a1f;background:#5c1b17}
+button.fordb{border-color:#0d8fe0;background:#123a55}
