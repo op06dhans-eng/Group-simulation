@@ -273,39 +273,90 @@ function make3D(el, MAP, cb) {
     fxAdd({ t0: now() + d, start: () => { ring.position.set(x, y + 0.03, z); scene.add(ring); }, update: t => { const k = t / 0.6; if (k >= 1) return false; ring.scale.setScalar(0.1 + k * 0.75 * size); ring.material.opacity = (1 - k) * 0.9; }, end: () => { scene.remove(ring); ring.material.dispose(); } });
   }
   function mkDrone() { const g = new T.Group(); if (asset(g, 'drone', { size: 0.42, rot: -Math.PI / 2, tint: 0x565c63, y: -0.06 })) return g; box(g, 0.1, 0.03, 0.05, 0x3a3f44, 0, 0, 0); box(g, 0.03, 0.012, 0.34, 0x8a939a, 0.01, 0.012, 0); box(g, 0.012, 0.012, 0.1, 0x8a939a, -0.07, 0.02, 0); box(g, 0.035, 0.035, 0.035, 0x111111, 0.05, -0.025, 0); g.scale.setScalar(2.2); return g; }
-  // 轟炸機（自己建的模型）：細長機身、後掠主翼、翼根雙發動機、後掠尾翼、翼下掛彈
-  function wingGeo(cr, ct, span, sweep, th, dih) {       // 一側機翼：翼根前緣在原點，往 -X 是弦長、往 +Z 是翼展；菱形翼剖面
-    const sec = (c, x0, z, y, t) => [[x0, y, z], [x0 - c * 0.32, y + t / 2, z], [x0 - c, y, z], [x0 - c * 0.32, y - t / 2, z]], A = sec(cr, 0, 0, 0, th), B = sec(ct, -sweep, span, dih, th * 0.4), v = [];
-    const tri = (p, q, r) => v.push(...p, ...q, ...r);
-    for (let i = 0; i < 4; i++) { const j = (i + 1) % 4; tri(A[i], A[j], B[j]); tri(A[i], B[j], B[i]); }
-    tri(B[0], B[1], B[2]); tri(B[0], B[2], B[3]);
-    const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(v, 3)); g.computeVertexNormals(); return g;
+  // ---------- 轟炸機（自己建的模型，寫實風格）----------
+  // 放樣：把一串剖面（x 位置、半寬、半高、中心高度、方正程度）連成平滑外殼；機身、發動機艙、飛彈都用它
+  function loftGeo(st, seg) {
+    const pos = [], idx = [], n = st.length; seg = seg || 18;
+    for (const q of st) for (let j = 0; j < seg; j++) { const a = j / seg * Math.PI * 2, ca = Math.cos(a), sa = Math.sin(a), e = 2 / (q[4] || 2); pos.push(q[0], (q[3] || 0) + q[2] * Math.sign(sa) * Math.pow(Math.abs(sa), e), q[1] * Math.sign(ca) * Math.pow(Math.abs(ca), e)); }
+    for (let i = 0; i < n - 1; i++) for (let j = 0; j < seg; j++) { const p = i * seg + j, q = i * seg + (j + 1) % seg; idx.push(p, q, q + seg, p, q + seg, p + seg); }
+    for (const i of [0, n - 1]) { const c = pos.length / 3; pos.push(st[i][0], st[i][3] || 0, 0); for (let j = 0; j < seg; j++) idx.push(c, i * seg + j, i * seg + (j + 1) % seg); }
+    const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); return g;
   }
-  const BOMBER = (() => {
-    const prof = [[0.004, -0.5], [0.014, -0.47], [0.027, -0.38], [0.038, -0.2], [0.043, 0.0], [0.043, 0.24], [0.039, 0.36], [0.03, 0.43], [0.016, 0.48], [0.0, 0.5]].map(p => new T.Vector2(p[0], p[1]));
-    return { body: new T.LatheGeometry(prof, 20).rotateZ(-Math.PI / 2), wing: wingGeo(0.21, 0.065, 0.46, 0.27, 0.02, -0.018), tail: wingGeo(0.11, 0.045, 0.17, 0.11, 0.009, 0.004), fin: wingGeo(0.17, 0.065, 0.16, 0.14, 0.01, 0).rotateX(-Math.PI / 2),
-      nac: new T.CylinderGeometry(0.027, 0.031, 0.3, 14).rotateZ(-Math.PI / 2), pod: new T.LatheGeometry([[0, -0.07], [0.011, -0.04], [0.012, 0.03], [0, 0.07]].map(p => new T.Vector2(p[0], p[1])), 10).rotateZ(-Math.PI / 2),
-      msl: new T.CylinderGeometry(0.0065, 0.0065, 0.1, 8).rotateZ(-Math.PI / 2), cone: new T.ConeGeometry(0.0065, 0.025, 8).rotateZ(-Math.PI / 2), disc: new T.CircleGeometry(1, 14).rotateY(Math.PI / 2), glass: new T.SphereGeometry(1, 12, 8) };
-  })();
-  const SKIN = new T.MeshLambertMaterial({ color: 0xa3acb4, side: T.DoubleSide }), SKIN2 = new T.MeshLambertMaterial({ color: 0x8b949c, side: T.DoubleSide });
-  function mkBomber(c) {
-    const g = new T.Group(), add = (geo, mat, x, y, z, sz) => { const m = new T.Mesh(geo, mat); m.position.set(x || 0, y || 0, z || 0); if (sz) m.scale.z = sz; m.castShadow = true; g.add(m); return m; };
-    add(BOMBER.body, SKIN);
-    const nose = add(BOMBER.glass, LAM(0x5d666e), 0.47, -0.002, 0); nose.scale.set(0.03, 0.019, 0.019);                              // 機鼻雷達罩
-    const gl = add(BOMBER.glass, LAM(0x1f2d3a), 0.385, 0.026, 0); gl.scale.set(0.05, 0.018, 0.027);                                   // 座艙玻璃
-    for (const s of [1, -1]) {
-      add(BOMBER.wing, SKIN, 0.13, -0.006, s * 0.05, s);                                                                               // 主翼
-      add(BOMBER.nac, SKIN2, 0.02, -0.008, s * 0.066);                                                                                 // 翼根發動機艙
-      const inl = add(BOMBER.disc, LAM(0x15181b), 0.171, -0.008, s * 0.066); inl.scale.setScalar(0.022); const ex = add(BOMBER.disc, LAM(0x2a2420), -0.131, -0.008, s * 0.066); ex.scale.setScalar(0.026);
-      add(BOMBER.pod, SKIN2, -0.085, -0.02, s * 0.2);                                                                                  // 主起落架艙
-      add(BOMBER.tail, SKIN, -0.36, 0.02, s * 0.015, s);                                                                               // 水平尾翼
-      for (const z of [0.15, 0.29]) { const x = 0.06 - z * 0.55; box(g, 0.05, 0.012, 0.004, 0x6f777e, x, -0.024, s * z); add(BOMBER.msl, LAM(0xe9ebe6), x, -0.036, s * z); add(BOMBER.cone, LAM(c.main), x + 0.062, -0.036, s * z); }       // 掛架與翼下掛彈
+  // 機翼：沿翼展放幾個翼剖面（z 位置、前緣 x、弦長、高度、厚弦比），剖面是真的翼型（前緣圓、後緣尖）
+  const AFX = [0, 0.015, 0.06, 0.16, 0.32, 0.52, 0.76, 1], afT = x => 5 * (0.2969 * Math.sqrt(x) - 0.126 * x - 0.3516 * x * x + 0.2843 * x * x * x - 0.1036 * x * x * x * x);
+  function airfoilGeo(st) {
+    const pos = [], idx = [], R = 14;
+    for (const q of st) { const [z, xle, c, y, tc] = q; for (let i = 0; i < 8; i++) pos.push(xle - c * AFX[i], y + tc * c * afT(AFX[i]) * 1.1, z); for (let i = 6; i >= 1; i--) pos.push(xle - c * AFX[i], y - tc * c * afT(AFX[i]) * 0.8, z); }
+    for (let k = 0; k < st.length - 1; k++) for (let j = 0; j < R; j++) { const p = k * R + j, q = k * R + (j + 1) % R; idx.push(p, q, q + R, p, q + R, p + R); }
+    const last = (st.length - 1) * R, c = pos.length / 3, t = st[st.length - 1]; pos.push(t[1] - t[2] * 0.4, t[3], t[0]); for (let j = 0; j < R; j++) idx.push(c, last + j, last + (j + 1) % R);
+    const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); return g;
+  }
+  // 上下兩色塗裝：依表面朝上或朝下給顏色
+  function livery(g, top, belly) { const n = g.attributes.normal, c = new Float32Array(n.count * 3), a = new T.Color(top), b = new T.Color(belly === undefined ? top : belly); for (let i = 0; i < n.count; i++) { const k = Math.max(0, Math.min(1, (n.getY(i) + 0.55) / 0.5)); c[i * 3] = b.r + (a.r - b.r) * k; c[i * 3 + 1] = b.g + (a.g - b.g) * k; c[i * 3 + 2] = b.b + (a.b - b.b) * k; } g.setAttribute('color', new T.BufferAttribute(c, 3)); return g; }
+  const PAINT = new T.MeshPhongMaterial({ vertexColors: true, shininess: 22, specular: 0x1d2226, side: T.DoubleSide }), GLASS = new T.MeshPhongMaterial({ color: 0x16222e, shininess: 90, specular: 0x8899aa }), MATT = c => new T.MeshPhongMaterial({ color: c, shininess: 12, specular: 0x222222, side: T.DoubleSide });
+  const UNIT_SPH = new T.SphereGeometry(1, 16, 10), UNIT_DISC = new T.CircleGeometry(1, 18).rotateY(Math.PI / 2);
+  const podGeo = (L, r) => loftGeo([[L / 2, r * 0.8, r * 0.8], [L / 2 - L * 0.06, r, r], [0, r * 1.06, r * 1.06], [-L / 2 + L * 0.2, r * 0.92, r * 0.92], [-L / 2, r * 0.62, r * 0.62]], 14);
+  const mslGeo = (L, r) => loftGeo([[L / 2, r * 0.1, r * 0.1], [L / 2 - L * 0.12, r * 0.8, r * 0.8], [L / 2 - L * 0.25, r, r], [-L / 2 + L * 0.1, r, r], [-L / 2, r * 0.7, r * 0.7]], 8);
+  const planeParts = {};
+  function planeKit(kind) {
+    if (planeParts[kind]) return planeParts[kind]; const P = {};
+    if (kind === 'red') {       // 參考轟-6（源自 Tu-16）：中單翼、大後掠、發動機埋在翼根、翼上有翼刀、翼下六枚飛彈
+      const top = 0xaab3ba, belly = 0xc9d0d5;
+      P.body = livery(loftGeo([[0.5, 0.004, 0.004, -0.004], [0.485, 0.014, 0.015, -0.003], [0.45, 0.026, 0.028, -0.001], [0.39, 0.036, 0.04, 0.002], [0.3, 0.042, 0.046, 0.003], [0.12, 0.044, 0.047, 0.003], [-0.12, 0.043, 0.046, 0.003], [-0.28, 0.036, 0.04, 0.006], [-0.4, 0.024, 0.029, 0.012], [-0.47, 0.014, 0.018, 0.016], [-0.5, 0.007, 0.01, 0.018]], 20), top, belly);
+      P.wing = livery(airfoilGeo([[0.03, 0.185, 0.275, -0.006, 0.1], [0.11, 0.125, 0.21, -0.008, 0.1], [0.19, 0.062, 0.15, -0.011, 0.095], [0.33, -0.045, 0.1, -0.017, 0.09], [0.47, -0.152, 0.058, -0.024, 0.085]]), top, belly);
+      P.nac = livery(loftGeo([[0.215, 0.024, 0.03, -0.006, 2.6], [0.19, 0.03, 0.036, -0.006, 2.6], [0.08, 0.033, 0.037, -0.006, 2.3], [-0.06, 0.03, 0.034, -0.008, 2], [-0.15, 0.024, 0.026, -0.01, 2]], 16), 0x9aa3aa, 0xb4bcc2);
+      P.gear = livery(loftGeo([[0.05, 0.002, 0.002, 0], [0.02, 0.012, 0.013, 0], [-0.06, 0.014, 0.015, 0], [-0.13, 0.009, 0.01, 0], [-0.165, 0.002, 0.002, 0]], 10), top, belly);
+      P.tail = livery(airfoilGeo([[0.012, -0.335, 0.125, 0.024, 0.08], [0.1, -0.395, 0.08, 0.027, 0.08], [0.185, -0.452, 0.045, 0.03, 0.075]]), top, belly);
+      P.fin = livery(airfoilGeo([[0.02, -0.255, 0.2, 0, 0.07], [0.07, -0.305, 0.15, 0, 0.07], [0.2, -0.41, 0.07, 0, 0.065]]).rotateX(-Math.PI / 2), top, top);
+      P.msl = livery(mslGeo(0.125, 0.0075), 0xe6e8e4, 0xd0d3cf);
+    } else {                     // 以 B-52 為原型：方正的長機身、肩翼、八具發動機分成四組吊在翼下、高大的垂直尾翼、翼尖副油箱
+      const top = 0x626a72, belly = 0x7d858c;
+      P.body = livery(loftGeo([[0.5, 0.006, 0.008, -0.012], [0.485, 0.018, 0.022, -0.008, 2.4], [0.455, 0.028, 0.035, -0.002, 2.8], [0.41, 0.033, 0.044, 0.002, 3], [0.3, 0.034, 0.046, 0.002, 3.2], [-0.1, 0.034, 0.046, 0.002, 3.2], [-0.28, 0.03, 0.04, 0.006, 3], [-0.4, 0.022, 0.028, 0.014, 2.6], [-0.47, 0.014, 0.017, 0.02, 2.2], [-0.5, 0.008, 0.009, 0.022]], 20), top, belly);
+      P.wing = livery(airfoilGeo([[0.02, 0.17, 0.2, 0.036, 0.11], [0.12, 0.1, 0.165, 0.038, 0.105], [0.3, -0.03, 0.115, 0.043, 0.1], [0.46, -0.145, 0.078, 0.05, 0.095], [0.585, -0.235, 0.05, 0.058, 0.09]]), top, belly);
+      P.pod = livery(podGeo(0.095, 0.0125), 0x565d64, 0x6f777e);
+      P.tank = livery(loftGeo([[0.06, 0.001, 0.001, 0], [0.03, 0.008, 0.008, 0], [-0.03, 0.009, 0.009, 0], [-0.075, 0.001, 0.001, 0]], 10), top, belly);
+      P.tail = livery(airfoilGeo([[0.012, -0.33, 0.135, 0.016, 0.08], [0.12, -0.385, 0.085, 0.017, 0.08], [0.21, -0.43, 0.05, 0.018, 0.075]]), top, belly);
+      P.fin = livery(airfoilGeo([[0.02, -0.3, 0.175, 0, 0.075], [0.09, -0.34, 0.14, 0, 0.07], [0.215, -0.41, 0.085, 0, 0.065]]).rotateX(-Math.PI / 2), top, top);
     }
-    add(BOMBER.fin, SKIN, -0.3, 0.03, 0); box(g, 0.05, 0.022, 0.006, c.main, -0.435, 0.165, 0);                                        // 垂直尾翼與紅色識別帶
-    const band = new T.Mesh(new T.CylinderGeometry(0.0335, 0.031, 0.022, 16).rotateZ(-Math.PI / 2), LAM(c.main)); band.position.x = -0.33; g.add(band);
-    g.scale.setScalar(1.25); return g;
+    return (planeParts[kind] = P);
   }
-  function mkJet(c) { const g = new T.Group(); box(g, 0.42, 0.05, 0.06, 0x8a939a, 0, 0, 0); box(g, 0.1, 0.035, 0.04, 0x9fd0e8, 0.12, 0.04, 0); const w1 = box(g, 0.2, 0.012, 0.22, 0x7d858c, -0.04, 0, 0.12); w1.rotation.y = 0.5; const w2 = box(g, 0.2, 0.012, 0.22, 0x7d858c, -0.04, 0, -0.12); w2.rotation.y = -0.5; box(g, 0.08, 0.1, 0.012, c.main, -0.18, 0.06, 0); g.scale.setScalar(1.9); return g; }
+  function mkBomber(c, kind) {
+    kind = kind || 'red'; const P = planeKit(kind), g = new T.Group();
+    const add = (geo, mat, x, y, z, sz) => { const m = new T.Mesh(geo, mat); m.position.set(x || 0, y || 0, z || 0); if (sz) m.scale.z = sz; m.castShadow = true; g.add(m); return m; };
+    const blob = (mat, x, y, z, sx, sy, sz) => { const m = add(UNIT_SPH, mat, x, y, z); m.scale.set(sx, sy, sz); return m; }, disc = (col, x, y, z, ry, rz) => { const m = add(UNIT_DISC, MATT(col), x, y, z); m.scale.set(1, ry, rz); return m; };
+    const pbox = (col, w, h, d, x, y, z) => { const m = new T.Mesh(BOX, MATT(col)); m.scale.set(w, h, d); m.position.set(x, y, z); m.castShadow = true; g.add(m); return m; };
+    add(P.body, PAINT);
+    if (kind === 'red') {
+      blob(MATT(0x4f585f), 0.468, -0.003, 0, 0.034, 0.021, 0.02);                                                    // 機鼻雷達罩（實心機鼻）
+      blob(GLASS, 0.395, 0.03, 0, 0.05, 0.02, 0.03); pbox(0x8f989f, 0.004, 0.02, 0.058, 0.4, 0.036, 0); pbox(0x8f989f, 0.08, 0.004, 0.004, 0.395, 0.048, 0);      // 座艙玻璃與窗框
+      blob(MATT(0x8c959c), 0.15, 0.05, 0, 0.03, 0.008, 0.01); blob(MATT(0x8c959c), -0.02, 0.05, 0, 0.022, 0.007, 0.009);                                           // 機背天線罩
+      for (const s of [1, -1]) {
+        add(P.wing, PAINT, 0, 0, 0, s); add(P.nac, PAINT, 0, 0, s * 0.07); disc(0x0d0f11, 0.2155, -0.006, s * 0.07, 0.026, 0.02); disc(0x2b2420, -0.151, -0.01, s * 0.07, 0.023, 0.021);
+        add(P.gear, PAINT, -0.07, -0.02, s * 0.2); add(P.tail, PAINT, 0, 0, 0, s);
+        for (const [z, x] of [[0.2, 0.01], [0.335, -0.09]]) pbox(0x8f989f, 0.085, 0.012, 0.003, x, 0.006, s * z);                                                 // 翼刀
+        for (const z of [0.125, 0.25, 0.37]) { const x = 0.105 - z * 0.72; pbox(0x7b848b, 0.06, 0.016, 0.005, x - 0.02, -0.027, s * z); add(P.msl, PAINT, x - 0.01, -0.043, s * z); pbox(c.main, 0.012, 0.0155, 0.0155, x + 0.02, -0.043, s * z); pbox(0xbfc4c0, 0.02, 0.002, 0.036, x - 0.055, -0.043, s * z); }       // 掛架與飛彈
+      }
+      add(P.fin, PAINT, 0, 0.03, 0); pbox(c.main, 0.055, 0.03, 0.009, -0.4, 0.205, 0);                                // 垂直尾翼與紅色識別帶
+      const band = add(loftGeo([[-0.3, 0.0355, 0.0395, 0.0055], [-0.325, 0.0335, 0.0375, 0.0075]], 20), MATT(c.main)); band.castShadow = false;
+      blob(MATT(0x5a636a), -0.5, 0.02, 0, 0.012, 0.01, 0.009);                                                         // 尾部整流罩
+      g.scale.setScalar(1.3);
+    } else {
+      blob(MATT(0x3d444a), 0.482, -0.009, 0, 0.022, 0.02, 0.019);                                                      // 機鼻雷達罩
+      pbox(0x121c26, 0.022, 0.012, 0.05, 0.435, 0.036, 0).rotation.z = -0.5; pbox(0x121c26, 0.03, 0.011, 0.066, 0.41, 0.036, 0);                                   // 擋風玻璃與側窗
+      for (const s of [1, -1]) {
+        add(P.wing, PAINT, 0, 0, 0, s); add(P.tail, PAINT, 0, 0, 0, s);
+        for (const z of [0.2, 0.37]) { const xl = 0.185 - z * 0.72;                                                    // 每組兩具發動機，用掛架吊在翼前下方
+          pbox(0x565d64, 0.1, 0.026, 0.006, xl + 0.01, 0.016, s * z).rotation.z = 0.12;
+          for (const dz of [-0.0145, 0.0145]) { add(P.pod, PAINT, xl + 0.055, -0.004, s * (z + dz)); disc(0x0c0e10, xl + 0.1028, -0.004, s * (z + dz), 0.0098, 0.0098); disc(0x29221e, xl + 0.0072, -0.004, s * (z + dz), 0.0076, 0.0076); } }
+        add(P.tank, PAINT, -0.19, 0.036, s * 0.5); pbox(0x565d64, 0.04, 0.016, 0.004, -0.19, 0.046, s * 0.5);          // 翼尖副油箱
+      }
+      add(P.fin, PAINT, 0, 0.035, 0); pbox(c.main, 0.07, 0.03, 0.009, -0.395, 0.215, 0);                               // 垂直尾翼與藍色識別帶
+      const band = add(loftGeo([[-0.26, 0.0312, 0.0412, 0.0052, 3], [-0.285, 0.0304, 0.0402, 0.0062, 3]], 20), MATT(c.main)); band.castShadow = false;
+      pbox(0x3d444a, 0.1, 0.006, 0.02, 0.05, -0.044, 0);                                                               // 機腹彈艙門
+      g.scale.setScalar(1.45);
+    }
+    return g;
+  }
   function mkHeli(c) { const h = new T.Group(), ah = MD.ah64;
     if (ah && asset(h, 'ah64', { size: 1.05, rot: Math.PI, y: -0.1 })) {       // AH-64：機身用外部模型，主旋翼另外做成會轉的
       const r = new T.Group(), R = ah.hub[3] * 1.05; for (let i = 0; i < 4; i++) { const b = box(r, R, 0.004, 0.03, 0x22262a, R / 2, 0, 0), p = new T.Group(); r.remove(b); p.add(b); p.rotation.y = i * Math.PI / 2; r.add(p); }
@@ -370,7 +421,7 @@ function make3D(el, MAP, cb) {
     return 3.0;
   }
   function fxAir(f, t0) {
-    const [x, z] = hexXZ(f.k), y = heightAt(x, z), c = SIDE[f.side], heli = f.side === 'blue', a = heli ? mkHeli(c) : mkBomber(c), e = EDGE(f.side), dir = Math.atan2(z - e.z, x - e.x), alt = heli ? 0.9 : 1.35, dur = heli ? 3.0 : 3.4;
+    const [x, z] = hexXZ(f.k), y = heightAt(x, z), c = SIDE[f.side], heli = false, a = mkBomber(c, f.side === 'blue' ? 'blue' : 'red'), e = EDGE(f.side), dir = Math.atan2(z - e.z, x - e.x), alt = 1.35, dur = 3.4;
     const far = { x: x + Math.cos(dir) * 9, z: z + Math.sin(dir) * 9 }; a.rotation.y = -dir; let fired = false;
     fxAdd({ t0, start: () => scene.add(a), update: t => {
       const k = t / dur; if (k >= 1) return false; if (a.userData.rotor) a.userData.rotor.rotation.y = t * 40;
@@ -409,7 +460,7 @@ function make3D(el, MAP, cb) {
     return 3.2;
   }
   let demoObj = null;
-  function demo(kind, k, alt, rot) { if (demoObj) { scene.remove(demoObj); demoObj = null; } const mk = { bomber: () => mkBomber(SIDE.red), heli: () => mkHeli(SIDE.blue), y8: mkTransport, drone: mkDrone }[kind]; if (!mk) { render(); return; } const [x, z] = hexXZ(k); demoObj = mk(); demoObj.position.set(x, heightAt(x, z) + (alt || 0.6), z); demoObj.rotation.y = rot || 0; scene.add(demoObj); render(); }       // 把一架飛機擺在某一格上空，拍照用
+  function demo(kind, k, alt, rot) { if (demoObj) { scene.remove(demoObj); demoObj = null; } const mk = { bomber: () => mkBomber(SIDE.red, 'red'), bomberB: () => mkBomber(SIDE.blue, 'blue'), heli: () => mkHeli(SIDE.blue), y8: mkTransport, drone: mkDrone }[kind]; if (!mk) { render(); return; } const [x, z] = hexXZ(k); demoObj = mk(); demoObj.position.set(x, heightAt(x, z) + (alt || 0.6), z); demoObj.rotation.y = rot || 0; scene.add(demoObj); render(); }       // 把一架飛機擺在某一格上空，拍照用
   function skip() { if (fxList.length) fxSkew += 60; }
   function play(list) {       // 依序播放這一回合的動畫，前後略為重疊
     let t = now() + 0.25;
