@@ -122,3 +122,20 @@ text{font-family:"Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif;po
 .tag{font-size:15px;font-weight:800;text-anchor:middle;fill:#ffd866;paint-order:stroke;stroke:#000;stroke-width:4}
 .supm text{font-size:17px;font-weight:800;text-anchor:middle;fill:#111}
 @media (max-width:820px){#app{flex-direction:column;height:auto;min-height:100vh}#mapwrap{flex:none}#map{height:auto;width:100%}#panel{flex:none;max-width:none;width:100%;border-left:0}}
+
+button.m.host{background:#2e5d4a;border-color:#5fc48a}
+.room{font-weight:700;color:#ffd866}
+.cd{text-align:center;margin:.5rem 0;font-size:1.1rem}.cd b{font-size:1.6rem;font-variant-numeric:tabular-nums}
+.cd.big b{font-size:2.6rem}.cd.low b{color:#ff6b61}
+.stat{display:flex;gap:.4rem;margin:.5rem 0}
+.sd{flex:1;border-radius:.6rem;padding:.5rem;text-align:center;font-weight:700}
+.sd.blue{background:#1f5fb4}.sd.red{background:#b43232}.sd b{display:block;font-size:1.15rem}
+.opts{display:flex;flex-wrap:wrap;gap:.3rem}.opts button.on{background:#5a4a12;outline:2px solid #ffd866}
+.qrs{display:flex;gap:.8rem;margin:.6rem 0;justify-content:center}
+.qr{flex:1;max-width:22rem;border-radius:.8rem;padding:.6rem;text-align:center}
+.qr.blue{background:#1f5fb4}.qr.red{background:#b43232}
+.qr b{display:block;font-size:1.3rem;margin-bottom:.4rem}
+.qr svg{width:100%;height:auto;background:#fff;border-radius:.4rem;display:block}
+.qr a{display:block;margin-top:.4rem;color:#fff;font-size:.85rem}
+.v-lobbybig #mapwrap{display:none}
+.v-lobbybig #panel{flex:1 1 auto;max-width:none;border-left:0;padding:1rem max(1rem,calc(50vw - 26rem))}

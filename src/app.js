@@ -25,7 +25,10 @@ const CARDS = {
   port: ['港口的價值', '紅軍占住台北港兩回合後，重裝營就能從港口上岸。重裝部隊不能渡河，只能過橋——所以橋和港口是連在一起的問題。'],
 };
 
-const st = { view: 'menu', S: null, ctl: { blue: 'human', red: 'ai' }, side: 'blue', O: null, sel: null, pend: null, events: [], hi: [], seen: {}, newCards: [], lastO: null, help: false, fs: +(safeGet('ts_fs') || 18) };
+const Q = new URLSearchParams(location.search);
+const net = { role: Q.get('role'), room: (Q.get('room') || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8), be: null, status: '', pub: null, ord: { blue: null, red: null }, secs: 120, ai: '', phase: 'lobby', seq: 0, gid: 0, deadline: 0, sent: false, showQr: true };
+const ONLINE = ['ref', 'blue', 'red'].includes(net.role) && !!net.room;
+const st = { view: ONLINE ? 'lobby' : 'menu', S: null, ctl: { blue: 'human', red: 'ai' }, side: 'blue', O: null, sel: null, pend: null, events: [], hi: [], seen: {}, newCards: [], lastO: null, help: false, fs: +(safeGet('ts_fs') || 18) };
 function safeGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
 function safeSet(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* 預覽環境可能沒有儲存空間 */ } }
 
@@ -40,6 +43,7 @@ function beginTurn() {
   render();
 }
 function submit() {
+  if (ONLINE) { netSubmit(true); return; }
   if (st.side === 'blue' && st.ctl.red === 'human' && st.view === 'plan') { st.view = 'pass'; st.sel = null; st.pend = null; render(); return; }
   runTurn();
 }
@@ -50,6 +54,7 @@ function runTurn() {
   st.events = G.resolve(st.S, st.O);
   st.newCards = []; st.events.forEach(e => { if (e.card && !st.seen[e.card]) { st.seen[e.card] = 1; st.newCards.push(e.card); } });
   st.view = st.S.over ? 'over' : 'result'; st.sel = null; st.pend = null; st.hi = [];
+  if (ONLINE) return;
   render();
 }
 
@@ -85,11 +90,12 @@ function onHex(k) {
 }
 function act(a, arg) {
   const S = st.S, o = st.O && st.O[st.side];
-  if (a === 'menu') { st.view = 'menu'; }
+  if (a === 'menu') { if (ONLINE) { location.href = location.pathname; return; } st.view = 'menu'; }
+  else if (a.startsWith('h_') || a === 'unsend') { netAct(a, arg); return; }
   else if (a === 'start') { start({ pvb: { blue: 'human', red: 'ai' }, pvr: { blue: 'ai', red: 'human' }, hot: { blue: 'human', red: 'human' }, demo: { blue: 'ai', red: 'ai' } }[arg]); return; }
   else if (a === 'submit') { submit(); return; }
   else if (a === 'passok') { st.side = 'red'; st.view = 'plan'; }
-  else if (a === 'next') { if (st.S.over) st.view = 'over'; else { beginTurn(); return; } }
+  else if (a === 'next') { if (ONLINE) { netAct('h_next'); return; } if (st.S.over) st.view = 'over'; else { beginTurn(); return; } }
   else if (a === 'demo') { runTurn(); return; }
   else if (a === 'sel') { st.sel = arg; st.pend = null; }
   else if (a === 'hold') { delete o.units[st.sel]; }
@@ -219,6 +225,7 @@ function planPanel() {
   s += '</div>';
   o.support.forEach((p, i) => { s += '<div class="chip">' + { recon: '偵察', fire: '火力', air: '空中支援' }[p.type] + ' → ' + G.hexName(p.target) + btn('unsup', i, '取消', 'x') + '</div>'; });
   if (side === 'blue') for (const id of ['tamkang', 'guandu']) { const L = S.links[id]; if (L.primed && L.state !== 'blown') s += btn('det', id, (o.detonate.includes(id) ? '✔ 這回合引爆' : '引爆') + LINKS[id].name, 'det' + (o.detonate.includes(id) ? ' on' : '')); }
+  if (ONLINE && net.deadline) s += '<div class="cd">剩下 <b id="cd">' + fmt(remain()) + '</b></div>';
   s += btn('submit', null, '命令下完了，送出', 'primary ' + side);
   return s;
 }
@@ -230,7 +237,8 @@ function resultPanel() {
   if (!st.events.length) s += '<div class="ev">這回合雙方都沒有接觸。</div>';
   st.events.forEach((e, i) => { s += '<div class="ev k-' + e.k + '" data-a="hi" data-arg="' + i + '">' + esc(e.text) + '</div>'; });
   s += '</div><div class="dim">點一則紀錄，地圖上會標出位置。</div>';
-  s += btn('next', null, S.over ? '看戰後檢討' : '下一回合', 'primary');
+  if (ONLINE && net.role !== 'ref') s += '<div class="box hint">等待老師進入下一回合。</div>';
+  else s += btn('next', null, S.over ? '看戰後檢討' : '下一回合', 'primary');
   return s;
 }
 function reviewPanel() {
@@ -247,20 +255,22 @@ function reviewPanel() {
   s += '<div class="chart">' + R.hist.map(h => '<div class="bar"><i style="height:' + (h.score / 8 * 100) + '%"></i><span>' + h.turn + '</span></div>').join('') + '</div><div class="dim">每回合結束時紅軍的分數</div>';
   s += '<div class="sec">想一想</div><ol class="qs"><li>藍軍把部隊擺在最前面死守，和留在後方等對方深入再逆襲，哪一種損失比較小？讓出去的土地，政治上承受得起嗎？</li><li>橋應該什麼時候炸？太早和太晚，各自的代價是什麼？</li><li>紅軍走大路搶時間，和利用地形慢慢推進，這一局哪一種比較划算？為什麼？</li></ol>';
   s += '<div class="dim">這是為教學設計的假想情境，雙方是不具名的紅軍與藍軍；海上、空中、後勤與民間的因素都沒有模擬。</div>';
-  s += btn('menu', null, '回到主選單', 'primary');
+  if (!ONLINE) s += btn('menu', null, '回到主選單', 'primary');
+  else if (net.role === 'ref') s += btn('h_lobby', null, '再開一局', 'primary');
   return s;
 }
 function menuHtml() {
   return '<div class="menu"><h1>淡水河口：紅藍對抗</h1><p class="sub">十回合的兵棋推演體驗｜紅軍已經上岸，藍軍要守住河口</p>'
     + '<div class="mrow">' + btn('start', 'pvb', '<b>一個人玩：我當藍軍</b><small>守方｜電腦當紅軍</small>', 'm blue') + btn('start', 'pvr', '<b>一個人玩：我當紅軍</b><small>攻方｜電腦當藍軍</small>', 'm red') + '</div>'
     + '<div class="mrow">' + btn('start', 'hot', '<b>兩組對抗（同一台裝置輪流）</b><small>藍軍先下令，再換紅軍，同時結算</small>', 'm') + btn('start', 'demo', '<b>看電腦示範一局</b><small>雙方都由電腦下令</small>', 'm') + '</div>'
+    + '<div class="mrow">' + (window.FIREBASE_CONFIG || Q.get('be') === 'local' ? btn('h_open', null, '<b>連線對抗：老師開房間</b><small>紅藍兩組各用一台裝置，掃 QR 碼加入</small>', 'm host') : '<div class="dim">連線對抗（兩組各用一台裝置）要從正式網址開啟才能使用。</div>') + '</div>'
     + '<div class="rules"><h3>三條規則</h3><ol><li><b>暴露就會被打。</b>走大路快，但會暴露；遠程火力只打得到暴露的部隊。</li><li><b>先壓制，再突擊。</b>被火力壓制的部隊不能還手，這時候攻擊效果加倍。</li><li><b>留預備隊，等對方深入再逆襲。</b>紅軍離灘頭和港口越遠，藍軍的反擊越有力。</li></ol>'
     + '<h3>怎麼分勝負</h3><p>紅軍在 10 回合內拿到 6 分（地圖上圓圈裡的數字），或有部隊走到最右邊的「往台北」出口，就獲勝；否則藍軍獲勝。藍軍每炸毀一座橋，紅軍需要的分數少 1 分。</p></div>'
     + '<p class="dim">這是為教學設計的假想情境，雙方是不具名的紅軍與藍軍。</p></div>';
 }
 function render() {
   document.documentElement.style.fontSize = st.fs + 'px';
-  const app = $('#app'); app.className = 'v-' + st.view;
+  const app = $('#app'); app.className = 'v-' + st.view + (st.view === 'host' && net.phase === 'lobby' ? ' v-lobbybig' : '');
   $('#menu').innerHTML = st.view === 'menu' ? menuHtml() : '';
   $('#pass').innerHTML = st.view === 'pass' ? '<div class="passbox"><h2>藍軍已經下完命令</h2><p>請把裝置交給紅軍。</p>' + btn('passok', null, '我是紅軍，開始下令', 'primary red') + '</div>' : '';
   let p = '';
@@ -269,7 +279,10 @@ function render() {
   else if (st.view === 'over') p = reviewPanel() + (st.events.length ? btn('next', null, '', 'hidden') : '');
   else if (st.view === 'demo') p = '<div class="who res">電腦示範</div>' + scoreBox() + '<div class="box hint">雙方都由電腦下令。按下面的按鈕看下一回合。</div>' + btn('demo', null, '結算這一回合', 'primary');
   if (st.view === 'pass') p = '<div class="who red">等待紅軍</div>';
-  $('#panel').innerHTML = (st.view === 'menu' ? '' : '<div class="top">' + btn('menu', null, '主選單', 'ghost sm') + btn('help', null, '怎麼玩', 'ghost sm') + '<span class="fsb">字 ' + btn('fs', -2, '－', 'ghost sm') + btn('fs', 2, '＋', 'ghost sm') + '</span></div>') + (st.help ? helpHtml() : '') + p;
+  if (st.view === 'host') p = hostPanel();
+  if (st.view === 'lobby') p = '<div class="who ' + net.role + '">' + SIDE[net.role] + '｜房間 ' + net.room + '</div><div class="box hint">已經加入，等待老師開始。</div>';
+  if (st.view === 'wait') p = '<div class="who ' + net.role + '">' + SIDE[net.role] + '命令已送出</div>' + scoreBox() + '<div class="box hint">等待對方下完命令，老師那邊會一起結算。</div>' + (net.deadline ? '<div class="cd">剩下 <b id="cd">' + fmt(remain()) + '</b></div>' : '') + btn('unsend', null, '還想修改命令', 'ghost');
+  $('#panel').innerHTML = (st.view === 'menu' ? '' : '<div class="top">' + (ONLINE ? '<span class="room">' + (net.role === 'ref' ? '老師' : SIDE[net.role]) + '｜' + net.room + '</span>' : btn('menu', null, '主選單', 'ghost sm')) + btn('help', null, '怎麼玩', 'ghost sm') + '<span class="fsb">字 ' + btn('fs', -2, '－', 'ghost sm') + btn('fs', 2, '＋', 'ghost sm') + '</span></div>') + (st.help ? helpHtml() : '') + p;
   if (st.view !== 'menu') drawMap();
 }
 function helpHtml() {
@@ -279,6 +292,144 @@ document.addEventListener('click', e => {
   const b = e.target.closest('[data-a]'); if (b && !b.disabled) { act(b.dataset.a, b.dataset.arg); return; }
   const h = e.target.closest('.hit'); if (h) onHex(h.dataset.k);
 });
-window.TS = { st, G, AI, start, act, onHex };
-render();
+
+// ---------- 連線對抗 ----------
+function fmt(sec) { sec = Math.max(0, Math.ceil(sec)); return Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0'); }
+function remain() { return net.deadline ? (net.deadline - Date.now()) / 1000 : 0; }
+function setNet(t) { net.status = t; const e = $('#netst'); if (e) e.textContent = t; }
+async function makeBackend() {
+  const pre = 'hong/TS1_' + net.room + '/';
+  const parse = v => { if (v == null) return null; try { return JSON.parse(v); } catch (e) { return null; } };
+  const cfg = Q.get('be') === 'local' ? null : window.FIREBASE_CONFIG;
+  if (cfg) {
+    try {
+      const fb = 'https://www.gstatic.com/firebasejs/10.12.2/';
+      const { initializeApp } = await import(fb + 'firebase-app.js');
+      const { getDatabase, ref, onValue, set } = await import(fb + 'firebase-database.js');
+      const db = getDatabase(initializeApp(cfg));
+      onValue(ref(db, '.info/connected'), x => setNet(x.val() ? '已連線' : '連線中，請稍候…'));
+      const R = q => ref(db, pre + q);
+      return { set: (q, v) => set(R(q), v == null ? null : JSON.stringify(v)).catch(e => setNet('連線錯誤：' + e.message)),
+        on: (q, cb) => onValue(R(q), x => cb(parse(x.val())), e => setNet('連線錯誤：' + e.message)) };
+    } catch (e) { setNet('無法載入連線程式，改用本機測試模式'); }
+  } else setNet('本機測試模式（只有同一台電腦的分頁能互通）');
+  const subs = {};
+  window.addEventListener('storage', e => { if (e.key && e.key.startsWith(pre)) (subs[e.key.slice(pre.length)] || []).forEach(cb => cb(parse(e.newValue))); });
+  return {
+    set: (q, v) => { try { if (v == null) localStorage.removeItem(pre + q); else localStorage.setItem(pre + q, JSON.stringify(v)); } catch (e) { /* 忽略 */ } const c = v == null ? null : JSON.parse(JSON.stringify(v)); (subs[q] || []).forEach(cb => cb(c)); },
+    on: (q, cb) => { (subs[q] = subs[q] || []).push(cb); let v = null; try { v = parse(localStorage.getItem(pre + q)); } catch (e) { /* 忽略 */ } setTimeout(() => cb(v), 0); } };
+}
+function cleanOrders(o) {
+  const O = G.emptyOrders(); if (!o || typeof o !== 'object') return O;
+  if (o.units && typeof o.units === 'object') O.units = o.units;
+  if (Array.isArray(o.support)) O.support = o.support.filter(x => x && typeof x.target === 'string');
+  if (Array.isArray(o.detonate)) O.detonate = o.detonate.filter(x => typeof x === 'string');
+  return O;
+}
+function hostPublish() {
+  net.seq++;
+  const plan = net.phase === 'plan';
+  net.be.set('pub', { seq: net.seq, gid: net.gid, phase: net.phase, secs: net.secs, ai: net.ai, remain: plan && net.deadline ? Math.max(0, Math.round(remain())) : 0,
+    S: net.phase === 'lobby' ? null : Object.assign({}, st.S, { ai: {} }), events: plan ? [] : st.events, lastO: plan ? null : st.lastO, before: st.before || [], lastTurn: st.lastTurn || 0 });
+}
+function hostPlan() {
+  net.phase = 'plan'; net.ord = { blue: null, red: null }; net.be.set('ord/blue', null); net.be.set('ord/red', null);
+  net.deadline = net.secs ? Date.now() + net.secs * 1000 : 0; st.hi = []; st.newCards = [];
+  hostPublish(); st.view = 'host'; render();
+}
+function hostResolve() {
+  if (net.phase !== 'plan') return;
+  st.ctl = { blue: net.ai === 'blue' ? 'ai' : 'human', red: net.ai === 'red' ? 'ai' : 'human' };
+  st.O = { blue: cleanOrders(net.ord.blue && net.ord.blue.O), red: cleanOrders(net.ord.red && net.ord.red.O) };
+  try { runTurn(); } catch (e) { st.O = { blue: G.emptyOrders(), red: G.emptyOrders() }; toast('有一份命令格式錯誤，已略過。'); runTurn(); }
+  net.phase = st.S.over ? 'over' : 'result'; net.deadline = 0; st.view = 'host'; hostPublish(); render();
+}
+function hostCheck() {
+  if (net.phase !== 'plan') return;
+  const need = ['blue', 'red'].filter(x => x !== net.ai);
+  if (need.every(x => net.ord[x] && net.ord[x].done)) hostResolve();
+}
+function netSubmit(done) {
+  net.be.set('ord/' + net.role, { gid: net.pub.gid, turn: st.S.turn, done, O: st.O[net.role] });
+  net.sent = done; st.sel = null; st.pend = null; st.view = done ? 'wait' : 'plan'; render();
+}
+function netAct(a, arg) {
+  if (a === 'h_open') { const r = Array.from({ length: 4 }, () => 'ABCDEFGHJKMNPQRSTUVWXYZ'[Math.floor(Math.random() * 23)]).join(''); location.href = location.pathname + '?role=ref&room=' + r + (Q.get('be') === 'local' ? '&be=local' : ''); return; }
+  if (a === 'unsend') { netSubmit(false); return; }
+  if (net.role !== 'ref') return;
+  if (a === 'h_secs') { net.secs = +arg; }
+  else if (a === 'h_ai') { net.ai = arg; }
+  else if (a === 'h_start') { st.S = G.newState((Math.random() * 1e9) | 0); net.gid = Date.now(); st.events = []; st.lastO = null; st.before = []; st.seen = {}; net.showQr = false; hostPlan(); return; }
+  else if (a === 'h_now') { hostResolve(); return; }
+  else if (a === 'h_next') { if (net.phase === 'result') hostPlan(); return; }
+  else if (a === 'h_lobby') { net.phase = 'lobby'; st.S = G.newState(1); st.events = []; st.lastO = null; hostPublish(); }
+  else if (a === 'h_qr') { net.showQr = !net.showQr; }
+  render();
+}
+function qrImg(url) { try { const q = window.qrcode(0, 'M'); q.addData(url); q.make(); return q.createSvgTag({ cellSize: 6, margin: 3, scalable: true }); } catch (e) { return '<div class="dim">（QR 碼元件沒有載入，請用下面的連結）</div>'; } }
+function hostPanel() {
+  const S = st.S, base = location.origin + location.pathname;
+  const link = r => base + '?role=' + r + '&room=' + net.room + (Q.get('be') === 'local' ? '&be=local' : '');
+  const qr = () => '<div class="qrs">' + ['blue', 'red'].map(r => '<div class="qr ' + r + '"><b>' + SIDE[r] + '掃這裡</b>' + qrImg(link(r)) + '<a href="' + link(r) + '" target="_blank" rel="noopener">開啟' + SIDE[r] + '頁面</a></div>').join('') + '</div>';
+  let s = '<div class="who res">老師主控台｜房間 ' + net.room + '</div><div class="dim" id="netst">' + esc(net.status) + '</div>';
+  if (net.phase === 'lobby') {
+    s += qr() + '<div class="sec">每回合下令時間</div><div class="opts">' + [[0, '不限時'], [90, '90 秒'], [120, '2 分鐘'], [180, '3 分鐘']].map(([v, n]) => btn('h_secs', v, n, net.secs === v ? 'on' : '')).join('') + '</div>';
+    s += '<div class="sec">誰來下令</div><div class="opts">' + [['', '兩組學生對抗'], ['red', '電腦當紅軍'], ['blue', '電腦當藍軍']].map(([v, n]) => btn('h_ai', v, n, net.ai === v ? 'on' : '')).join('') + '</div>';
+    return s + btn('h_start', null, '兩組都準備好了，開始', 'primary');
+  }
+  if (net.phase === 'plan') {
+    s += scoreBox() + (net.deadline ? '<div class="cd big">剩下 <b id="cd">' + fmt(remain()) + '</b></div>' : '');
+    s += '<div class="stat">' + ['blue', 'red'].map(r => '<div class="sd ' + r + '">' + SIDE[r] + '<b>' + (net.ai === r ? '電腦' : (net.ord[r] && net.ord[r].done ? '已送出 ✔' : '下令中…')) + '</b></div>').join('') + '</div>';
+    s += '<div class="box hint">兩組都送出後會自動結算；時間到也會結算（沒下命令的棋子原地固守）。</div>' + btn('h_now', null, '不等了，現在結算', 'primary');
+    s += btn('h_qr', null, net.showQr ? '收起 QR 碼' : '顯示 QR 碼（有人要重新加入）', 'ghost') + (net.showQr ? qr() : '');
+    return s;
+  }
+  if (net.phase === 'over') return s + reviewPanel();
+  return s + resultPanel();
+}
+async function netInit() {
+  net.be = await makeBackend();
+  if (net.role === 'ref') {
+    st.S = G.newState(1); st.view = 'host'; let first = true;
+    net.be.on('pub', v => {
+      if (!first) return; first = false;
+      if (v && v.S && v.phase !== 'lobby') {       // 重新整理頁面後，接回進行中的那一局
+        st.S = v.S; net.gid = v.gid; net.seq = v.seq; net.phase = v.phase; net.secs = v.secs; net.ai = v.ai || '';
+        st.events = v.events || []; st.lastO = v.lastO; st.before = v.before || []; st.lastTurn = v.lastTurn; net.showQr = false;
+        net.deadline = v.phase === 'plan' && v.secs ? Date.now() + Math.max(15, v.remain) * 1000 : 0;
+      }
+      render();
+    });
+    ['blue', 'red'].forEach(r => net.be.on('ord/' + r, v => { net.ord[r] = v && v.gid === net.gid && st.S && v.turn === st.S.turn ? v : null; hostCheck(); if (net.phase === 'plan') render(); }));
+  } else {
+    st.view = 'lobby';
+    net.be.on('pub', v => {
+      if (!v || !v.S) { net.pub = null; st.S = null; st.view = 'lobby'; render(); return; }
+      const fresh = !net.pub || net.pub.gid !== v.gid || net.pub.S.turn !== v.S.turn || net.pub.phase !== v.phase;
+      if (!net.pub || net.pub.gid !== v.gid) st.seen = {};
+      net.pub = v; st.S = v.S; net.secs = v.secs;
+      if (v.phase === 'plan') {
+        if (fresh) { st.O = { blue: G.emptyOrders(), red: G.emptyOrders() }; st.side = net.role; st.sel = null; st.pend = null; st.hi = []; net.sent = false; st.view = 'plan'; net.deadline = v.secs ? Date.now() + v.remain * 1000 : 0; }
+      } else {
+        st.events = v.events || []; st.lastO = v.lastO; st.before = v.before || []; st.lastTurn = v.lastTurn; st.side = net.role;
+        if (fresh) { st.newCards = []; st.events.forEach(e => { if (e.card && !st.seen[e.card]) { st.seen[e.card] = 1; st.newCards.push(e.card); } }); st.hi = []; }
+        st.view = v.phase === 'over' ? 'over' : 'result'; net.deadline = 0;
+      }
+      render();
+    });
+    net.be.on('clock', c => { if (c && net.pub && c.seq === net.pub.seq && net.secs && st.view !== 'result') net.deadline = Date.now() + c.remain * 1000; });
+  }
+  let n = 0;
+  setInterval(() => {
+    n++; const e = $('#cd'); if (e) { const r = remain(); e.textContent = fmt(r); e.parentNode.classList.toggle('low', r < 20); }
+    if (net.role === 'ref' && net.phase === 'plan' && net.deadline) {
+      if (n % 5 === 0) net.be.set('clock', { seq: net.seq, remain: Math.max(0, Math.round(remain())) });
+      if (Date.now() > net.deadline + 2500) hostResolve();
+    }
+    if (net.role !== 'ref' && st.view === 'plan' && net.deadline && Date.now() > net.deadline) { toast('時間到，命令已自動送出。'); netSubmit(true); }
+  }, 1000);
+  render();
+}
+window.TS = { st, G, AI, start, act, onHex, net };
+if (ONLINE) netInit(); else render();
 })();
