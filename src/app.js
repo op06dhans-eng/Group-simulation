@@ -21,6 +21,7 @@ const CARDS = {
   blow: ['炸橋的兩難', '炸掉橋，對方過不來，自己的預備隊也過不去——台北港告急時就沒辦法增援。太早炸是自斷手腳，太晚炸橋就落入對方手中。'],
   blowlate: ['太晚了', '對方已經占住橋頭，橋炸不掉了。什麼時候該下決心，是守方最難的判斷。'],
   zoc: ['接敵就停', '部隊走進緊鄰對方的格子，就必須停下來——不能從對方眼前大搖大擺地穿過去。所以少數部隊守住要點，就能擋住一整段正面；想通過，要先把它打垮或壓制。', '薩賓《模擬戰爭》第五章：控制區'],
+  city: ['舊市區的巷戰', '五股、蘆洲、三重是早年發展起來的市區，道路狹窄又錯綜複雜。在這裡走大路一格算兩格，守軍躲在巷弄裡伏擊，還擊的威力是平常的一倍半。這就是南線為什麼又慢又痛。'],
   exit: ['兩條進台北的路', '北線：拿下港口，沿台61線過淡江大橋，再走台2線經淡水、竹圍、關渡到北投，沿途城鎮少、路又直。南線：穿過五股、蘆洲、三重的都會區，每一格市區都要花雙倍力氣，守軍又有掩蔽。所以淡江大橋通車後，河口這一段才變得這麼關鍵。'],
   ford: ['渡河', '沒有橋也能過河，但紅軍只有步兵營可以強渡，而且渡河時完全暴露。藍軍則要有工兵在渡河點才能過河。'],
   airdef: ['防空', '空中支援飛進對方防空涵蓋的範圍，有一半機會被攔截。藍軍的防空在淡水與關渡，紅軍的防空跟著灘頭與港口。'],
@@ -177,6 +178,7 @@ function mapLayers(flat) {
   const S = st.S;
   let s = '<defs>' + ['move:#00b86b', 'road:#e0b000', 'atk:#ff2a1f', 'ford:#0d8fe0'].map(x => { const [n, c] = x.split(':'); return '<marker id="ah-' + n + '" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="' + c + '"/></marker>'; }).join('')
     + '<pattern id="pt-town" width="24" height="24" patternUnits="userSpaceOnUse"><rect width="24" height="24" fill="#e4dfd6"/><rect x="2" y="2" width="9" height="9" fill="#6b6661"/><rect x="13" y="2" width="9" height="6" fill="#8d8781"/><rect x="2" y="13" width="6" height="9" fill="#8d8781"/><rect x="10" y="13" width="12" height="9" fill="#57534f"/></pattern>'
+    + '<pattern id="pt-city" width="16" height="16" patternUnits="userSpaceOnUse"><rect width="16" height="16" fill="#cfc6b8"/><rect x="1" y="1" width="6" height="6" fill="#4f4a45"/><rect x="9" y="1" width="6" height="6" fill="#6a625b"/><rect x="1" y="9" width="6" height="6" fill="#6a625b"/><rect x="9" y="9" width="6" height="6" fill="#3f3b37"/></pattern>'
     + '<pattern id="pt-port" width="14" height="14" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="14" height="14" fill="#cfe0f2"/><rect width="6" height="14" fill="#5d8fc9"/></pattern></defs>';
   if (flat) s += '<image href="' + MAP.img + '" x="0" y="0" width="' + MAP.imgW + '" height="' + MAP.imgH + '"/>';
   const plan = st.view === 'plan', sel = plan && st.sel && S.units.find(x => x.id === st.sel);
@@ -236,7 +238,7 @@ function drawMap() {
   $('#mapctl').innerHTML = (V3 ? btn('cam', 'mode', use3 ? '改成平面' : '改成立體') : '') + (use3 ? btn('cam', 'l', '⟲') + btn('cam', 'r', '⟳') + btn('cam', 'up', '俯') + btn('cam', 'down', '仰') + btn('cam', 'in', '＋') + btn('cam', 'out', '－') + btn('cam', 'reset', '回正') : '');
   $('#maptip').textContent = use3 ? '拖曳：旋轉　滾輪或兩指：縮放　右鍵或兩指拖曳：平移' : '';
   $('#maptip').style.display = use3 ? '' : 'none';
-  $('#maplegend').innerHTML = (use3 ? '' : '<span><i class="lt"></i>市區</span><span><i class="lp"></i>港區</span>') + '<span><i class="lr"></i>道路</span><span><i class="lu"></i>隧道</span><span><i class="lf"></i>渡河點</span><span><i class="le"></i>暴露</span>';
+  $('#maplegend').innerHTML = (use3 ? '' : '<span><i class="lt"></i>市區</span><span><i class="lc"></i>舊市區</span><span><i class="lp"></i>港區</span>') + '<span><i class="lr"></i>道路</span><span><i class="lu"></i>隧道</span><span><i class="lf"></i>渡河點</span><span><i class="le"></i>暴露</span>';
   if (use3) {
     V3.setOverlay('<svg xmlns="http://www.w3.org/2000/svg" width="' + MAP.imgW + '" height="' + MAP.imgH + '" viewBox="0 0 ' + MAP.imgW + ' ' + MAP.imgH + '"><style>' + window.MAPCSS + '</style>' + mapLayers(false) + '</svg>');
     V3.setUnits(unitSlots()); V3.setLinks(S.links);
@@ -366,7 +368,7 @@ function render() {
   if (st.view !== 'menu') drawMap();
 }
 function helpHtml() {
-  return '<div class="box help"><b>怎麼下命令</b><ul><li>點自己的棋子，地圖會亮起可以去的格子：綠色是利用地形（一回合 1 到 2 格，不暴露），黃色是走大路（沿道路最多 4 格，會暴露），紅色是可以攻擊的對手。</li><li>一格最多站兩個單位。選了棋子之後點另一個自己人所在、亮起來的格子，就是前往會合；想改選別的棋子，用右邊的清單最穩。</li><li>車輛（戰車、機步、重裝）走得比步兵快：利用地形 3 點移動力、走大路 6 格；步兵是 2 點、4 格。進市區或山地要花 2 點。</li><li>接敵就停：走進緊鄰對方的格子必須停下，不能從對方旁邊穿過去。</li><li>走大路穿過市區，一格算兩格；所以南邊的都會區走起來很慢。</li><li>炸橋要兩步：工兵先在橋頭兩格內花一回合「準備爆破」，之後的回合才能下令引爆；對方只要占住任一端橋頭就炸不了。</li><li>攻擊也可以用右邊的「攻擊 →」按鈕下令，不一定要在地圖上點。</li><li>攻擊不會自動前進：把守軍打垮後，下一回合要再下令走進去才算占領。</li><li>棋子下方的圓點是兵力，歸零就退出。黃色虛線圈表示暴露。</li><li>遠程火力和空中支援只打得到暴露的部隊，一次打一個單位。對方躲在掩蔽裡時，要先派無人機偵察。</li><li>工兵可以在橋頭兩格內設阻絕、撤阻絕；藍軍工兵還能準備爆破。</li><li>雙方下完命令後同時結算：引爆 → 偵察 → 火力 → 移動 → 交戰 → 工兵作業。</li></ul>'
+  return '<div class="box help"><b>怎麼下命令</b><ul><li>點自己的棋子，地圖會亮起可以去的格子：綠色是利用地形（一回合 1 到 2 格，不暴露），黃色是走大路（沿道路最多 4 格，會暴露），紅色是可以攻擊的對手。</li><li>一格最多站兩個單位。選了棋子之後點另一個自己人所在、亮起來的格子，就是前往會合；想改選別的棋子，用右邊的清單最穩。</li><li>車輛（戰車、機步、重裝）走得比步兵快：利用地形 3 點移動力、走大路 6 格；步兵是 2 點、4 格。進市區或山地要花 2 點。</li><li>接敵就停：走進緊鄰對方的格子必須停下，不能從對方旁邊穿過去。</li><li>南邊的五股、蘆洲、三重是「舊市區」：走大路一格算兩格，守軍還擊的威力是一倍半。一般市區（淡水、八里等）沒有這個效果。</li><li>炸橋要兩步：工兵先在橋頭兩格內花一回合「準備爆破」，之後的回合才能下令引爆；對方只要占住任一端橋頭就炸不了。</li><li>攻擊也可以用右邊的「攻擊 →」按鈕下令，不一定要在地圖上點。</li><li>攻擊不會自動前進：把守軍打垮後，下一回合要再下令走進去才算占領。</li><li>棋子下方的圓點是兵力，歸零就退出。黃色虛線圈表示暴露。</li><li>遠程火力和空中支援只打得到暴露的部隊，一次打一個單位。對方躲在掩蔽裡時，要先派無人機偵察。</li><li>工兵可以在橋頭兩格內設阻絕、撤阻絕；藍軍工兵還能準備爆破。</li><li>雙方下完命令後同時結算：引爆 → 偵察 → 火力 → 移動 → 交戰 → 工兵作業。</li></ul>'
     + '<div class="dim">市區、港區、山地有掩蔽：躲在裡面被攻擊時損失減半，但進去要多花力氣；裝甲單位打市區效果減半，打開闊地加成。</div></div>';
 }
 document.addEventListener('click', e => {

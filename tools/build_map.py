@@ -139,7 +139,8 @@ hexes[tk[1]]['name'] = hexes[tk[1]]['name'] or '沙崙'
 # 南邊與西南邊的都會帶：五股、蘆洲、三重、林口；北邊的淡海新市鎮
 for c, r, nm in [(8,11,'五股'),(9,11,'五股'),(9,10,'蘆洲'),(10,10,'蘆洲'),(10,12,'三重'),(11,12,'三重'),(9,12,'五股'),(3,11,'林口'),(3,12,'林口'),(4,12,'林口'),(2,12,'林口'),(7,0,'淡海新市鎮')]:
     assert hexes[(c, r)]['t'] not in ('water',), (c, r, hexes[(c, r)]['t'])
-    hexes[(c, r)]['t'] = 'town'; hexes[(c, r)]['name'] = nm
+    hexes[(c, r)]['t'] = 'city' if nm in ('五股', '蘆洲', '三重') else 'town'; hexes[(c, r)]['name'] = nm
+for k in [(8,12),(10,11)]: hexes[k]['t'] = 'city'      # 原本就標成市區的五股、蘆洲也算舊市區
 for k in hexes:
     if hexes[k]['name'] == '林口台地': hexes[k]['name'] = '林口'
 sites['北出口'] = (12,7); sites['南出口'] = (11,12)
@@ -243,7 +244,7 @@ print('sites', sites); print('links', links)
 d = img.copy().convert('RGB'); dr = ImageDraw.Draw(d, 'RGBA')
 try: font = ImageFont.truetype('/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc', 15)
 except Exception: font = ImageFont.load_default()
-colr = dict(void=(0,0,0,150), water=(40, 90, 200, 70), hill=(120, 70, 20, 80), open=(0, 0, 0, 0), town=(200, 40, 40, 90), port=(160, 0, 160, 110))
+colr = dict(city=(120, 40, 40, 140), void=(0,0,0,150), water=(40, 90, 200, 70), hill=(120, 70, 20, 80), open=(0, 0, 0, 0), town=(200, 40, 40, 90), port=(160, 0, 160, 110))
 for (c, r), h in hexes.items():
     cx, cy = m2px(*center(c, r)); s = S/1000*PXKM
     pts = [(cx+s*math.cos(math.radians(60*i-30)), cy+s*math.sin(math.radians(60*i-30))) for i in range(6)]

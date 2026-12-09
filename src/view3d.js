@@ -60,6 +60,14 @@ function make3D(el, MAP, cb) {
   {
     const L = [], PAL = ['#f2efe8', '#e2ded6', '#cfd4da', '#eadbc6', '#b9c9d6', '#f2efe8', '#d9d6cf', '#e8a79d', '#86c9c4', '#efcf80', '#8fb1dc'];
     for (const h of MAP.hexes) {
+      if (h.t === 'city') {      // 舊市區：整格擠滿低矮密集的房子
+        const [x, z] = hexXZ(h.c + ',' + h.r), OLD = ['#d8d2c8', '#c9c2b6', '#b8b1a6', '#a9a39a', '#d6c9b4', '#bfb7aa', '#c98f80', '#8f9aa3'];
+        for (let i = 0; i < 46; i++) {
+          const a = rnd(0, Math.PI * 2), r = Math.sqrt(rnd(0.03, 1)) * 0.44, bx = x + Math.cos(a) * r, bz = z + Math.sin(a) * r * 0.92, w = rnd(0.05, 0.09), d = rnd(0.05, 0.09), hh = i % 11 === 0 ? rnd(0.16, 0.26) : rnd(0.05, 0.12), y = heightAt(bx, bz);
+          L.push([w, hh, d, OLD[Math.floor(rnd(0, OLD.length))], bx, y + hh / 2, bz]);
+        }
+        continue;
+      }
       if (h.t !== 'town') continue; const [x, z] = hexXZ(h.c + ',' + h.r);
       for (let i = 0; i < 17; i++) {
         const a = rnd(0, Math.PI * 2), r = rnd(0.2, 0.43), bx = x + Math.cos(a) * r, bz = z + Math.sin(a) * r * 0.92, w = rnd(0.07, 0.13), d = rnd(0.07, 0.13), hh = i % 5 === 0 ? rnd(0.3, 0.52) : rnd(0.08, 0.26), y = heightAt(bx, bz);
@@ -77,7 +85,7 @@ function make3D(el, MAP, cb) {
   // 樹：山坡上撒一些小樹
   {
     const N = 2600, im = new T.InstancedMesh(new T.ConeGeometry(0.035, 0.12, 5), LAM(0x2f5a36), N), m4 = new T.Matrix4(), q = new T.Quaternion(), s = new T.Vector3(), p = new T.Vector3(); let n = 0, guard = 0;
-    const TW = MAP.hexes.filter(h => h.t === 'town' || h.t === 'port').map(h => hexXZ(h.c + ',' + h.r)), townAt = (x, z) => TW.some(t => Math.hypot(t[0] - x, t[1] - z) < 0.5);
+    const TW = MAP.hexes.filter(h => h.t === 'town' || h.t === 'city' || h.t === 'port').map(h => hexXZ(h.c + ',' + h.r)), townAt = (x, z) => TW.some(t => Math.hypot(t[0] - x, t[1] - z) < 0.5);
     while (n < N && guard++ < 40000) {
       const x = rnd(-2, W + 3.5), z = rnd(-2.5, D + 3), y = heightAt(x, z); if (y < 0.07 || rnd(0, 1) > Math.min(1, y * 2.2) || townAt(x, z)) continue;
       const k = rnd(0.7, 1.5); p.set(x, y + 0.055 * k, z); s.set(k, k, k); m4.compose(p, q, s); im.setMatrixAt(n++, m4);

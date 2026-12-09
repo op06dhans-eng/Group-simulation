@@ -6,7 +6,8 @@ function makeGame(MAP) {
   const P = k => k.split(',').map(Number);
   const H = {}; MAP.hexes.forEach(h => { H[K(h.c, h.r)] = h; });
   const land = k => !!H[k] && H[k].t !== 'water' && H[k].t !== 'void';
-  const cover = k => (H[k].t === 'town' || H[k].t === 'hill' || H[k].t === 'port');
+  const urban = k => H[k].t === 'town' || H[k].t === 'city';
+  const cover = k => (urban(k) || H[k].t === 'hill' || H[k].t === 'port');
   function nbrs(k) {
     const [c, r] = P(k);
     const d = (r & 1) ? [[-1, 0], [1, 0], [0, -1], [1, -1], [0, 1], [1, 1]] : [[-1, 0], [1, 0], [-1, -1], [0, -1], [-1, 1], [0, 1]];
@@ -100,7 +101,7 @@ function makeGame(MAP) {
   }
   // 接敵：這一格緊鄰對方部隊（隔著河不算，橋通著才算）。走進接敵的格子就必須停下
   const contact = (S, k, side) => steps(S, k, 'normal').some(x => { const e = unitAt(S, x.to); return e && e.side !== side; });
-  const roadCost = k => H[k].t === 'town' ? 2 : 1;      // 走大路穿過市區，一格算兩格
+  const roadCost = k => H[k].t === 'city' ? 2 : 1;      // 走大路穿過巷弄狹窄的舊市區，一格算兩格
   const enterCost = k => cover(k) && H[k].t !== 'port' ? 2 : 1;
   function canFord(S, u) {
     const out = [];
@@ -273,7 +274,7 @@ function makeGame(MAP) {
     for (const a of atks) {
       const T = TYPES[a.u.type]; let mod = 1; const why = [];
       if (cover(a.t)) { mod *= 0.5; why.push('目標有地形掩蔽'); }
-      if (T.townHalf && H[a.t].t === 'town') { mod *= 0.5; why.push('裝甲不利市區'); }
+      if (T.townHalf && urban(a.t)) { mod *= 0.5; why.push('裝甲不利市區'); }
       if (T.armor && H[a.t].t === 'open') { mod *= 1.5; why.push('裝甲衝擊開闊地'); }
       if (a.viaFord) { mod *= 0.5; why.push('隔河強渡'); }
       if (a.d.suppressed) { mod *= 2; why.push('目標被壓制'); }
@@ -282,11 +283,11 @@ function makeGame(MAP) {
       if (left[a.t] === undefined) left[a.t] = a.ds.reduce((n, e) => n + e.str, 0);
       const x = Math.min(roll(T.atk, mod), left[a.t]); left[a.t] -= x; pool[a.t] = (pool[a.t] || 0) + x; a.x = x; a.why = why; a.ctr = ctr;
       const rf = a.ds.find(e => !e.suppressed); a.rf = rf;
-      if (rf) { a.back = roll(TYPES[rf.type].atk * (S.rf || 1), 1); back.set(a.u, (back.get(a.u) || 0) + a.back); } else a.back = 0;
+      if (rf) { a.amb = H[a.t].t === 'city'; a.back = roll(TYPES[rf.type].atk * (S.rf || 1), a.amb ? 1.5 : 1); back.set(a.u, (back.get(a.u) || 0) + a.back); } else a.back = 0;
     }
     for (const a of atks) {
       log('attack', uname(a.u) + '攻擊' + hexName(a.t) + '的' + a.ds.map(uname).join('、') + (a.why.length ? '（' + a.why.join('、') + '）' : '') + '：造成 ' + a.x + ' 點損失'
-        + (!a.rf ? '，對方被壓制無法還擊。' : '，自己被還擊損失 ' + Math.min(a.back, a.u.str) + ' 點。'), [a.u.k, a.t], a.ctr ? 'counter' : (a.d.suppressed ? 'assault' : (cover(a.t) ? 'cover' : null)));
+        + (!a.rf ? '，對方被壓制無法還擊。' : '，自己被' + (a.amb ? '巷戰伏擊' : '還擊') + '損失 ' + Math.min(a.back, a.u.str) + ' 點。'), [a.u.k, a.t], a.ctr ? 'counter' : (a.amb ? 'city' : (a.d.suppressed ? 'assault' : (cover(a.t) ? 'cover' : null))));
     }
     const hitU = new Set();
     Object.keys(pool).forEach(t => { let p = pool[t]; const ds = atks.find(a => a.t === t).ds; for (const e of ds) { if (p <= 0) break; p -= hurt(e, p); hitU.add(e); } });
@@ -344,7 +345,7 @@ function makeGame(MAP) {
     return ev;
   }
 
-  return { MAP, H, K, P, LINKS, SITE, OBJ, TYPES, SIDE, EXITS, EXIT_NEED, roadCost, PORT_TURNS, STACK, TURNS, RANGE, ADR, unitsAt, room, other, nbrs, dist, land, cover, steps, options, canFord, enterCost,
+  return { MAP, H, K, P, LINKS, SITE, OBJ, TYPES, SIDE, EXITS, EXIT_NEED, roadCost, urban, PORT_TURNS, STACK, TURNS, RANGE, ADR, unitsAt, room, other, nbrs, dist, land, cover, steps, options, canFord, enterCost,
     newState, resolve, emptyOrders, alive, unitAt, score, engLinks, contact, anchors, inAD, inFireRange, farFromBase, hexName, uname, linkBetween, rnd };
 }
 root.makeGame = makeGame;
