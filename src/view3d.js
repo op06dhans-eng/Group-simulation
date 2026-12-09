@@ -206,8 +206,8 @@ function make3D(el, MAP, cb) {
       const a1 = box(m, 0.16, 0.018, 0.018, 0xe8b530, 0.04, 0.24, 0); a1.rotation.z = 0.6; const a2 = box(m, 0.1, 0.016, 0.016, 0xe8b530, 0.135, 0.25, 0); a2.rotation.z = -0.9; box(m, 0.035, 0.03, 0.04, DARK, 0.165, 0.2, 0);
     } else if (t === 'air') {           // 空降營：四個傘兵、落地後收攏的降落傘、空投補給箱
       soldier(m, c, 0.1, -0.04, 0); soldier(m, c, 0.02, 0.09, -0.2); soldier(m, c, 0.0, -0.13, 0.2); soldier(m, c, -0.1, 0.02, 0.1);
-      const cp = new T.Mesh(new T.SphereGeometry(0.1, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2), LAM(0xf0ead8)); cp.scale.set(1.15, 0.38, 0.85); cp.position.set(-0.1, 0.05, 0.16); cp.rotation.z = 0.25; cp.castShadow = true; m.add(cp);
-      const cp2 = new T.Mesh(new T.SphereGeometry(0.1, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2), LAM(0x6f8a5a)); cp2.scale.set(0.8, 0.3, 0.7); cp2.position.set(0.12, 0.05, 0.17); cp2.castShadow = true; m.add(cp2);
+      const cp = new T.Mesh(new T.SphereGeometry(0.1, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2), LAM(c.main)); cp.scale.set(1.15, 0.38, 0.85); cp.position.set(-0.1, 0.05, 0.16); cp.rotation.z = 0.25; cp.castShadow = true; m.add(cp);
+      const cp2 = new T.Mesh(new T.SphereGeometry(0.1, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2), LAM(c.lite)); cp2.scale.set(0.8, 0.3, 0.7); cp2.position.set(0.12, 0.05, 0.17); cp2.castShadow = true; m.add(cp2);
       box(m, 0.07, 0.055, 0.07, 0x5a6b45, -0.14, 0.078, -0.12); box(m, 0.074, 0.008, 0.02, 0xd9d4c6, -0.14, 0.108, -0.12); box(m, 0.02, 0.008, 0.074, 0xd9d4c6, -0.14, 0.108, -0.12);
     } else if (t === 'gar') {           // 守備營：沙包工事、機槍、三個兵
       for (let r = 0; r < 2; r++) for (let i = -2; i <= 2; i++) box(m, 0.045, 0.035, 0.058, r ? 0xcbb98c : 0xb9a57a, 0.14 - Math.abs(i) * 0.022, 0.068 + r * 0.035, i * 0.06 + (r ? 0.015 : 0));
@@ -372,7 +372,7 @@ function make3D(el, MAP, cb) {
   }
   // 傘兵：圓傘（一瓣一瓣的傘面、頂端通氣孔）、傘繩收到兩肩上方、雙手上舉拉著吊帶
   const CANOPY = (() => { const g = new T.SphereGeometry(1, 24, 8, 0, Math.PI * 2, 0.13, Math.PI / 2 - 0.13), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), a = Math.atan2(z, x), r = Math.hypot(x, z), puff = 1 + 0.07 * Math.abs(Math.sin(a * 6)) * r; p.setXYZ(i, x * puff, y * 0.82 * (1 + 0.05 * Math.abs(Math.sin(a * 6)) * r), z * puff); } g.computeVertexNormals(); return g; })();
-  const CANOPY_OUT = new T.MeshLambertMaterial({ color: 0xf4f1e6, side: T.FrontSide }), CANOPY_IN = new T.MeshLambertMaterial({ color: 0xc9c5b6, side: T.BackSide }), LINE = new T.LineBasicMaterial({ color: 0xf2f2f2, transparent: true, opacity: 0.85 });
+  const CANOPY_OUT = new T.MeshLambertMaterial({ color: 0xd4443a, side: T.FrontSide }), CANOPY_IN = new T.MeshLambertMaterial({ color: 0x8f2a23, side: T.BackSide }), LINE = new T.LineBasicMaterial({ color: 0xf2f2f2, transparent: true, opacity: 0.85 });
   function mkChute(c) {
     const g = new T.Group(), R = 0.15, top = 0.3;
     const cv = new T.Group(); cv.position.y = top - 0.02; cv.scale.setScalar(R); cv.add(new T.Mesh(CANOPY, CANOPY_OUT), new T.Mesh(CANOPY, CANOPY_IN)); cv.children[0].castShadow = true; g.add(cv); g.userData.canopy = cv;
