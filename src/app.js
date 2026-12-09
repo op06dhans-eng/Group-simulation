@@ -10,7 +10,7 @@ const hexPts = k => { const [x, y] = ctr(k); return [0, 1, 2, 3, 4, 5].map(i => 
 const other = s => s === 'red' ? 'blue' : 'red';
 
 const CARDS = {
-  exposed: ['暴露，就會被打', '走大路、發起攻擊、渡河、機降，都會讓部隊「暴露」。遠程火力和空中支援只打得到暴露的部隊。想少挨打，就要利用市區和山地，寧可慢一點。', '畢德爾《軍事力量》第三章：掩蔽與隱蔽'],
+  exposed: ['暴露，就會被打', '走大路、發起攻擊、渡河、空降，都會讓部隊「暴露」。遠程火力和空中支援只打得到暴露的部隊。想少挨打，就要利用市區和山地，寧可慢一點。', '畢德爾《軍事力量》第三章：掩蔽與隱蔽'],
   find: ['先找到，才打得到', '躲在市區或山地裡的部隊不會自己暴露。無人機先偵察，同一回合的遠程火力才打得到它。'],
   suppress: ['壓制', '被火力命中的部隊這一回合抬不起頭：不能攻擊、最多只能移動一格，被突擊時損失加倍。火力最大的用處不是殺傷，而是讓對方無法還手。', '畢德爾《軍事力量》第三章：壓制火力'],
   assault: ['先壓制，再突擊', '這次攻擊打在被壓制的對手身上，所以損失加倍、對方無法還擊。偵察、火力、突擊在同一回合配合，就是「兵種協同」。', '畢德爾《軍事力量》第三章：兵種協同'],
@@ -54,7 +54,7 @@ function runTurn() {
   ['blue', 'red'].forEach(s => { if (st.ctl[s] === 'ai') st.O[s] = AI.plan(st.S, s); });
   st.before = st.S.units.filter(u => u.str > 0 && !u.off).map(u => ({ id: u.id, k: u.k }));
   st.lastO = st.O; st.lastTurn = st.S.turn;
-  st.events = G.resolve(st.S, st.O);
+  st.events = G.resolve(st.S, st.O); st.fxQueue = st.events.filter(e => e.fx).map(e => e.fx);
   st.newCards = []; st.events.forEach(e => { if (e.card && !st.seen[e.card]) { st.seen[e.card] = 1; st.newCards.push(e.card); } });
   st.view = st.S.over ? 'over' : 'result'; st.sel = null; st.pend = null; st.hi = [];
   if (ONLINE) return;
@@ -84,7 +84,7 @@ function onHex(k, uid) {
   if (st.pend && st.pend.kind === 'sup') { supTarget(k); return; }
   if (st.pend && st.pend.kind === 'land') {
     const u = S.units.find(x => x.id === st.pend.id);
-    if (!G.options(S, u).land.includes(k)) { toast('這裡不能機降（水面、有對方部隊、已站滿，或在藍軍防空範圍內）'); return; }
+    if (!G.options(S, u).land.includes(k)) { toast('這裡不能空降（水面、有對方部隊、已站滿，或在藍軍防空範圍內）'); return; }
     o.units[u.id] = { type: 'land', target: k }; st.pend = null; st.sel = null; render(); return;
   }
   const mine = G.unitsAt(S, k).filter(u => u.side === st.side), sel = st.sel && S.units.find(x => x.id === st.sel);
@@ -153,7 +153,7 @@ function orderMarks(O, side, S, fromPos) {
     if ((o.type === 'move' || o.type === 'road') && from) s += arrow([ctr(from)].concat(o.path.map(ctr)), o.type === 'road' ? 'road' : 'move');
     if (o.type === 'attack' && from) s += arrow([ctr(from), ctr(o.target)], 'atk');
     if (o.type === 'ford' && from) { const l = LINKS[o.link]; s += arrow([ctr(from), ctr(l.a === from ? l.b : l.a)], 'ford'); }
-    if (o.type === 'land') { const [x, y] = ctr(o.target); s += arrow([[x - 70, y - 120], [x, y]], 'ford') + '<text class="tag" x="' + (x - 70) + '" y="' + (y - 126) + '">機降</text>'; }
+    if (o.type === 'land') { const [x, y] = ctr(o.target); s += arrow([[x - 70, y - 120], [x, y]], 'ford') + '<text class="tag" x="' + (x - 70) + '" y="' + (y - 126) + '">空降</text>'; }
     if (['block', 'clear', 'prime'].includes(o.type) && from) { const [x, y] = ctr(from); s += '<text class="tag" x="' + x + '" y="' + (y + 46) + '">' + { block: '設阻絕', clear: '撤阻絕', prime: '備爆破' }[o.type] + '</text>'; }
   }
   O.support.forEach(p => { const [x, y] = ctr(p.target); const c = { recon: ['偵', '#f2c230'], fire: ['火', '#ff7a1a'], air: ['空', '#b455e0'] }[p.type];
@@ -235,7 +235,7 @@ function drawMap() {
   if (!S) { svg.innerHTML = ''; return; }
   if (st.v3d && !v3tried) { v3tried = true; try { V3 = window.make3D($('#gl'), MAP, { onPick: pick3, hexAt }); } catch (e) { V3 = null; } if (!V3) st.v3d = false; }
   const use3 = st.v3d && !!V3; wrap.classList.toggle('m3d', use3);
-  $('#mapctl').innerHTML = (V3 ? btn('cam', 'mode', use3 ? '改成平面' : '改成立體') : '') + (use3 ? btn('cam', 'l', '⟲') + btn('cam', 'r', '⟳') + btn('cam', 'up', '俯') + btn('cam', 'down', '仰') + btn('cam', 'in', '＋') + btn('cam', 'out', '－') + btn('cam', 'reset', '回正') : '');
+  $('#mapctl').innerHTML = (V3 ? btn('cam', 'mode', use3 ? '改成平面' : '改成立體') : '') + (use3 ? btn('cam', 'l', '⟲') + btn('cam', 'r', '⟳') + btn('cam', 'up', '俯') + btn('cam', 'down', '仰') + btn('cam', 'in', '＋') + btn('cam', 'out', '－') + btn('cam', 'reset', '回正') + btn('cam', 'skip', '略過動畫') : '');
   $('#maptip').textContent = use3 ? '拖曳：旋轉　滾輪或兩指：縮放　右鍵或兩指拖曳：平移' : '';
   $('#maptip').style.display = use3 ? '' : 'none';
   $('#maplegend').innerHTML = (use3 ? '' : '<span><i class="lt"></i>市區</span><span><i class="lc"></i>舊市區</span><span><i class="lp"></i>港區</span>') + '<span><i class="lr"></i>道路</span><span><i class="lu"></i>隧道</span><span><i class="lf"></i>渡河點</span><span><i class="le"></i>暴露</span>';
@@ -249,13 +249,14 @@ function drawMap() {
       if (l.type === 'ford') lb.push({ text: '渡河點', x: (a[0] + b[0]) / 2, y: (a[1] + b[1]) / 2 - 40, color: '#0b4f86' });
       else lb.push({ text: l.name + (L.state === 'blocked' ? '（阻絕）' : L.state === 'blown' ? '（已炸毀）' : (L.primed ? '（已備爆破）' : '')), x: (a[0] + b[0]) / 2, y: (a[1] + b[1]) / 2 - 42 - (l.id === 'tamkang' ? 30 : 0), big: true, dark: true, color: L.state === 'blown' ? '#ff8a80' : (L.state === 'blocked' ? '#ffb347' : (L.primed ? '#ffd866' : '#ffffff')), up: l.id === 'tamkang' ? 1.25 : (l.type === 'bridge' ? 0.55 : 0.3) }); }
     V3.setLabels(lb); V3.resize();
-  } else svg.innerHTML = mapLayers(true);
+    if (st.fxQueue) { const q = st.fxQueue; st.fxQueue = null; if (q.length) V3.play(q); }
+  } else { svg.innerHTML = mapLayers(true); st.fxQueue = null; }
 }
 function camAct(a) {
   if (a === 'mode') { st.v3d = !st.v3d; safeSet('ts_3d', st.v3d ? '1' : '0'); drawMap(); return; }
   if (!V3) return;
   if (a === 'l') V3.turn(-Math.PI / 6); else if (a === 'r') V3.turn(Math.PI / 6); else if (a === 'in') V3.zoom(0.8); else if (a === 'out') V3.zoom(1.25);
-  else if (a === 'up') V3.tilt(-0.15); else if (a === 'down') V3.tilt(0.15); else if (a === 'reset') V3.reset();
+  else if (a === 'up') V3.tilt(-0.15); else if (a === 'down') V3.tilt(0.15); else if (a === 'reset') V3.reset(); else if (a === 'skip') V3.skip();
 }
 
 // ---------- 右側面板 ----------
@@ -275,7 +276,7 @@ function orderText(S, u, o) {
   if (o.type === 'road') return '走大路趕到' + G.hexName(o.path[o.path.length - 1]) + '（會暴露）';
   if (o.type === 'attack') return '攻擊' + G.hexName(o.target) + '（會暴露）';
   if (o.type === 'ford') return '從' + LINKS[o.link].name + '渡河（會暴露）';
-  if (o.type === 'land') return '機降到' + G.hexName(o.target) + '（會暴露）';
+  if (o.type === 'land') return '空降到' + G.hexName(o.target) + '（會暴露）';
   return { block: '設置阻絕：', clear: '撤除阻絕：', prime: '準備爆破：' }[o.type] + LINKS[o.link].name;
 }
 function planPanel() {
@@ -283,12 +284,12 @@ function planPanel() {
   let s = '<div class="who ' + side + '">' + SIDE[side] + '下令' + (st.ctl[other(side)] === 'human' ? '（請不要讓對方看到）' : '') + '</div>' + scoreBox();
   const sel = st.sel && S.units.find(x => x.id === st.sel);
   if (st.pend) {
-    s += '<div class="box hint">' + (st.pend.kind === 'land' ? '請在地圖上點選機降地點（藍色的格子）。' : '請在地圖上點選「' + { recon: '無人機偵察', fire: '遠程火力', air: '空中支援' }[st.pend.type] + '」的目標格。' + (st.pend.type === 'recon' ? '偵察範圍是那一格和周圍一圈。' : '橘色格子是已經暴露、打得到的對手；黃色虛線格子的對手還躲在掩蔽裡，點下去會自動先派無人機偵察。')) + '</div>';
+    s += '<div class="box hint">' + (st.pend.kind === 'land' ? '請在地圖上點選空降地點（藍色的格子）。' : '請在地圖上點選「' + { recon: '無人機偵察', fire: '遠程火力', air: '空中支援' }[st.pend.type] + '」的目標格。' + (st.pend.type === 'recon' ? '偵察範圍是那一格和周圍一圈。' : '橘色格子是已經暴露、打得到的對手；黃色虛線格子的對手還躲在掩蔽裡，點下去會自動先派無人機偵察。')) + '</div>';
   } else if (sel) {
     const T = TYPES[sel.type], op = G.options(S, sel);
     s += '<div class="box unit ' + side + '"><div class="un">' + esc(sel.label) + '</div><div class="ud">攻擊力 ' + T.atk + '　兵力 ' + sel.str + ' / ' + T.str + '　移動 ' + T.mp + '（大路 ' + T.road + ' 格）' + (sel.exposed ? '　<span class="warn">已暴露：' + esc(sel.why) + '</span>' : '') + '</div>';
     s += '<div class="cur">目前命令：' + orderText(S, sel, o.units[sel.id]) + '</div>';
-    if (sel.off) s += S.turn >= 2 ? btn('land', null, '選擇機降地點') : '<div class="dim">第 2 回合起才能機降。</div>';
+    if (sel.off) s += S.turn >= 2 ? btn('land', null, '選擇空降地點') : '<div class="dim">第 2 回合起才能空降。</div>';
     else {
       s += '<div class="legend"><span><i class="lg move"></i>利用地形（慢、不暴露）</span><span><i class="lg road"></i>走大路（快、會暴露）</span><span><i class="lg atk"></i>攻擊</span></div>';
       op.eng.forEach(e => { s += btn('eng', e.act + ':' + e.link, { block: '設置阻絕', clear: '撤除阻絕', prime: '準備爆破' }[e.act] + '：' + LINKS[e.link].name); });
@@ -496,7 +497,7 @@ async function netInit() {
         if (fresh) { st.O = { blue: G.emptyOrders(), red: G.emptyOrders() }; st.side = net.role; st.sel = null; st.pend = null; st.hi = []; net.sent = false; st.view = 'plan'; net.deadline = v.secs ? Date.now() + v.remain * 1000 : 0; }
       } else {
         st.events = v.events || []; st.lastO = v.lastO; st.before = v.before || []; st.lastTurn = v.lastTurn; st.side = net.role;
-        if (fresh) { st.newCards = []; st.events.forEach(e => { if (e.card && !st.seen[e.card]) { st.seen[e.card] = 1; st.newCards.push(e.card); } }); st.hi = []; }
+        if (fresh) { st.newCards = []; st.events.forEach(e => { if (e.card && !st.seen[e.card]) { st.seen[e.card] = 1; st.newCards.push(e.card); } }); st.hi = []; st.fxQueue = st.events.filter(e => e.fx).map(e => e.fx); }
         st.view = v.phase === 'over' ? 'over' : 'result'; net.deadline = 0;
       }
       render();
@@ -514,6 +515,6 @@ async function netInit() {
   }, 1000);
   render();
 }
-window.TS = { st, G, AI, start, act, onHex, net, view: o => V3 && V3.view(o) };
+window.TS = { st, G, AI, start, act, onHex, net, view: o => V3 && V3.view(o), fx: q => V3 && V3.play(q), fxBusy: () => !!(V3 && V3.busy()) };
 if (ONLINE) netInit(); else render();
 })();

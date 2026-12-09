@@ -109,9 +109,10 @@ function make3D(el, MAP, cb) {
       for (let i = -1; i <= 1; i++) { const a = new T.Mesh(new T.TorusGeometry(len / 6.4, 0.014, 6, 14, Math.PI), LAM(0xc9302b)); a.position.set(i * len / 3.2, y, 0); a.castShadow = true; (i === 0 ? mid : g).add(a); }
     }
     for (let i = -1; i <= 1; i++) { box(bar, 0.03, 0.06, 0.12, i ? 0xf0f0f0 : 0xff8a1f, i * 0.09, y + 0.045, 0); }
-    bar.visible = false; scene.add(g); bridges[l.id] = { mid, bar };
+    bar.visible = false; scene.add(g); bridges[l.id] = { mid, bar, g, len, y };
   }
-  function setLinks(st) { for (const id of Object.keys(bridges)) { const s = st[id] || {}; bridges[id].mid.visible = s.state !== 'blown'; bridges[id].bar.visible = s.state === 'blocked'; } render(); }
+  const fxHold = new Set();
+  function setLinks(st) { for (const id of Object.keys(bridges)) { if (fxHold.has(id)) continue; const s = st[id] || {}; bridges[id].mid.visible = s.state !== 'blown'; bridges[id].bar.visible = s.state === 'blocked'; } render(); }
 
   const SIDE = { red: { main: 0xc23a30, dark: 0x7d221c, lite: 0xe0685f }, blue: { main: 0x2f66b8, dark: 0x1b3f78, lite: 0x6a9be0 } };
   const HEAD = new T.SphereGeometry(0.02, 8, 6), HELM = new T.SphereGeometry(0.024, 8, 5, 0, Math.PI * 2, 0, Math.PI / 2), CYL = new T.CylinderGeometry(1, 1, 1, 12), DARK = 0x2a2c2a, STEEL = 0x4a4f54;
@@ -177,12 +178,11 @@ function make3D(el, MAP, cb) {
       tracks(m, 0.28, 0.075, 0.9); box(m, 0.24, 0.06, 0.12, c.main, -0.01, 0.125, 0); box(m, 0.09, 0.06, 0.09, c.dark, -0.06, 0.185, 0);
       box(m, 0.025, 0.09, 0.2, 0xe8b530, 0.19, 0.09, 0); box(m, 0.06, 0.014, 0.014, DARK, 0.15, 0.1, 0.06); box(m, 0.06, 0.014, 0.014, DARK, 0.15, 0.1, -0.06);
       const a1 = box(m, 0.16, 0.018, 0.018, 0xe8b530, 0.04, 0.24, 0); a1.rotation.z = 0.6; const a2 = box(m, 0.1, 0.016, 0.016, 0xe8b530, 0.135, 0.25, 0); a2.rotation.z = -0.9; box(m, 0.035, 0.03, 0.04, DARK, 0.165, 0.2, 0);
-    } else if (t === 'air') {           // 直升機：機身、尾桁、旋翼、滑橇，旁邊兩個兵
-      const h = new T.Group(); h.position.y = 0.26; m.add(h);
-      box(h, 0.2, 0.075, 0.085, c.main, 0, 0.06, 0); box(h, 0.07, 0.05, 0.08, 0x9fd0e8, 0.1, 0.065, 0); box(h, 0.2, 0.022, 0.026, c.dark, -0.18, 0.075, 0); box(h, 0.02, 0.07, 0.012, c.dark, -0.27, 0.105, 0);
-      cyl(h, 0.008, 0.04, DARK, 0, 0.115, 0); box(h, 0.46, 0.006, 0.025, DARK, 0, 0.138, 0); box(h, 0.025, 0.006, 0.46, DARK, 0, 0.138, 0); box(h, 0.006, 0.09, 0.012, DARK, -0.275, 0.11, 0.012);
-      for (const z of [-0.05, 0.05]) { box(h, 0.18, 0.008, 0.008, DARK, 0, 0.0, z); box(h, 0.008, 0.03, 0.008, DARK, 0.05, 0.015, z); box(h, 0.008, 0.03, 0.008, DARK, -0.05, 0.015, z); }
-      soldier(m, c, 0.05, 0.14, 0.3); soldier(m, c, -0.06, -0.14, -0.2);
+    } else if (t === 'air') {           // 空降營：四個傘兵、落地後收攏的降落傘、空投補給箱
+      soldier(m, c, 0.1, -0.04, 0); soldier(m, c, 0.02, 0.09, -0.2); soldier(m, c, 0.0, -0.13, 0.2); soldier(m, c, -0.1, 0.02, 0.1);
+      const cp = new T.Mesh(new T.SphereGeometry(0.1, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2), LAM(0xf0ead8)); cp.scale.set(1.15, 0.38, 0.85); cp.position.set(-0.1, 0.05, 0.16); cp.rotation.z = 0.25; cp.castShadow = true; m.add(cp);
+      const cp2 = new T.Mesh(new T.SphereGeometry(0.1, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2), LAM(0x6f8a5a)); cp2.scale.set(0.8, 0.3, 0.7); cp2.position.set(0.12, 0.05, 0.17); cp2.castShadow = true; m.add(cp2);
+      box(m, 0.07, 0.055, 0.07, 0x5a6b45, -0.14, 0.078, -0.12); box(m, 0.074, 0.008, 0.02, 0xd9d4c6, -0.14, 0.108, -0.12); box(m, 0.02, 0.008, 0.074, 0xd9d4c6, -0.14, 0.108, -0.12);
     } else if (t === 'gar') {           // 守備營：沙包工事、機槍、三個兵
       for (let r = 0; r < 2; r++) for (let i = -2; i <= 2; i++) box(m, 0.045, 0.035, 0.058, r ? 0xcbb98c : 0xb9a57a, 0.14 - Math.abs(i) * 0.022, 0.068 + r * 0.035, i * 0.06 + (r ? 0.015 : 0));
       box(m, 0.11, 0.01, 0.01, DARK, 0.15, 0.15, 0); soldier(m, c, 0.05, 0, 0); soldier(m, c, 0.0, -0.1, 0.25); soldier(m, c, 0.0, 0.1, -0.25);
@@ -212,7 +212,7 @@ function make3D(el, MAP, cb) {
     for (const u of list) {
       seen.add(u.id); let o = units.get(u.id);
       if (!o) {
-        const g = model(u), tag = new T.Sprite(new T.SpriteMaterial({ depthTest: false, transparent: true })); tag.scale.set(0.6, 0.6375, 1); tag.center.set(0.5, 0); tag.position.y = u.type === 'air' ? 0.6 : 0.4; tag.renderOrder = 10; g.add(tag);
+        const g = model(u), tag = new T.Sprite(new T.SpriteMaterial({ depthTest: false, transparent: true })); tag.scale.set(0.6, 0.6375, 1); tag.center.set(0.5, 0); tag.position.y = 0.4; tag.renderOrder = 10; g.add(tag);
         const ring = new T.Mesh(RING, RM(0xffffff)); ring.rotation.x = -Math.PI / 2; ring.position.y = 0.012; ring.renderOrder = 5; g.add(ring);
         g.traverse(x => { x.userData.uid = u.id; }); scene.add(g); o = { g, tag, ring }; units.set(u.id, o);
       }
@@ -222,6 +222,103 @@ function make3D(el, MAP, cb) {
     }
     units.forEach((o, id) => { if (!seen.has(id)) { scene.remove(o.g); units.delete(id); } });
     render();
+  }
+
+  // ---------- 動畫：無人機偵察、遠程火力、空中支援、空降、炸橋 ----------
+  const fxList = []; let fxOn = false;
+  let fxSkew = 0;
+  const now = () => (root.__fxT != null ? root.__fxT : performance.now() / 1000) + fxSkew, lerp = (a, b, t) => a + (b - a) * t, cl01 = t => Math.max(0, Math.min(1, t));
+  function fxTick() {
+    const t = now();
+    for (let i = fxList.length - 1; i >= 0; i--) { const a = fxList[i], dt = t - a.t0; if (dt < 0) continue; if (!a.on) { a.on = true; if (a.start) a.start(); } if (a.update(dt) === false) { if (a.end) a.end(); fxList.splice(i, 1); } }
+    frame(); if (fxList.length) requestAnimationFrame(fxTick); else fxOn = false;
+  }
+  const fxAdd = a => { fxList.push(a); if (!fxOn) { fxOn = true; requestAnimationFrame(fxTick); } };
+  const SPH = new T.SphereGeometry(1, 10, 8);
+  function puff(x, y, z, color, size, dur, rise, delay) {       // 一團會變大、上升、淡掉的煙或火光
+    const m = new T.Mesh(SPH, new T.MeshBasicMaterial({ color, transparent: true, opacity: 0, depthWrite: false }));
+    fxAdd({ t0: now() + (delay || 0), start: () => { m.position.set(x, y, z); scene.add(m); }, update: t => { const k = t / dur; if (k >= 1) return false; m.scale.setScalar(size * (0.35 + 0.65 * Math.sqrt(k))); m.position.y = y + rise * k; m.material.opacity = (1 - k) * 0.85; }, end: () => { scene.remove(m); m.material.dispose(); } });
+  }
+  function boom(x, z, size, delay) {       // 爆炸：火球、地面震波、往上冒的煙
+    const y = heightAt(x, z), d = delay || 0;
+    puff(x, y + 0.08, z, 0xffe08a, 0.36 * size, 0.4, 0.1, d); puff(x, y + 0.1, z, 0xff6a10, 0.46 * size, 0.7, 0.2, d + 0.03); puff(x, y + 0.16, z, 0xff9a2a, 0.3 * size, 0.9, 0.35, d + 0.1);
+    for (let i = 0; i < 5; i++) puff(x + (Math.random() - 0.5) * 0.3 * size, y + 0.12, z + (Math.random() - 0.5) * 0.3 * size, i % 2 ? 0x4a4a4a : 0x77726a, (0.22 + Math.random() * 0.2) * size, 1.5 + Math.random() * 0.6, 0.7 + Math.random() * 0.5, d + 0.12 + i * 0.07);
+    const ring = new T.Mesh(new T.RingGeometry(0.8, 1, 28), new T.MeshBasicMaterial({ color: 0xfff1c8, transparent: true, opacity: 0, side: T.DoubleSide, depthWrite: false })); ring.rotation.x = -Math.PI / 2;
+    fxAdd({ t0: now() + d, start: () => { ring.position.set(x, y + 0.03, z); scene.add(ring); }, update: t => { const k = t / 0.6; if (k >= 1) return false; ring.scale.setScalar(0.1 + k * 0.75 * size); ring.material.opacity = (1 - k) * 0.9; }, end: () => { scene.remove(ring); ring.material.dispose(); } });
+  }
+  function mkDrone() { const g = new T.Group(); box(g, 0.1, 0.03, 0.05, 0x3a3f44, 0, 0, 0); box(g, 0.03, 0.012, 0.34, 0x8a939a, 0.01, 0.012, 0); box(g, 0.012, 0.012, 0.1, 0x8a939a, -0.07, 0.02, 0); box(g, 0.035, 0.035, 0.035, 0x111111, 0.05, -0.025, 0); g.scale.setScalar(2.2); return g; }
+  function mkJet(c) { const g = new T.Group(); box(g, 0.42, 0.05, 0.06, 0x8a939a, 0, 0, 0); box(g, 0.1, 0.035, 0.04, 0x9fd0e8, 0.12, 0.04, 0); const w1 = box(g, 0.2, 0.012, 0.22, 0x7d858c, -0.04, 0, 0.12); w1.rotation.y = 0.5; const w2 = box(g, 0.2, 0.012, 0.22, 0x7d858c, -0.04, 0, -0.12); w2.rotation.y = -0.5; box(g, 0.08, 0.1, 0.012, c.main, -0.18, 0.06, 0); g.scale.setScalar(1.9); return g; }
+  function mkHeli(c) { const h = new T.Group(); box(h, 0.24, 0.085, 0.09, 0x5a6b45, 0, 0, 0); box(h, 0.08, 0.05, 0.085, 0x9fd0e8, 0.12, 0.01, 0); box(h, 0.24, 0.022, 0.026, 0x4f5540, -0.22, 0.02, 0); box(h, 0.02, 0.08, 0.012, c.main, -0.33, 0.05, 0); box(h, 0.05, 0.012, 0.22, 0x3a3f38, 0.0, -0.03, 0); const r = new T.Group(); box(r, 0.56, 0.006, 0.03, 0x1d1d1d, 0, 0, 0); box(r, 0.03, 0.006, 0.56, 0x1d1d1d, 0, 0, 0); r.position.y = 0.07; h.add(r); h.userData.rotor = r; h.scale.setScalar(1.7); return h; }
+  function mkTransport() {       // 運輸機：粗機身、高單翼、四具發動機、T 型尾翼
+    const g = new T.Group(); box(g, 0.9, 0.16, 0.16, 0x8f979e, 0, 0, 0); box(g, 0.14, 0.12, 0.13, 0x7d858c, 0.5, -0.01, 0); box(g, 0.1, 0.05, 0.1, 0x9fd0e8, 0.47, 0.06, 0);
+    box(g, 0.2, 0.03, 1.3, 0x7d858c, 0.05, 0.09, 0); for (const z of [-0.48, -0.24, 0.24, 0.48]) { box(g, 0.16, 0.05, 0.05, 0x59626a, 0.12, 0.05, z); const p = box(g, 0.006, 0.16, 0.02, 0x1d1d1d, 0.21, 0.05, z); p.userData.prop = 1; }
+    const tl = box(g, 0.3, 0.1, 0.1, 0x8f979e, -0.52, 0.05, 0); tl.rotation.z = -0.25; box(g, 0.14, 0.24, 0.02, 0x7d858c, -0.62, 0.2, 0); box(g, 0.12, 0.02, 0.42, 0x7d858c, -0.64, 0.32, 0); box(g, 0.1, 0.06, 0.004, 0xc23a30, -0.62, 0.22, 0.012);
+    return g;
+  }
+  function mkChute(c) { const g = new T.Group(); const cp = new T.Mesh(new T.SphereGeometry(0.13, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2), new T.MeshLambertMaterial({ color: 0xf0ead8, side: T.DoubleSide })); cp.scale.y = 0.75; cp.position.y = 0.2; g.add(cp);
+    const pts = []; for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2; pts.push(Math.cos(a) * 0.125, 0.2, Math.sin(a) * 0.125, 0, 0.05, 0); } const lg = new T.BufferGeometry(); lg.setAttribute('position', new T.Float32BufferAttribute(pts, 3)); g.add(new T.LineSegments(lg, new T.LineBasicMaterial({ color: 0xffffff })));
+    box(g, 0.035, 0.06, 0.03, c.main, 0, 0.0, 0); box(g, 0.02, 0.03, 0.02, 0x3d4236, 0, -0.045, 0); const h = new T.Mesh(HEAD, LAM(c.dark)); h.position.y = 0.045; g.add(h); g.scale.setScalar(1.35); return g; }
+  const EDGE = side => side === 'red' ? { x: -3.5, z: D * 0.35 } : { x: W + 3, z: D * 0.15 };
+  function fxDrone(f, t0) {
+    const [x, z] = hexXZ(f.k), y = heightAt(x, z), d = mkDrone(), e = EDGE(f.side), alt = 1.0, R = 0.55;
+    const cone = new T.Mesh(new T.ConeGeometry(0.75, alt, 20, 1, true), new T.MeshBasicMaterial({ color: 0xffe066, transparent: true, opacity: 0.24, side: T.DoubleSide, depthWrite: false }));
+    const ring = new T.Mesh(new T.RingGeometry(0.8, 1, 36), new T.MeshBasicMaterial({ color: 0xffe066, transparent: true, opacity: 0.9, side: T.DoubleSide, depthWrite: false })); ring.rotation.x = -Math.PI / 2;
+    fxAdd({ t0, start: () => { scene.add(d, cone, ring); }, update: t => {
+      const D1 = 0.7, D2 = 2.0, D3 = 0.6; if (t > D1 + D2 + D3) return false;
+      let px, pz; if (t < D1) { const k = t / D1; px = lerp(e.x, x + R, k); pz = lerp(e.z, z, k); } else if (t < D1 + D2) { const a = (t - D1) / D2 * Math.PI * 3; px = x + Math.cos(a) * R; pz = z + Math.sin(a) * R; d.rotation.y = -a - Math.PI / 2; } else { const k = (t - D1 - D2) / D3; px = lerp(x - R, e.x, k * 0.5); pz = lerp(z, e.z, k * 0.5); }
+      d.position.set(px, y + alt + 0.05, pz); const scan = t > D1 && t < D1 + D2; cone.visible = ring.visible = scan;
+      if (scan) { cone.position.set(px, y + alt / 2 + 0.03, pz); const k = ((t - D1) * 1.3) % 1; ring.position.set(x, y + 0.04, z); ring.scale.setScalar(0.2 + k * 1.1); ring.material.opacity = 0.9 * (1 - k); }
+    }, end: () => { scene.remove(d, cone, ring); cone.material.dispose(); ring.material.dispose(); } });
+    return 3.0;
+  }
+  function fxFire(f, t0) {
+    const [x, z] = hexXZ(f.k), y = heightAt(x, z), src = f.side === 'red' ? { x: hexXZ('0,3')[0], z: hexXZ('0,3')[1], y: 0.12 } : { x: W + 2.5, z: 0.5, y: 0.4 };
+    for (let i = 0; i < 3; i++) {
+      const tx = x + (Math.random() - 0.5) * (f.miss ? 0.7 : 0.3), tz = z + (Math.random() - 0.5) * (f.miss ? 0.7 : 0.3), m = new T.Mesh(SPH, new T.MeshBasicMaterial({ color: 0xffe9a8 })), d0 = i * 0.28, dur = 1.0;
+      m.scale.setScalar(0.06); puff(src.x, src.y + 0.05, src.z, 0xffd27a, 0.22, 0.35, 0.05, t0 - now() + d0);
+      fxAdd({ t0: t0 + d0, start: () => scene.add(m), update: t => { const k = t / dur; if (k >= 1) return false; m.position.set(lerp(src.x, tx, k), lerp(src.y, y, k) + Math.sin(k * Math.PI) * 3.2, lerp(src.z, tz, k)); puff(m.position.x, m.position.y, m.position.z, 0xf2f2f2, 0.05, 0.5, 0, 0); },
+        end: () => { scene.remove(m); m.material.dispose(); boom(tx, tz, f.miss ? 0.9 : 1.4, 0); } });
+    }
+    return 2.6;
+  }
+  function fxAir(f, t0) {
+    const [x, z] = hexXZ(f.k), y = heightAt(x, z), c = SIDE[f.side], heli = f.side === 'blue', a = heli ? mkHeli(c) : mkJet(c), e = EDGE(f.side), dir = Math.atan2(z - e.z, x - e.x), alt = heli ? 0.9 : 1.5, dur = heli ? 3.0 : 2.0;
+    const far = { x: x + Math.cos(dir) * 9, z: z + Math.sin(dir) * 9 }; a.rotation.y = -dir; let fired = false;
+    fxAdd({ t0, start: () => scene.add(a), update: t => {
+      const k = t / dur; if (k >= 1) return false; if (a.userData.rotor) a.userData.rotor.rotation.y = t * 40;
+      if (f.shot) { const kk = Math.min(k, 0.5) * 2; a.position.set(lerp(e.x, x - Math.cos(dir) * 2.2, kk), y + alt, lerp(e.z, z - Math.sin(dir) * 2.2, kk)); if (k > 0.5) { a.rotation.z = (k - 0.5) * 3; a.position.y = y + alt - (k - 0.5) * 2.2; if (!fired) { fired = true; for (let i = 0; i < 4; i++) puff(a.position.x + (Math.random() - 0.5) * 0.5, a.position.y + (Math.random() - 0.5) * 0.3, a.position.z + (Math.random() - 0.5) * 0.5, i % 2 ? 0xffffff : 0x55595e, 0.16, 0.8, 0.1, i * 0.08); puff(a.position.x, a.position.y, a.position.z, 0xff7a1a, 0.25, 0.5, 0, 0.2); } } return; }
+      if (heli) { const kk = cl01(k / 0.35), back = cl01((k - 0.7) / 0.3); const hx = x - Math.cos(dir) * 1.8, hz = z - Math.sin(dir) * 1.8; a.position.set(lerp(lerp(e.x, hx, kk), e.x, back * 0.6), y + alt + Math.sin(t * 5) * 0.02, lerp(lerp(e.z, hz, kk), e.z, back * 0.6)); a.rotation.y = back > 0 ? -dir + Math.PI * back : -dir;
+        if (k > 0.4 && !fired) { fired = true; for (let i = 0; i < 4; i++) { const r = new T.Mesh(SPH, new T.MeshBasicMaterial({ color: 0xfff1c8 })); r.scale.set(0.05, 0.015, 0.015); const sx = hx, sy = y + alt - 0.04, sz = hz, ex = x + (Math.random() - 0.5) * (f.miss ? 0.7 : 0.3), ez = z + (Math.random() - 0.5) * (f.miss ? 0.7 : 0.3); r.rotation.y = -dir;
+          fxAdd({ t0: now() + i * 0.18, start: () => scene.add(r), update: tt => { const q = tt / 0.4; if (q >= 1) return false; r.position.set(lerp(sx, ex, q), lerp(sy, y + 0.05, q), lerp(sz, ez, q)); puff(r.position.x, r.position.y, r.position.z, 0xeeeeee, 0.03, 0.3, 0, 0); }, end: () => { scene.remove(r); r.material.dispose(); boom(ex, ez, f.miss ? 0.8 : 1.2, 0); } }); } } }
+      else { a.position.set(lerp(e.x, far.x, k), y + alt, lerp(e.z, far.z, k)); const kx = (x - e.x) / (far.x - e.x); if (k > kx - 0.03 && !fired) { fired = true; boom(x + (f.miss ? 0.3 : 0), z, f.miss ? 0.9 : 1.6, 0.18); boom(x + 0.15, z + 0.12, 1.1, 0.32); } }
+    }, end: () => scene.remove(a) });
+    return dur + 0.4;
+  }
+  function fxDrop(f, t0) {
+    const [x, z] = hexXZ(f.k), y = heightAt(x, z), p = mkTransport(), alt = 1.7, dur = 3.6, x0 = -5, x1 = W + 6, c = SIDE.red, o = units.get(f.id); let dropped = 0; const N = 6, props = []; p.traverse(m => { if (m.userData.prop) props.push(m); });
+    const kOver = (x - x0) / (x1 - x0);
+    fxAdd({ t0, start: () => { scene.add(p); if (o) o.g.visible = false; }, update: t => {
+      const k = t / dur; if (k >= 1) return false; p.position.set(lerp(x0, x1, k), y + alt + Math.sin(t * 2) * 0.03, z - 0.15); props.forEach(m => { m.rotation.x = t * 50; });
+      while (dropped < N && k > kOver - 0.05 + dropped * 0.022) { const i = dropped++, ch = mkChute(c), sx = p.position.x - 0.3, sy = p.position.y - 0.12, sz = p.position.z, a = i / N * Math.PI * 2, ex = x + Math.cos(a) * 0.22 + (Math.random() - 0.5) * 0.1, ez = z + Math.sin(a) * 0.2, ey = heightAt(ex, ez) + 0.07, fall = 2.3 + Math.random() * 0.4, ph = Math.random() * 6;
+        fxAdd({ t0: now(), start: () => scene.add(ch), update: tt => { const q = tt / fall; if (q >= 1) return false; const open = cl01(q / 0.18); ch.children[0].scale.set(0.25 + 0.75 * open, 0.75 * (0.4 + 0.6 * open), 0.25 + 0.75 * open); const e = 1 - Math.pow(1 - q, 1.6); ch.position.set(lerp(sx, ex, e) + Math.sin(tt * 2.2 + ph) * 0.05 * (1 - q), lerp(sy, ey, q < 0.18 ? q * 1.6 : 0.288 + (q - 0.18) * 0.868), lerp(sz, ez, e)); ch.rotation.z = Math.sin(tt * 2.2 + ph) * 0.12; },
+          end: () => { scene.remove(ch); if (i === N - 1 && o) { o.g.visible = true; puff(x, y + 0.05, z, 0xd9d4c6, 0.3, 0.6, 0.1, 0); } } }); }
+    }, end: () => { scene.remove(p); if (o && dropped === 0) o.g.visible = true; } });
+    fxAdd({ t0: t0 + 6.5, update: () => false, end: () => { if (o) o.g.visible = true; } });       // 保險：不管動畫有沒有跑完，最後一定把部隊顯示出來
+    return 5.2;
+  }
+  function fxBlast(f, t0) {
+    const b = bridges[f.link]; if (!b) return 0; fxHold.add(f.link); const ang = -b.g.rotation.y, cx0 = b.g.position.x, cz0 = b.g.position.z, at = s => [cx0 + Math.cos(ang) * s, cz0 + Math.sin(ang) * s];
+    fxAdd({ t0, start: () => { b.mid.visible = true; }, update: t => t < 0.05, end: () => {} });
+    [-0.16, 0.1, 0, 0.18, -0.08].forEach((s, i) => { const [px, pz] = at(s * b.len); boom(px, pz, i === 2 ? 1.5 : 1.0, t0 - now() + 0.25 + i * 0.22); });
+    const bits = []; for (let i = 0; i < 16; i++) { const m = new T.Mesh(BOX, LAM(i % 3 ? 0xe8e6e0 : 0x8d8f92)); m.scale.set(0.05 + Math.random() * 0.08, 0.02, 0.04 + Math.random() * 0.05); const [px, pz] = at((Math.random() - 0.5) * b.len * 0.4); bits.push({ m, x: px, z: pz, vx: (Math.random() - 0.5) * 1.6, vz: (Math.random() - 0.5) * 1.6, vy: 1.6 + Math.random() * 1.8, r: Math.random() * 8 }); }
+    fxAdd({ t0: t0 + 0.7, start: () => { b.mid.visible = false; bits.forEach(o => scene.add(o.m)); }, update: t => { if (t > 2.2) return false; let all = true; bits.forEach(o => { const yy = b.y + o.vy * t - 2.6 * t * t; if (yy > 0) { all = false; o.m.position.set(o.x + o.vx * t, yy, o.z + o.vz * t); o.m.rotation.set(o.r * t, o.r * t * 0.7, 0); } else if (!o.sp) { o.sp = 1; o.m.visible = false; puff(o.x + o.vx * t, 0.05, o.z + o.vz * t, 0xffffff, 0.12, 0.5, 0.25, 0); } }); },
+      end: () => { bits.forEach(o => scene.remove(o.m)); fxHold.delete(f.link); } });
+    return 3.2;
+  }
+  function skip() { if (fxList.length) fxSkew += 60; }
+  function play(list) {       // 依序播放這一回合的動畫，前後略為重疊
+    let t = now() + 0.25;
+    for (const f of list) { const fn = { drone: fxDrone, fire: fxFire, air: fxAir, drop: fxDrop, blast: fxBlast }[f.t]; if (!fn) continue; const d = fn(f, t); t += d * 0.8; }
   }
 
   // 地名與橋名：永遠面向鏡頭的小字牌，不會被山坡扭曲
@@ -245,7 +342,7 @@ function make3D(el, MAP, cb) {
   let need = false;
   function frame() {
     need = false;
-    cam.pol = Math.max(0.08, Math.min(1.42, cam.pol)); cam.dist = Math.max(3.2, Math.min(30, cam.dist)); cam.tx = Math.max(-1, Math.min(W + 1, cam.tx)); cam.tz = Math.max(-1, Math.min(D + 1, cam.tz));
+    cam.pol = Math.max(0.08, Math.min(1.42, cam.pol)); cam.dist = Math.max(1.8, Math.min(30, cam.dist)); cam.tx = Math.max(-1, Math.min(W + 1, cam.tx)); cam.tz = Math.max(-1, Math.min(D + 1, cam.tz));
     const s = Math.sin(cam.pol), ty = heightAt(cam.tx, cam.tz);
     camera.position.set(cam.tx + cam.dist * s * Math.sin(cam.az), ty + cam.dist * Math.cos(cam.pol), cam.tz + cam.dist * s * Math.cos(cam.az)); camera.lookAt(cam.tx, ty, cam.tz);
     const rx = Math.cos(cam.az), rz = -Math.sin(cam.az);      // 同一格兩個單位沿畫面左右排開
@@ -286,7 +383,7 @@ function make3D(el, MAP, cb) {
     cb.onPick(hs, hit ? cb.hexAt(hit.point.x * 100, hit.point.z * 100) : null);
   }
   resize();
-  return { setOverlay, setUnits, setLinks, setLabels, resize, render,
+  return { setOverlay, setUnits, setLinks, setLabels, play, skip, busy: () => fxList.length > 0, resize, render,
     turn: d => { cam.az += d; render(); }, zoom: f => { cam.dist *= f; render(); }, tilt: d => { cam.pol += d; render(); }, reset: () => { Object.assign(cam, home); render(); }, view: o => { Object.assign(cam, o); render(); } };
 }
 root.make3D = make3D;

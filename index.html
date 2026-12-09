@@ -247,7 +247,7 @@ function makeGame(MAP) {
   const TYPES = {
     inf:   { name: '步兵營', ch: '步', atk: 3, str: 3, mp: 2, road: 4, ford: true },
     arm:   { name: '戰車營', ch: '戰', atk: 4, str: 3, mp: 3, road: 6, armor: true, townHalf: true },
-    air:   { name: '機降營', ch: '降', atk: 2, str: 2, mp: 2, road: 4 },
+    air:   { name: '空降營', ch: '降', atk: 2, str: 2, mp: 2, road: 4 },
     eng:   { name: '工兵連', ch: '工', atk: 1, str: 2, mp: 2, road: 4, eng: true },
     heavy: { name: '重裝營', ch: '重', atk: 5, str: 4, mp: 3, road: 6, armor: true, townHalf: true },
     gar:   { name: '守備營', ch: '守', atk: 2, str: 4, mp: 2, road: 4 },
@@ -269,7 +269,7 @@ function makeGame(MAP) {
     const U = [];
     const add = (side, type, k, label, off) => U.push({ id: side[0] + U.length, side, type, k, label: label || TYPES[type].name, str: TYPES[type].str, exposed: false, suppressed: false, off: !!off, why: '' });
     add('red', 'inf', '1,7', '步兵一營'); add('red', 'inf', '2,6', '步兵二營'); add('red', 'inf', '0,7', '步兵三營');
-    add('red', 'arm', '0,8', '戰車營'); add('red', 'eng', '1,8', '工兵連'); add('red', 'air', null, '機降營', true);
+    add('red', 'arm', '0,8', '戰車營'); add('red', 'eng', '1,8', '工兵連'); add('red', 'air', null, '空降營', true);
     add('blue', 'gar', SITE.port, '守備一營'); add('blue', 'gar', SITE.tkS, '守備二營'); add('blue', 'gar', SITE.tamsui, '守備三營');
     add('blue', 'gar', '9,10', '守備四營'); add('blue', 'mech', SITE.tkN, '機步營'); add('blue', 'arm', SITE.gdE, '戰車營'); add('blue', 'eng', SITE.tkN, '工兵連');
     const links = {}; Object.keys(LINKS).forEach(id => { links[id] = { state: 'open', primed: false }; });
@@ -373,7 +373,7 @@ function makeGame(MAP) {
   // 結算一回合。O = { blue: 命令, red: 命令 }；回傳事件清單並直接更新 S
   function resolve(S, O) {
     const ev = [];
-    const log = (k, text, hexes, card) => ev.push({ k, text, hexes: hexes || [], card: card || null });
+    const log = (k, text, hexes, card, fx) => ev.push({ k, text, hexes: hexes || [], card: card || null, fx: fx || null });
     const byId = id => S.units.find(u => u.id === id && u.str > 0);
     const roll = (atk, mod) => { const x = atk * mod / 3, b = Math.floor(x); return b + (rnd(S) < x - b ? 1 : 0); };
     const hurt = (u, d) => { d = Math.min(d, u.str); u.str -= d; S.stats.loss[u.side] += d; return d; };
@@ -387,7 +387,7 @@ function makeGame(MAP) {
       const redEnd = [l.a, l.b].some(k => { const e = unitAt(S, k); return e && e.side === 'red'; });
       if (redEnd) { log('blowfail', '藍軍想引爆' + l.name + '，但紅軍已經占住橋頭，來不及了。', [l.a, l.b], 'blowlate'); continue; }
       L.state = 'blown'; L.primed = false; S.stats.blown.push({ id, turn: S.turn });
-      log('blow', '藍軍引爆' + l.name + '。這座橋之後雙方都不能再使用。', [l.a, l.b], 'blow');
+      log('blow', '藍軍引爆' + l.name + '。這座橋之後雙方都不能再使用。', [l.a, l.b], 'blow', { t: 'blast', link: id });
     }
     // 二、偵察
     for (const side of ['blue', 'red']) for (const s of O[side].support) {
@@ -395,7 +395,7 @@ function makeGame(MAP) {
       S.sup[side].recon--;
       const found = alive(S).filter(u => u.side !== side && dist(u.k, s.target) <= 1);
       found.forEach(u => { u.exposed = true; u.why = '被無人機發現'; });
-      log('recon', SIDE[side] + '無人機偵察' + hexName(s.target) + '一帶' + (found.length ? '，發現' + found.map(uname).join('、') + '。' : '，沒有發現對方。'), [s.target], found.length ? 'find' : null);
+      log('recon', SIDE[side] + '無人機偵察' + hexName(s.target) + '一帶' + (found.length ? '，發現' + found.map(uname).join('、') + '。' : '，沒有發現對方。'), [s.target], found.length ? 'find' : null, { t: 'drone', side, k: s.target });
     }
     // 三、遠程火力與空中支援：只打得到暴露的棋子
     const pend = [];
@@ -406,17 +406,17 @@ function makeGame(MAP) {
       if (s.type === 'fire' && !inFireRange(S, side, s.target)) { log('miss', nm + '打不到' + hexName(s.target) + '（超出射程）。', [s.target]); continue; }
       S.sup[side][s.type]--;
       const ts = unitsAt(S, s.target).filter(u => u.side !== side);
-      if (!ts.length) { S.stats.wasted[side]++; log('miss', nm + '落在' + hexName(s.target) + '，那裡沒有對方部隊。', [s.target]); continue; }
+      if (!ts.length) { S.stats.wasted[side]++; log('miss', nm + '落在' + hexName(s.target) + '，那裡沒有對方部隊。', [s.target], null, { t: s.type, side, k: s.target, miss: 1 }); continue; }
       const hit = ts.filter(u => u.exposed);
-      if (!hit.length) { S.stats.wasted[side]++; log('miss', nm + '打向' + hexName(s.target) + '，但' + ts.map(uname).join('、') + '沒有暴露（要先用無人機偵察），火力落空。', [s.target], 'exposed'); continue; }
-      if (s.type === 'air' && inAD(S, other(side), s.target) && rnd(S) < 0.5) { S.stats.wasted[side]++; log('miss', nm + '飛向' + hexName(s.target) + '，被' + SIDE[other(side)] + '防空攔截。', [s.target], 'airdef'); continue; }
+      if (!hit.length) { S.stats.wasted[side]++; log('miss', nm + '打向' + hexName(s.target) + '，但' + ts.map(uname).join('、') + '沒有暴露（要先用無人機偵察），火力落空。', [s.target], 'exposed', { t: s.type, side, k: s.target, miss: 1 }); continue; }
+      if (s.type === 'air' && inAD(S, other(side), s.target) && rnd(S) < 0.5) { S.stats.wasted[side]++; log('miss', nm + '飛向' + hexName(s.target) + '，被' + SIDE[other(side)] + '防空攔截。', [s.target], 'airdef', { t: 'air', side, k: s.target, shot: 1 }); continue; }
       const t = hit.sort((x, y) => y.str - x.str)[0];     // 一次火力只打得到一個單位
-      pend.push({ t, d: roll(s.type === 'fire' ? 3 : 4, cover(t.k) ? 0.5 : 1), nm, side });
+      pend.push({ t, d: roll(s.type === 'fire' ? 3 : 4, cover(t.k) ? 0.5 : 1), nm, side, type: s.type });
     }
     pend.forEach(p => {
       if (p.t.str <= 0) return;
       const d = hurt(p.t, p.d); p.t.suppressed = true; S.stats.hitExposed[p.side]++;
-      log('fire', p.nm + '命中暴露的' + uname(p.t) + '：' + (d ? '損失 ' + d + ' 點兵力，' : '') + '這回合被壓制。', [p.t.k], 'suppress'); died(p.t);
+      log('fire', p.nm + '命中暴露的' + uname(p.t) + '：' + (d ? '損失 ' + d + ' 點兵力，' : '') + '這回合被壓制。', [p.t.k], 'suppress', { t: p.type, side: p.side, k: p.t.k }); died(p.t);
     });
 
     // 四、移動
@@ -462,12 +462,12 @@ function makeGame(MAP) {
     movers.forEach(m => { if (!m.done && m.i < m.path.length && m.full && m.u.str > 0) log('stop', uname(m.u) + '要去的' + hexName(m.full) + '已經站滿（一格最多兩個單位），停在' + hexName(m.u.k) + '。', [m.u.k]); });
     movers.forEach(m => { if (m.met && m.u.str > 0) log('stop', uname(m.u) + '在' + hexName(m.u.k) + '接敵，必須停下。', [m.u.k], 'zoc'); });
     movers.forEach(m => { if (m.mode === 'road' && m.i > 0) log('move', uname(m.u) + '走大路趕到' + hexName(m.u.k) + '，速度快但位置暴露。', [m.u.k], 'exposed'); });
-    // 機降
+    // 空降
     for (const id of Object.keys(O.red.units)) {
       const o = O.red.units[id], u = byId(id); if (!u || o.type !== 'land' || !u.off || u.type !== 'air') continue;
-      if (S.turn < 2 || !land(o.target) || inAD(S, 'blue', o.target) || !room(S, o.target, 'red')) { log('stop', '紅軍機降取消：降落點不能使用。', H[o.target] ? [o.target] : []); continue; }
-      u.off = false; u.k = o.target; u.nx = '剛機降'; u.moved = true;
-      log('land', uname(u) + '機降在' + hexName(u.k) + '，落地時位置暴露。', [u.k], 'exposed');
+      if (S.turn < 2 || !land(o.target) || inAD(S, 'blue', o.target) || !room(S, o.target, 'red')) { log('stop', '紅軍空降取消：降落點不能使用。', H[o.target] ? [o.target] : []); continue; }
+      u.off = false; u.k = o.target; u.nx = '剛空降'; u.moved = true;
+      log('land', uname(u) + '空降在' + hexName(u.k) + '，落地時位置暴露。', [u.k], 'exposed', { t: 'drop', k: u.k, id: u.id });
     }
 
     // 五、交戰
@@ -865,9 +865,10 @@ function make3D(el, MAP, cb) {
       for (let i = -1; i <= 1; i++) { const a = new T.Mesh(new T.TorusGeometry(len / 6.4, 0.014, 6, 14, Math.PI), LAM(0xc9302b)); a.position.set(i * len / 3.2, y, 0); a.castShadow = true; (i === 0 ? mid : g).add(a); }
     }
     for (let i = -1; i <= 1; i++) { box(bar, 0.03, 0.06, 0.12, i ? 0xf0f0f0 : 0xff8a1f, i * 0.09, y + 0.045, 0); }
-    bar.visible = false; scene.add(g); bridges[l.id] = { mid, bar };
+    bar.visible = false; scene.add(g); bridges[l.id] = { mid, bar, g, len, y };
   }
-  function setLinks(st) { for (const id of Object.keys(bridges)) { const s = st[id] || {}; bridges[id].mid.visible = s.state !== 'blown'; bridges[id].bar.visible = s.state === 'blocked'; } render(); }
+  const fxHold = new Set();
+  function setLinks(st) { for (const id of Object.keys(bridges)) { if (fxHold.has(id)) continue; const s = st[id] || {}; bridges[id].mid.visible = s.state !== 'blown'; bridges[id].bar.visible = s.state === 'blocked'; } render(); }
 
   const SIDE = { red: { main: 0xc23a30, dark: 0x7d221c, lite: 0xe0685f }, blue: { main: 0x2f66b8, dark: 0x1b3f78, lite: 0x6a9be0 } };
   const HEAD = new T.SphereGeometry(0.02, 8, 6), HELM = new T.SphereGeometry(0.024, 8, 5, 0, Math.PI * 2, 0, Math.PI / 2), CYL = new T.CylinderGeometry(1, 1, 1, 12), DARK = 0x2a2c2a, STEEL = 0x4a4f54;
@@ -933,12 +934,11 @@ function make3D(el, MAP, cb) {
       tracks(m, 0.28, 0.075, 0.9); box(m, 0.24, 0.06, 0.12, c.main, -0.01, 0.125, 0); box(m, 0.09, 0.06, 0.09, c.dark, -0.06, 0.185, 0);
       box(m, 0.025, 0.09, 0.2, 0xe8b530, 0.19, 0.09, 0); box(m, 0.06, 0.014, 0.014, DARK, 0.15, 0.1, 0.06); box(m, 0.06, 0.014, 0.014, DARK, 0.15, 0.1, -0.06);
       const a1 = box(m, 0.16, 0.018, 0.018, 0xe8b530, 0.04, 0.24, 0); a1.rotation.z = 0.6; const a2 = box(m, 0.1, 0.016, 0.016, 0xe8b530, 0.135, 0.25, 0); a2.rotation.z = -0.9; box(m, 0.035, 0.03, 0.04, DARK, 0.165, 0.2, 0);
-    } else if (t === 'air') {           // 直升機：機身、尾桁、旋翼、滑橇，旁邊兩個兵
-      const h = new T.Group(); h.position.y = 0.26; m.add(h);
-      box(h, 0.2, 0.075, 0.085, c.main, 0, 0.06, 0); box(h, 0.07, 0.05, 0.08, 0x9fd0e8, 0.1, 0.065, 0); box(h, 0.2, 0.022, 0.026, c.dark, -0.18, 0.075, 0); box(h, 0.02, 0.07, 0.012, c.dark, -0.27, 0.105, 0);
-      cyl(h, 0.008, 0.04, DARK, 0, 0.115, 0); box(h, 0.46, 0.006, 0.025, DARK, 0, 0.138, 0); box(h, 0.025, 0.006, 0.46, DARK, 0, 0.138, 0); box(h, 0.006, 0.09, 0.012, DARK, -0.275, 0.11, 0.012);
-      for (const z of [-0.05, 0.05]) { box(h, 0.18, 0.008, 0.008, DARK, 0, 0.0, z); box(h, 0.008, 0.03, 0.008, DARK, 0.05, 0.015, z); box(h, 0.008, 0.03, 0.008, DARK, -0.05, 0.015, z); }
-      soldier(m, c, 0.05, 0.14, 0.3); soldier(m, c, -0.06, -0.14, -0.2);
+    } else if (t === 'air') {           // 空降營：四個傘兵、落地後收攏的降落傘、空投補給箱
+      soldier(m, c, 0.1, -0.04, 0); soldier(m, c, 0.02, 0.09, -0.2); soldier(m, c, 0.0, -0.13, 0.2); soldier(m, c, -0.1, 0.02, 0.1);
+      const cp = new T.Mesh(new T.SphereGeometry(0.1, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2), LAM(0xf0ead8)); cp.scale.set(1.15, 0.38, 0.85); cp.position.set(-0.1, 0.05, 0.16); cp.rotation.z = 0.25; cp.castShadow = true; m.add(cp);
+      const cp2 = new T.Mesh(new T.SphereGeometry(0.1, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2), LAM(0x6f8a5a)); cp2.scale.set(0.8, 0.3, 0.7); cp2.position.set(0.12, 0.05, 0.17); cp2.castShadow = true; m.add(cp2);
+      box(m, 0.07, 0.055, 0.07, 0x5a6b45, -0.14, 0.078, -0.12); box(m, 0.074, 0.008, 0.02, 0xd9d4c6, -0.14, 0.108, -0.12); box(m, 0.02, 0.008, 0.074, 0xd9d4c6, -0.14, 0.108, -0.12);
     } else if (t === 'gar') {           // 守備營：沙包工事、機槍、三個兵
       for (let r = 0; r < 2; r++) for (let i = -2; i <= 2; i++) box(m, 0.045, 0.035, 0.058, r ? 0xcbb98c : 0xb9a57a, 0.14 - Math.abs(i) * 0.022, 0.068 + r * 0.035, i * 0.06 + (r ? 0.015 : 0));
       box(m, 0.11, 0.01, 0.01, DARK, 0.15, 0.15, 0); soldier(m, c, 0.05, 0, 0); soldier(m, c, 0.0, -0.1, 0.25); soldier(m, c, 0.0, 0.1, -0.25);
@@ -968,7 +968,7 @@ function make3D(el, MAP, cb) {
     for (const u of list) {
       seen.add(u.id); let o = units.get(u.id);
       if (!o) {
-        const g = model(u), tag = new T.Sprite(new T.SpriteMaterial({ depthTest: false, transparent: true })); tag.scale.set(0.6, 0.6375, 1); tag.center.set(0.5, 0); tag.position.y = u.type === 'air' ? 0.6 : 0.4; tag.renderOrder = 10; g.add(tag);
+        const g = model(u), tag = new T.Sprite(new T.SpriteMaterial({ depthTest: false, transparent: true })); tag.scale.set(0.6, 0.6375, 1); tag.center.set(0.5, 0); tag.position.y = 0.4; tag.renderOrder = 10; g.add(tag);
         const ring = new T.Mesh(RING, RM(0xffffff)); ring.rotation.x = -Math.PI / 2; ring.position.y = 0.012; ring.renderOrder = 5; g.add(ring);
         g.traverse(x => { x.userData.uid = u.id; }); scene.add(g); o = { g, tag, ring }; units.set(u.id, o);
       }
@@ -978,6 +978,103 @@ function make3D(el, MAP, cb) {
     }
     units.forEach((o, id) => { if (!seen.has(id)) { scene.remove(o.g); units.delete(id); } });
     render();
+  }
+
+  // ---------- 動畫：無人機偵察、遠程火力、空中支援、空降、炸橋 ----------
+  const fxList = []; let fxOn = false;
+  let fxSkew = 0;
+  const now = () => (root.__fxT != null ? root.__fxT : performance.now() / 1000) + fxSkew, lerp = (a, b, t) => a + (b - a) * t, cl01 = t => Math.max(0, Math.min(1, t));
+  function fxTick() {
+    const t = now();
+    for (let i = fxList.length - 1; i >= 0; i--) { const a = fxList[i], dt = t - a.t0; if (dt < 0) continue; if (!a.on) { a.on = true; if (a.start) a.start(); } if (a.update(dt) === false) { if (a.end) a.end(); fxList.splice(i, 1); } }
+    frame(); if (fxList.length) requestAnimationFrame(fxTick); else fxOn = false;
+  }
+  const fxAdd = a => { fxList.push(a); if (!fxOn) { fxOn = true; requestAnimationFrame(fxTick); } };
+  const SPH = new T.SphereGeometry(1, 10, 8);
+  function puff(x, y, z, color, size, dur, rise, delay) {       // 一團會變大、上升、淡掉的煙或火光
+    const m = new T.Mesh(SPH, new T.MeshBasicMaterial({ color, transparent: true, opacity: 0, depthWrite: false }));
+    fxAdd({ t0: now() + (delay || 0), start: () => { m.position.set(x, y, z); scene.add(m); }, update: t => { const k = t / dur; if (k >= 1) return false; m.scale.setScalar(size * (0.35 + 0.65 * Math.sqrt(k))); m.position.y = y + rise * k; m.material.opacity = (1 - k) * 0.85; }, end: () => { scene.remove(m); m.material.dispose(); } });
+  }
+  function boom(x, z, size, delay) {       // 爆炸：火球、地面震波、往上冒的煙
+    const y = heightAt(x, z), d = delay || 0;
+    puff(x, y + 0.08, z, 0xffe08a, 0.36 * size, 0.4, 0.1, d); puff(x, y + 0.1, z, 0xff6a10, 0.46 * size, 0.7, 0.2, d + 0.03); puff(x, y + 0.16, z, 0xff9a2a, 0.3 * size, 0.9, 0.35, d + 0.1);
+    for (let i = 0; i < 5; i++) puff(x + (Math.random() - 0.5) * 0.3 * size, y + 0.12, z + (Math.random() - 0.5) * 0.3 * size, i % 2 ? 0x4a4a4a : 0x77726a, (0.22 + Math.random() * 0.2) * size, 1.5 + Math.random() * 0.6, 0.7 + Math.random() * 0.5, d + 0.12 + i * 0.07);
+    const ring = new T.Mesh(new T.RingGeometry(0.8, 1, 28), new T.MeshBasicMaterial({ color: 0xfff1c8, transparent: true, opacity: 0, side: T.DoubleSide, depthWrite: false })); ring.rotation.x = -Math.PI / 2;
+    fxAdd({ t0: now() + d, start: () => { ring.position.set(x, y + 0.03, z); scene.add(ring); }, update: t => { const k = t / 0.6; if (k >= 1) return false; ring.scale.setScalar(0.1 + k * 0.75 * size); ring.material.opacity = (1 - k) * 0.9; }, end: () => { scene.remove(ring); ring.material.dispose(); } });
+  }
+  function mkDrone() { const g = new T.Group(); box(g, 0.1, 0.03, 0.05, 0x3a3f44, 0, 0, 0); box(g, 0.03, 0.012, 0.34, 0x8a939a, 0.01, 0.012, 0); box(g, 0.012, 0.012, 0.1, 0x8a939a, -0.07, 0.02, 0); box(g, 0.035, 0.035, 0.035, 0x111111, 0.05, -0.025, 0); g.scale.setScalar(2.2); return g; }
+  function mkJet(c) { const g = new T.Group(); box(g, 0.42, 0.05, 0.06, 0x8a939a, 0, 0, 0); box(g, 0.1, 0.035, 0.04, 0x9fd0e8, 0.12, 0.04, 0); const w1 = box(g, 0.2, 0.012, 0.22, 0x7d858c, -0.04, 0, 0.12); w1.rotation.y = 0.5; const w2 = box(g, 0.2, 0.012, 0.22, 0x7d858c, -0.04, 0, -0.12); w2.rotation.y = -0.5; box(g, 0.08, 0.1, 0.012, c.main, -0.18, 0.06, 0); g.scale.setScalar(1.9); return g; }
+  function mkHeli(c) { const h = new T.Group(); box(h, 0.24, 0.085, 0.09, 0x5a6b45, 0, 0, 0); box(h, 0.08, 0.05, 0.085, 0x9fd0e8, 0.12, 0.01, 0); box(h, 0.24, 0.022, 0.026, 0x4f5540, -0.22, 0.02, 0); box(h, 0.02, 0.08, 0.012, c.main, -0.33, 0.05, 0); box(h, 0.05, 0.012, 0.22, 0x3a3f38, 0.0, -0.03, 0); const r = new T.Group(); box(r, 0.56, 0.006, 0.03, 0x1d1d1d, 0, 0, 0); box(r, 0.03, 0.006, 0.56, 0x1d1d1d, 0, 0, 0); r.position.y = 0.07; h.add(r); h.userData.rotor = r; h.scale.setScalar(1.7); return h; }
+  function mkTransport() {       // 運輸機：粗機身、高單翼、四具發動機、T 型尾翼
+    const g = new T.Group(); box(g, 0.9, 0.16, 0.16, 0x8f979e, 0, 0, 0); box(g, 0.14, 0.12, 0.13, 0x7d858c, 0.5, -0.01, 0); box(g, 0.1, 0.05, 0.1, 0x9fd0e8, 0.47, 0.06, 0);
+    box(g, 0.2, 0.03, 1.3, 0x7d858c, 0.05, 0.09, 0); for (const z of [-0.48, -0.24, 0.24, 0.48]) { box(g, 0.16, 0.05, 0.05, 0x59626a, 0.12, 0.05, z); const p = box(g, 0.006, 0.16, 0.02, 0x1d1d1d, 0.21, 0.05, z); p.userData.prop = 1; }
+    const tl = box(g, 0.3, 0.1, 0.1, 0x8f979e, -0.52, 0.05, 0); tl.rotation.z = -0.25; box(g, 0.14, 0.24, 0.02, 0x7d858c, -0.62, 0.2, 0); box(g, 0.12, 0.02, 0.42, 0x7d858c, -0.64, 0.32, 0); box(g, 0.1, 0.06, 0.004, 0xc23a30, -0.62, 0.22, 0.012);
+    return g;
+  }
+  function mkChute(c) { const g = new T.Group(); const cp = new T.Mesh(new T.SphereGeometry(0.13, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2), new T.MeshLambertMaterial({ color: 0xf0ead8, side: T.DoubleSide })); cp.scale.y = 0.75; cp.position.y = 0.2; g.add(cp);
+    const pts = []; for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2; pts.push(Math.cos(a) * 0.125, 0.2, Math.sin(a) * 0.125, 0, 0.05, 0); } const lg = new T.BufferGeometry(); lg.setAttribute('position', new T.Float32BufferAttribute(pts, 3)); g.add(new T.LineSegments(lg, new T.LineBasicMaterial({ color: 0xffffff })));
+    box(g, 0.035, 0.06, 0.03, c.main, 0, 0.0, 0); box(g, 0.02, 0.03, 0.02, 0x3d4236, 0, -0.045, 0); const h = new T.Mesh(HEAD, LAM(c.dark)); h.position.y = 0.045; g.add(h); g.scale.setScalar(1.35); return g; }
+  const EDGE = side => side === 'red' ? { x: -3.5, z: D * 0.35 } : { x: W + 3, z: D * 0.15 };
+  function fxDrone(f, t0) {
+    const [x, z] = hexXZ(f.k), y = heightAt(x, z), d = mkDrone(), e = EDGE(f.side), alt = 1.0, R = 0.55;
+    const cone = new T.Mesh(new T.ConeGeometry(0.75, alt, 20, 1, true), new T.MeshBasicMaterial({ color: 0xffe066, transparent: true, opacity: 0.24, side: T.DoubleSide, depthWrite: false }));
+    const ring = new T.Mesh(new T.RingGeometry(0.8, 1, 36), new T.MeshBasicMaterial({ color: 0xffe066, transparent: true, opacity: 0.9, side: T.DoubleSide, depthWrite: false })); ring.rotation.x = -Math.PI / 2;
+    fxAdd({ t0, start: () => { scene.add(d, cone, ring); }, update: t => {
+      const D1 = 0.7, D2 = 2.0, D3 = 0.6; if (t > D1 + D2 + D3) return false;
+      let px, pz; if (t < D1) { const k = t / D1; px = lerp(e.x, x + R, k); pz = lerp(e.z, z, k); } else if (t < D1 + D2) { const a = (t - D1) / D2 * Math.PI * 3; px = x + Math.cos(a) * R; pz = z + Math.sin(a) * R; d.rotation.y = -a - Math.PI / 2; } else { const k = (t - D1 - D2) / D3; px = lerp(x - R, e.x, k * 0.5); pz = lerp(z, e.z, k * 0.5); }
+      d.position.set(px, y + alt + 0.05, pz); const scan = t > D1 && t < D1 + D2; cone.visible = ring.visible = scan;
+      if (scan) { cone.position.set(px, y + alt / 2 + 0.03, pz); const k = ((t - D1) * 1.3) % 1; ring.position.set(x, y + 0.04, z); ring.scale.setScalar(0.2 + k * 1.1); ring.material.opacity = 0.9 * (1 - k); }
+    }, end: () => { scene.remove(d, cone, ring); cone.material.dispose(); ring.material.dispose(); } });
+    return 3.0;
+  }
+  function fxFire(f, t0) {
+    const [x, z] = hexXZ(f.k), y = heightAt(x, z), src = f.side === 'red' ? { x: hexXZ('0,3')[0], z: hexXZ('0,3')[1], y: 0.12 } : { x: W + 2.5, z: 0.5, y: 0.4 };
+    for (let i = 0; i < 3; i++) {
+      const tx = x + (Math.random() - 0.5) * (f.miss ? 0.7 : 0.3), tz = z + (Math.random() - 0.5) * (f.miss ? 0.7 : 0.3), m = new T.Mesh(SPH, new T.MeshBasicMaterial({ color: 0xffe9a8 })), d0 = i * 0.28, dur = 1.0;
+      m.scale.setScalar(0.06); puff(src.x, src.y + 0.05, src.z, 0xffd27a, 0.22, 0.35, 0.05, t0 - now() + d0);
+      fxAdd({ t0: t0 + d0, start: () => scene.add(m), update: t => { const k = t / dur; if (k >= 1) return false; m.position.set(lerp(src.x, tx, k), lerp(src.y, y, k) + Math.sin(k * Math.PI) * 3.2, lerp(src.z, tz, k)); puff(m.position.x, m.position.y, m.position.z, 0xf2f2f2, 0.05, 0.5, 0, 0); },
+        end: () => { scene.remove(m); m.material.dispose(); boom(tx, tz, f.miss ? 0.9 : 1.4, 0); } });
+    }
+    return 2.6;
+  }
+  function fxAir(f, t0) {
+    const [x, z] = hexXZ(f.k), y = heightAt(x, z), c = SIDE[f.side], heli = f.side === 'blue', a = heli ? mkHeli(c) : mkJet(c), e = EDGE(f.side), dir = Math.atan2(z - e.z, x - e.x), alt = heli ? 0.9 : 1.5, dur = heli ? 3.0 : 2.0;
+    const far = { x: x + Math.cos(dir) * 9, z: z + Math.sin(dir) * 9 }; a.rotation.y = -dir; let fired = false;
+    fxAdd({ t0, start: () => scene.add(a), update: t => {
+      const k = t / dur; if (k >= 1) return false; if (a.userData.rotor) a.userData.rotor.rotation.y = t * 40;
+      if (f.shot) { const kk = Math.min(k, 0.5) * 2; a.position.set(lerp(e.x, x - Math.cos(dir) * 2.2, kk), y + alt, lerp(e.z, z - Math.sin(dir) * 2.2, kk)); if (k > 0.5) { a.rotation.z = (k - 0.5) * 3; a.position.y = y + alt - (k - 0.5) * 2.2; if (!fired) { fired = true; for (let i = 0; i < 4; i++) puff(a.position.x + (Math.random() - 0.5) * 0.5, a.position.y + (Math.random() - 0.5) * 0.3, a.position.z + (Math.random() - 0.5) * 0.5, i % 2 ? 0xffffff : 0x55595e, 0.16, 0.8, 0.1, i * 0.08); puff(a.position.x, a.position.y, a.position.z, 0xff7a1a, 0.25, 0.5, 0, 0.2); } } return; }
+      if (heli) { const kk = cl01(k / 0.35), back = cl01((k - 0.7) / 0.3); const hx = x - Math.cos(dir) * 1.8, hz = z - Math.sin(dir) * 1.8; a.position.set(lerp(lerp(e.x, hx, kk), e.x, back * 0.6), y + alt + Math.sin(t * 5) * 0.02, lerp(lerp(e.z, hz, kk), e.z, back * 0.6)); a.rotation.y = back > 0 ? -dir + Math.PI * back : -dir;
+        if (k > 0.4 && !fired) { fired = true; for (let i = 0; i < 4; i++) { const r = new T.Mesh(SPH, new T.MeshBasicMaterial({ color: 0xfff1c8 })); r.scale.set(0.05, 0.015, 0.015); const sx = hx, sy = y + alt - 0.04, sz = hz, ex = x + (Math.random() - 0.5) * (f.miss ? 0.7 : 0.3), ez = z + (Math.random() - 0.5) * (f.miss ? 0.7 : 0.3); r.rotation.y = -dir;
+          fxAdd({ t0: now() + i * 0.18, start: () => scene.add(r), update: tt => { const q = tt / 0.4; if (q >= 1) return false; r.position.set(lerp(sx, ex, q), lerp(sy, y + 0.05, q), lerp(sz, ez, q)); puff(r.position.x, r.position.y, r.position.z, 0xeeeeee, 0.03, 0.3, 0, 0); }, end: () => { scene.remove(r); r.material.dispose(); boom(ex, ez, f.miss ? 0.8 : 1.2, 0); } }); } } }
+      else { a.position.set(lerp(e.x, far.x, k), y + alt, lerp(e.z, far.z, k)); const kx = (x - e.x) / (far.x - e.x); if (k > kx - 0.03 && !fired) { fired = true; boom(x + (f.miss ? 0.3 : 0), z, f.miss ? 0.9 : 1.6, 0.18); boom(x + 0.15, z + 0.12, 1.1, 0.32); } }
+    }, end: () => scene.remove(a) });
+    return dur + 0.4;
+  }
+  function fxDrop(f, t0) {
+    const [x, z] = hexXZ(f.k), y = heightAt(x, z), p = mkTransport(), alt = 1.7, dur = 3.6, x0 = -5, x1 = W + 6, c = SIDE.red, o = units.get(f.id); let dropped = 0; const N = 6, props = []; p.traverse(m => { if (m.userData.prop) props.push(m); });
+    const kOver = (x - x0) / (x1 - x0);
+    fxAdd({ t0, start: () => { scene.add(p); if (o) o.g.visible = false; }, update: t => {
+      const k = t / dur; if (k >= 1) return false; p.position.set(lerp(x0, x1, k), y + alt + Math.sin(t * 2) * 0.03, z - 0.15); props.forEach(m => { m.rotation.x = t * 50; });
+      while (dropped < N && k > kOver - 0.05 + dropped * 0.022) { const i = dropped++, ch = mkChute(c), sx = p.position.x - 0.3, sy = p.position.y - 0.12, sz = p.position.z, a = i / N * Math.PI * 2, ex = x + Math.cos(a) * 0.22 + (Math.random() - 0.5) * 0.1, ez = z + Math.sin(a) * 0.2, ey = heightAt(ex, ez) + 0.07, fall = 2.3 + Math.random() * 0.4, ph = Math.random() * 6;
+        fxAdd({ t0: now(), start: () => scene.add(ch), update: tt => { const q = tt / fall; if (q >= 1) return false; const open = cl01(q / 0.18); ch.children[0].scale.set(0.25 + 0.75 * open, 0.75 * (0.4 + 0.6 * open), 0.25 + 0.75 * open); const e = 1 - Math.pow(1 - q, 1.6); ch.position.set(lerp(sx, ex, e) + Math.sin(tt * 2.2 + ph) * 0.05 * (1 - q), lerp(sy, ey, q < 0.18 ? q * 1.6 : 0.288 + (q - 0.18) * 0.868), lerp(sz, ez, e)); ch.rotation.z = Math.sin(tt * 2.2 + ph) * 0.12; },
+          end: () => { scene.remove(ch); if (i === N - 1 && o) { o.g.visible = true; puff(x, y + 0.05, z, 0xd9d4c6, 0.3, 0.6, 0.1, 0); } } }); }
+    }, end: () => { scene.remove(p); if (o && dropped === 0) o.g.visible = true; } });
+    fxAdd({ t0: t0 + 6.5, update: () => false, end: () => { if (o) o.g.visible = true; } });       // 保險：不管動畫有沒有跑完，最後一定把部隊顯示出來
+    return 5.2;
+  }
+  function fxBlast(f, t0) {
+    const b = bridges[f.link]; if (!b) return 0; fxHold.add(f.link); const ang = -b.g.rotation.y, cx0 = b.g.position.x, cz0 = b.g.position.z, at = s => [cx0 + Math.cos(ang) * s, cz0 + Math.sin(ang) * s];
+    fxAdd({ t0, start: () => { b.mid.visible = true; }, update: t => t < 0.05, end: () => {} });
+    [-0.16, 0.1, 0, 0.18, -0.08].forEach((s, i) => { const [px, pz] = at(s * b.len); boom(px, pz, i === 2 ? 1.5 : 1.0, t0 - now() + 0.25 + i * 0.22); });
+    const bits = []; for (let i = 0; i < 16; i++) { const m = new T.Mesh(BOX, LAM(i % 3 ? 0xe8e6e0 : 0x8d8f92)); m.scale.set(0.05 + Math.random() * 0.08, 0.02, 0.04 + Math.random() * 0.05); const [px, pz] = at((Math.random() - 0.5) * b.len * 0.4); bits.push({ m, x: px, z: pz, vx: (Math.random() - 0.5) * 1.6, vz: (Math.random() - 0.5) * 1.6, vy: 1.6 + Math.random() * 1.8, r: Math.random() * 8 }); }
+    fxAdd({ t0: t0 + 0.7, start: () => { b.mid.visible = false; bits.forEach(o => scene.add(o.m)); }, update: t => { if (t > 2.2) return false; let all = true; bits.forEach(o => { const yy = b.y + o.vy * t - 2.6 * t * t; if (yy > 0) { all = false; o.m.position.set(o.x + o.vx * t, yy, o.z + o.vz * t); o.m.rotation.set(o.r * t, o.r * t * 0.7, 0); } else if (!o.sp) { o.sp = 1; o.m.visible = false; puff(o.x + o.vx * t, 0.05, o.z + o.vz * t, 0xffffff, 0.12, 0.5, 0.25, 0); } }); },
+      end: () => { bits.forEach(o => scene.remove(o.m)); fxHold.delete(f.link); } });
+    return 3.2;
+  }
+  function skip() { if (fxList.length) fxSkew += 60; }
+  function play(list) {       // 依序播放這一回合的動畫，前後略為重疊
+    let t = now() + 0.25;
+    for (const f of list) { const fn = { drone: fxDrone, fire: fxFire, air: fxAir, drop: fxDrop, blast: fxBlast }[f.t]; if (!fn) continue; const d = fn(f, t); t += d * 0.8; }
   }
 
   // 地名與橋名：永遠面向鏡頭的小字牌，不會被山坡扭曲
@@ -1001,7 +1098,7 @@ function make3D(el, MAP, cb) {
   let need = false;
   function frame() {
     need = false;
-    cam.pol = Math.max(0.08, Math.min(1.42, cam.pol)); cam.dist = Math.max(3.2, Math.min(30, cam.dist)); cam.tx = Math.max(-1, Math.min(W + 1, cam.tx)); cam.tz = Math.max(-1, Math.min(D + 1, cam.tz));
+    cam.pol = Math.max(0.08, Math.min(1.42, cam.pol)); cam.dist = Math.max(1.8, Math.min(30, cam.dist)); cam.tx = Math.max(-1, Math.min(W + 1, cam.tx)); cam.tz = Math.max(-1, Math.min(D + 1, cam.tz));
     const s = Math.sin(cam.pol), ty = heightAt(cam.tx, cam.tz);
     camera.position.set(cam.tx + cam.dist * s * Math.sin(cam.az), ty + cam.dist * Math.cos(cam.pol), cam.tz + cam.dist * s * Math.cos(cam.az)); camera.lookAt(cam.tx, ty, cam.tz);
     const rx = Math.cos(cam.az), rz = -Math.sin(cam.az);      // 同一格兩個單位沿畫面左右排開
@@ -1042,7 +1139,7 @@ function make3D(el, MAP, cb) {
     cb.onPick(hs, hit ? cb.hexAt(hit.point.x * 100, hit.point.z * 100) : null);
   }
   resize();
-  return { setOverlay, setUnits, setLinks, setLabels, resize, render,
+  return { setOverlay, setUnits, setLinks, setLabels, play, skip, busy: () => fxList.length > 0, resize, render,
     turn: d => { cam.az += d; render(); }, zoom: f => { cam.dist *= f; render(); }, tilt: d => { cam.pol += d; render(); }, reset: () => { Object.assign(cam, home); render(); }, view: o => { Object.assign(cam, o); render(); } };
 }
 root.make3D = make3D;
@@ -1062,7 +1159,7 @@ const hexPts = k => { const [x, y] = ctr(k); return [0, 1, 2, 3, 4, 5].map(i => 
 const other = s => s === 'red' ? 'blue' : 'red';
 
 const CARDS = {
-  exposed: ['暴露，就會被打', '走大路、發起攻擊、渡河、機降，都會讓部隊「暴露」。遠程火力和空中支援只打得到暴露的部隊。想少挨打，就要利用市區和山地，寧可慢一點。', '畢德爾《軍事力量》第三章：掩蔽與隱蔽'],
+  exposed: ['暴露，就會被打', '走大路、發起攻擊、渡河、空降，都會讓部隊「暴露」。遠程火力和空中支援只打得到暴露的部隊。想少挨打，就要利用市區和山地，寧可慢一點。', '畢德爾《軍事力量》第三章：掩蔽與隱蔽'],
   find: ['先找到，才打得到', '躲在市區或山地裡的部隊不會自己暴露。無人機先偵察，同一回合的遠程火力才打得到它。'],
   suppress: ['壓制', '被火力命中的部隊這一回合抬不起頭：不能攻擊、最多只能移動一格，被突擊時損失加倍。火力最大的用處不是殺傷，而是讓對方無法還手。', '畢德爾《軍事力量》第三章：壓制火力'],
   assault: ['先壓制，再突擊', '這次攻擊打在被壓制的對手身上，所以損失加倍、對方無法還擊。偵察、火力、突擊在同一回合配合，就是「兵種協同」。', '畢德爾《軍事力量》第三章：兵種協同'],
@@ -1106,7 +1203,7 @@ function runTurn() {
   ['blue', 'red'].forEach(s => { if (st.ctl[s] === 'ai') st.O[s] = AI.plan(st.S, s); });
   st.before = st.S.units.filter(u => u.str > 0 && !u.off).map(u => ({ id: u.id, k: u.k }));
   st.lastO = st.O; st.lastTurn = st.S.turn;
-  st.events = G.resolve(st.S, st.O);
+  st.events = G.resolve(st.S, st.O); st.fxQueue = st.events.filter(e => e.fx).map(e => e.fx);
   st.newCards = []; st.events.forEach(e => { if (e.card && !st.seen[e.card]) { st.seen[e.card] = 1; st.newCards.push(e.card); } });
   st.view = st.S.over ? 'over' : 'result'; st.sel = null; st.pend = null; st.hi = [];
   if (ONLINE) return;
@@ -1136,7 +1233,7 @@ function onHex(k, uid) {
   if (st.pend && st.pend.kind === 'sup') { supTarget(k); return; }
   if (st.pend && st.pend.kind === 'land') {
     const u = S.units.find(x => x.id === st.pend.id);
-    if (!G.options(S, u).land.includes(k)) { toast('這裡不能機降（水面、有對方部隊、已站滿，或在藍軍防空範圍內）'); return; }
+    if (!G.options(S, u).land.includes(k)) { toast('這裡不能空降（水面、有對方部隊、已站滿，或在藍軍防空範圍內）'); return; }
     o.units[u.id] = { type: 'land', target: k }; st.pend = null; st.sel = null; render(); return;
   }
   const mine = G.unitsAt(S, k).filter(u => u.side === st.side), sel = st.sel && S.units.find(x => x.id === st.sel);
@@ -1205,7 +1302,7 @@ function orderMarks(O, side, S, fromPos) {
     if ((o.type === 'move' || o.type === 'road') && from) s += arrow([ctr(from)].concat(o.path.map(ctr)), o.type === 'road' ? 'road' : 'move');
     if (o.type === 'attack' && from) s += arrow([ctr(from), ctr(o.target)], 'atk');
     if (o.type === 'ford' && from) { const l = LINKS[o.link]; s += arrow([ctr(from), ctr(l.a === from ? l.b : l.a)], 'ford'); }
-    if (o.type === 'land') { const [x, y] = ctr(o.target); s += arrow([[x - 70, y - 120], [x, y]], 'ford') + '<text class="tag" x="' + (x - 70) + '" y="' + (y - 126) + '">機降</text>'; }
+    if (o.type === 'land') { const [x, y] = ctr(o.target); s += arrow([[x - 70, y - 120], [x, y]], 'ford') + '<text class="tag" x="' + (x - 70) + '" y="' + (y - 126) + '">空降</text>'; }
     if (['block', 'clear', 'prime'].includes(o.type) && from) { const [x, y] = ctr(from); s += '<text class="tag" x="' + x + '" y="' + (y + 46) + '">' + { block: '設阻絕', clear: '撤阻絕', prime: '備爆破' }[o.type] + '</text>'; }
   }
   O.support.forEach(p => { const [x, y] = ctr(p.target); const c = { recon: ['偵', '#f2c230'], fire: ['火', '#ff7a1a'], air: ['空', '#b455e0'] }[p.type];
@@ -1287,7 +1384,7 @@ function drawMap() {
   if (!S) { svg.innerHTML = ''; return; }
   if (st.v3d && !v3tried) { v3tried = true; try { V3 = window.make3D($('#gl'), MAP, { onPick: pick3, hexAt }); } catch (e) { V3 = null; } if (!V3) st.v3d = false; }
   const use3 = st.v3d && !!V3; wrap.classList.toggle('m3d', use3);
-  $('#mapctl').innerHTML = (V3 ? btn('cam', 'mode', use3 ? '改成平面' : '改成立體') : '') + (use3 ? btn('cam', 'l', '⟲') + btn('cam', 'r', '⟳') + btn('cam', 'up', '俯') + btn('cam', 'down', '仰') + btn('cam', 'in', '＋') + btn('cam', 'out', '－') + btn('cam', 'reset', '回正') : '');
+  $('#mapctl').innerHTML = (V3 ? btn('cam', 'mode', use3 ? '改成平面' : '改成立體') : '') + (use3 ? btn('cam', 'l', '⟲') + btn('cam', 'r', '⟳') + btn('cam', 'up', '俯') + btn('cam', 'down', '仰') + btn('cam', 'in', '＋') + btn('cam', 'out', '－') + btn('cam', 'reset', '回正') + btn('cam', 'skip', '略過動畫') : '');
   $('#maptip').textContent = use3 ? '拖曳：旋轉　滾輪或兩指：縮放　右鍵或兩指拖曳：平移' : '';
   $('#maptip').style.display = use3 ? '' : 'none';
   $('#maplegend').innerHTML = (use3 ? '' : '<span><i class="lt"></i>市區</span><span><i class="lc"></i>舊市區</span><span><i class="lp"></i>港區</span>') + '<span><i class="lr"></i>道路</span><span><i class="lu"></i>隧道</span><span><i class="lf"></i>渡河點</span><span><i class="le"></i>暴露</span>';
@@ -1301,13 +1398,14 @@ function drawMap() {
       if (l.type === 'ford') lb.push({ text: '渡河點', x: (a[0] + b[0]) / 2, y: (a[1] + b[1]) / 2 - 40, color: '#0b4f86' });
       else lb.push({ text: l.name + (L.state === 'blocked' ? '（阻絕）' : L.state === 'blown' ? '（已炸毀）' : (L.primed ? '（已備爆破）' : '')), x: (a[0] + b[0]) / 2, y: (a[1] + b[1]) / 2 - 42 - (l.id === 'tamkang' ? 30 : 0), big: true, dark: true, color: L.state === 'blown' ? '#ff8a80' : (L.state === 'blocked' ? '#ffb347' : (L.primed ? '#ffd866' : '#ffffff')), up: l.id === 'tamkang' ? 1.25 : (l.type === 'bridge' ? 0.55 : 0.3) }); }
     V3.setLabels(lb); V3.resize();
-  } else svg.innerHTML = mapLayers(true);
+    if (st.fxQueue) { const q = st.fxQueue; st.fxQueue = null; if (q.length) V3.play(q); }
+  } else { svg.innerHTML = mapLayers(true); st.fxQueue = null; }
 }
 function camAct(a) {
   if (a === 'mode') { st.v3d = !st.v3d; safeSet('ts_3d', st.v3d ? '1' : '0'); drawMap(); return; }
   if (!V3) return;
   if (a === 'l') V3.turn(-Math.PI / 6); else if (a === 'r') V3.turn(Math.PI / 6); else if (a === 'in') V3.zoom(0.8); else if (a === 'out') V3.zoom(1.25);
-  else if (a === 'up') V3.tilt(-0.15); else if (a === 'down') V3.tilt(0.15); else if (a === 'reset') V3.reset();
+  else if (a === 'up') V3.tilt(-0.15); else if (a === 'down') V3.tilt(0.15); else if (a === 'reset') V3.reset(); else if (a === 'skip') V3.skip();
 }
 
 // ---------- 右側面板 ----------
@@ -1327,7 +1425,7 @@ function orderText(S, u, o) {
   if (o.type === 'road') return '走大路趕到' + G.hexName(o.path[o.path.length - 1]) + '（會暴露）';
   if (o.type === 'attack') return '攻擊' + G.hexName(o.target) + '（會暴露）';
   if (o.type === 'ford') return '從' + LINKS[o.link].name + '渡河（會暴露）';
-  if (o.type === 'land') return '機降到' + G.hexName(o.target) + '（會暴露）';
+  if (o.type === 'land') return '空降到' + G.hexName(o.target) + '（會暴露）';
   return { block: '設置阻絕：', clear: '撤除阻絕：', prime: '準備爆破：' }[o.type] + LINKS[o.link].name;
 }
 function planPanel() {
@@ -1335,12 +1433,12 @@ function planPanel() {
   let s = '<div class="who ' + side + '">' + SIDE[side] + '下令' + (st.ctl[other(side)] === 'human' ? '（請不要讓對方看到）' : '') + '</div>' + scoreBox();
   const sel = st.sel && S.units.find(x => x.id === st.sel);
   if (st.pend) {
-    s += '<div class="box hint">' + (st.pend.kind === 'land' ? '請在地圖上點選機降地點（藍色的格子）。' : '請在地圖上點選「' + { recon: '無人機偵察', fire: '遠程火力', air: '空中支援' }[st.pend.type] + '」的目標格。' + (st.pend.type === 'recon' ? '偵察範圍是那一格和周圍一圈。' : '橘色格子是已經暴露、打得到的對手；黃色虛線格子的對手還躲在掩蔽裡，點下去會自動先派無人機偵察。')) + '</div>';
+    s += '<div class="box hint">' + (st.pend.kind === 'land' ? '請在地圖上點選空降地點（藍色的格子）。' : '請在地圖上點選「' + { recon: '無人機偵察', fire: '遠程火力', air: '空中支援' }[st.pend.type] + '」的目標格。' + (st.pend.type === 'recon' ? '偵察範圍是那一格和周圍一圈。' : '橘色格子是已經暴露、打得到的對手；黃色虛線格子的對手還躲在掩蔽裡，點下去會自動先派無人機偵察。')) + '</div>';
   } else if (sel) {
     const T = TYPES[sel.type], op = G.options(S, sel);
     s += '<div class="box unit ' + side + '"><div class="un">' + esc(sel.label) + '</div><div class="ud">攻擊力 ' + T.atk + '　兵力 ' + sel.str + ' / ' + T.str + '　移動 ' + T.mp + '（大路 ' + T.road + ' 格）' + (sel.exposed ? '　<span class="warn">已暴露：' + esc(sel.why) + '</span>' : '') + '</div>';
     s += '<div class="cur">目前命令：' + orderText(S, sel, o.units[sel.id]) + '</div>';
-    if (sel.off) s += S.turn >= 2 ? btn('land', null, '選擇機降地點') : '<div class="dim">第 2 回合起才能機降。</div>';
+    if (sel.off) s += S.turn >= 2 ? btn('land', null, '選擇空降地點') : '<div class="dim">第 2 回合起才能空降。</div>';
     else {
       s += '<div class="legend"><span><i class="lg move"></i>利用地形（慢、不暴露）</span><span><i class="lg road"></i>走大路（快、會暴露）</span><span><i class="lg atk"></i>攻擊</span></div>';
       op.eng.forEach(e => { s += btn('eng', e.act + ':' + e.link, { block: '設置阻絕', clear: '撤除阻絕', prime: '準備爆破' }[e.act] + '：' + LINKS[e.link].name); });
@@ -1548,7 +1646,7 @@ async function netInit() {
         if (fresh) { st.O = { blue: G.emptyOrders(), red: G.emptyOrders() }; st.side = net.role; st.sel = null; st.pend = null; st.hi = []; net.sent = false; st.view = 'plan'; net.deadline = v.secs ? Date.now() + v.remain * 1000 : 0; }
       } else {
         st.events = v.events || []; st.lastO = v.lastO; st.before = v.before || []; st.lastTurn = v.lastTurn; st.side = net.role;
-        if (fresh) { st.newCards = []; st.events.forEach(e => { if (e.card && !st.seen[e.card]) { st.seen[e.card] = 1; st.newCards.push(e.card); } }); st.hi = []; }
+        if (fresh) { st.newCards = []; st.events.forEach(e => { if (e.card && !st.seen[e.card]) { st.seen[e.card] = 1; st.newCards.push(e.card); } }); st.hi = []; st.fxQueue = st.events.filter(e => e.fx).map(e => e.fx); }
         st.view = v.phase === 'over' ? 'over' : 'result'; net.deadline = 0;
       }
       render();
@@ -1566,7 +1664,7 @@ async function netInit() {
   }, 1000);
   render();
 }
-window.TS = { st, G, AI, start, act, onHex, net, view: o => V3 && V3.view(o) };
+window.TS = { st, G, AI, start, act, onHex, net, view: o => V3 && V3.view(o), fx: q => V3 && V3.play(q), fxBusy: () => !!(V3 && V3.busy()) };
 if (ONLINE) netInit(); else render();
 })();
 
