@@ -37,7 +37,10 @@ window.MAPCSS = %s;
 <script>
 %s
 </script>
+<script>
+%s
+</script>
 </body>
 </html>
-''' % (r('style.css'), r('mapstyle.css'), 1296, 1136, r('mapdata.js'), r('rules.js'), r('ai.js'), json.dumps(r('mapstyle.css'), ensure_ascii=False), r('view3d.js'), r('app.js'))
+''' % (r('style.css'), r('mapstyle.css'), 1296, 1136, r('mapdata.js'), r('rules.js'), r('ai.js'), json.dumps(r('mapstyle.css'), ensure_ascii=False), r('models.js'), r('view3d.js'), r('app.js'))
 out.write_text(html, encoding='utf-8'); print('built', out, len(html)//1024, 'KB')
