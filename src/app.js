@@ -18,17 +18,17 @@ const CARDS = {
   counter: ['預備隊與逆襲', '攻方離開灘頭和港口越遠，後面的火力與補給越跟不上。守方把機動部隊留在後方，等攻方深入後再打回去，效果是平常的一倍半。', '畢德爾《軍事力量》第三章：縱深、預備隊與逆襲'],
   block: ['阻絕', '工兵在橋上或隧道口設置阻絕，雙方都暫時過不去。被擋在橋頭的部隊會暴露。阻絕可以再撤除，炸橋則不行。'],
   prime: ['爆破準備', '工兵要先花一回合做好準備，之後才能下令引爆。但只要對方占住橋的任何一端，就來不及炸了。'],
-  blow: ['炸橋的兩難', '炸掉橋，對方過不來，自己的逆襲部隊也過不去；而且每炸一座橋，紅軍的獲勝門檻就少 1 分。太早炸是自斷手腳，太晚炸橋就落入對方手中。'],
+  blow: ['炸橋的兩難', '炸掉橋，對方過不來，自己的預備隊也過不去——台北港告急時就沒辦法增援。太早炸是自斷手腳，太晚炸橋就落入對方手中。'],
   blowlate: ['太晚了', '對方已經占住橋頭，橋炸不掉了。什麼時候該下決心，是守方最難的判斷。'],
-  ford: ['渡河', '沒有橋也能過河，但只有步兵營可以強渡，而且渡河時完全暴露。藍軍則要靠工兵在渡河點協助。'],
+  ford: ['渡河', '沒有橋也能過河，但紅軍只有步兵營可以強渡，而且渡河時完全暴露。藍軍則要有工兵在渡河點才能過河。'],
   airdef: ['防空', '空中支援飛進對方防空涵蓋的範圍，有一半機會被攔截。藍軍的防空在淡水與關渡，紅軍的防空跟著灘頭與港口。'],
-  port: ['港口的價值', '紅軍占住台北港兩回合後，重裝營就能從港口上岸。重裝部隊不能渡河，只能過橋——所以橋和港口是連在一起的問題。'],
+  port: ['港口是重心', '紅軍占住台北港之後，重裝營會一個接一個從港口上岸；連續控制幾個回合，藍軍就再也趕不走了。所以整場戰鬥的重心在港口：紅軍要搶、要守住，藍軍要頂住或趁早奪回。'],
 };
 
 const Q = new URLSearchParams(location.search);
 const net = { role: Q.get('role'), room: (Q.get('room') || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8), be: null, status: '', pub: null, ord: { blue: null, red: null }, secs: 120, ai: '', phase: 'lobby', seq: 0, gid: 0, deadline: 0, sent: false, showQr: true };
 const ONLINE = ['ref', 'blue', 'red'].includes(net.role) && !!net.room;
-const st = { view: ONLINE ? 'lobby' : 'menu', S: null, ctl: { blue: 'human', red: 'ai' }, side: 'blue', O: null, sel: null, pend: null, events: [], hi: [], seen: {}, newCards: [], lastO: null, help: false, fs: +(safeGet('ts_fs') || 18) };
+const st = { view: ONLINE ? 'lobby' : 'menu', S: null, ctl: { blue: 'human', red: 'ai' }, side: 'blue', O: null, sel: null, pend: null, events: [], hi: [], seen: {}, newCards: [], lastO: null, help: false, v3d: safeGet('ts_3d') !== '0', fs: +(safeGet('ts_fs') || 18) };
 function safeGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
 function safeSet(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* 預覽環境可能沒有儲存空間 */ } }
 
@@ -62,30 +62,41 @@ function runTurn() {
 const myUnits = () => st.S.units.filter(u => u.side === st.side && u.str > 0);
 const ord = () => st.O[st.side];
 const supLeft = t => st.S.sup[st.side][t] - ord().support.filter(s => s.type === t).length;
-function onHex(k) {
-  if (st.view !== 'plan') { return; }
-  const S = st.S, o = ord();
-  if (st.pend && st.pend.kind === 'sup') {
-    if (st.pend.type === 'fire' && !G.inFireRange(S, st.side, k)) { toast('超出遠程火力的射程（離灘頭或已占領的港口 6 格內）'); return; }
-    o.support.push({ type: st.pend.type, target: k }); st.pend = null; render(); return;
+function supTarget(k) {
+  const S = st.S, o = ord(), t = st.pend.type, nm = { recon: '無人機偵察', fire: '遠程火力', air: '空中支援' }[t];
+  if (t === 'recon') { o.support.push({ type: t, target: k }); st.pend = null; render(); return; }
+  if (t === 'fire' && !G.inFireRange(S, st.side, k)) { toast('超出遠程火力的射程（要在灘頭或已占領的港口 6 格內）'); return; }
+  const es = G.unitsAt(S, k).filter(u => u.side !== st.side);
+  if (!es.length) { toast('那一格沒有對方部隊，' + nm + '不會有效果。'); return; }
+  const seen = es.some(u => u.exposed) || o.support.some(x => x.type === 'recon' && G.dist(x.target, k) <= 1);
+  if (!seen) {
+    if (supLeft('recon') <= 0) { toast('那支部隊躲在掩蔽裡、沒有暴露，' + nm + '打不到；無人機也用完了。'); return; }
+    o.support.push({ type: 'recon', target: k }); toast('那支部隊沒有暴露，已經自動加派一架無人機先偵察，再讓' + nm + '打。');
   }
+  o.support.push({ type: t, target: k }); st.pend = null; render();
+}
+function onHex(k, uid) {
+  if (st.view !== 'plan' || !k) { return; }
+  const S = st.S, o = ord();
+  if (st.pend && st.pend.kind === 'sup') { supTarget(k); return; }
   if (st.pend && st.pend.kind === 'land') {
     const u = S.units.find(x => x.id === st.pend.id);
-    if (!G.options(S, u).land.includes(k)) { toast('這裡不能機降（水面、有部隊，或在藍軍防空範圍內）'); return; }
-    o.units[u.id] = { type: 'land', target: k }; st.pend = null; render(); return;
+    if (!G.options(S, u).land.includes(k)) { toast('這裡不能機降（水面、有對方部隊、已站滿，或在藍軍防空範圍內）'); return; }
+    o.units[u.id] = { type: 'land', target: k }; st.pend = null; st.sel = null; render(); return;
   }
-  const here = G.unitAt(S, k), sel = st.sel && S.units.find(x => x.id === st.sel);
-  if (sel && !sel.off) {
-    const op = G.options(S, sel);
+  const mine = G.unitsAt(S, k).filter(u => u.side === st.side), sel = st.sel && S.units.find(x => x.id === st.sel);
+  const tokenClick = uid && mine.some(u => u.id === uid);
+  if (sel && !sel.off && k !== sel.k && !tokenClick) {
+    const op = G.options(S, sel), f = op.ford.find(x => x.to === k);
     if (op.attack.includes(k)) { o.units[sel.id] = { type: 'attack', target: k }; st.sel = null; render(); return; }
-    if (!(here && here.side === st.side)) {
-      const f = op.ford.find(x => x.to === k);
-      if (op.normal[k]) { o.units[sel.id] = { type: 'move', path: op.normal[k] }; st.sel = null; render(); return; }
-      if (op.road[k]) { o.units[sel.id] = { type: 'road', path: op.road[k] }; st.sel = null; render(); return; }
-      if (f) { o.units[sel.id] = { type: 'ford', link: f.link }; st.sel = null; render(); return; }
-    }
+    if (op.normal[k]) { o.units[sel.id] = { type: 'move', path: op.normal[k] }; st.sel = null; render(); return; }
+    if (op.road[k]) { o.units[sel.id] = { type: 'road', path: op.road[k] }; st.sel = null; render(); return; }
+    if (f) { o.units[sel.id] = { type: 'ford', link: f.link }; st.sel = null; render(); return; }
   }
-  if (here && here.side === st.side) { st.sel = here.id; render(); return; }
+  if (mine.length) {
+    if (tokenClick) st.sel = uid; else { const i = mine.findIndex(u => u.id === st.sel); st.sel = mine[(i + 1) % mine.length].id; }
+    render(); return;
+  }
   st.sel = null; render();
 }
 function act(a, arg) {
@@ -108,6 +119,7 @@ function act(a, arg) {
   else if (a === 'help') { st.help = !st.help; }
   else if (a === 'fs') { st.fs = Math.max(14, Math.min(26, st.fs + (+arg))); safeSet('ts_fs', st.fs); }
   else if (a === 'review') { st.view = 'over'; }
+  else if (a === 'cam') { camAct(arg); return; }
   render();
 }
 let toastT = null;
@@ -131,62 +143,98 @@ function orderMarks(O, side, S, fromPos) {
     s += '<g class="supm"><circle cx="' + x + '" cy="' + y + '" r="40" fill="none" stroke="' + c[1] + '" stroke-width="5" stroke-dasharray="10 7"/><circle cx="' + (x + 30) + '" cy="' + (y - 30) + '" r="15" fill="' + c[1] + '"/><text x="' + (x + 30) + '" y="' + (y - 24) + '">' + c[0] + '</text></g>'; });
   return s;
 }
-function drawMap() {
-  const S = st.S, svg = $('#map'); if (!S) { svg.innerHTML = ''; return; }
-  let s = '<defs>' + ['move:#19c37d', 'road:#f2c230', 'atk:#ff3b30', 'ford:#39b6ff'].map(x => { const [n, c] = x.split(':'); return '<marker id="ah-' + n + '" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="' + c + '"/></marker>'; }).join('') + '</defs>';
-  s += '<image href="' + MAP.img + '" x="0" y="0" width="' + MAP.imgW + '" height="' + MAP.imgH + '"/>';
-  // 幹道
-  for (const n of Object.keys(MAP.roads)) s += '<polyline class="rd" points="' + MAP.roads[n].map(p => ctr(G.K(p[0], p[1])).map(v => v.toFixed(1)).join(',')).join(' ') + '"/>';
-  // 格子
+function hexAt(px, py) {
+  let best = null, bd = MAP.hexS * MAP.hexS;
+  for (const h of MAP.hexes) { if (h.t === 'water' || h.t === 'void') continue; const k = G.K(h.c, h.r), c = ctr(k), d = (c[0] - px) * (c[0] - px) + (c[1] - py) * (c[1] - py); if (d < bd) { bd = d; best = k; } }
+  return best;
+}
+function unitSlots() {
+  const S = st.S, plan = st.view === 'plan', out = [], by = {};
+  for (const u of S.units) { if (u.str > 0 && !u.off) (by[u.k] = by[u.k] || []).push(u); }
+  for (const k of Object.keys(by)) by[k].forEach((u, i) => { const c = ctr(k), T = TYPES[u.type];
+    out.push({ id: u.id, k, side: u.side, ch: T.ch, str: u.str, max: T.str, exposed: u.exposed, sel: st.sel === u.id, has: !!(plan && u.side === st.side && ord().units[u.id]), slot: i, n: by[k].length, px: c[0], py: c[1] }); });
+  return out;
+}
+// 地圖各圖層。平面模式全部畫；立體模式只拿格子、道路、箭頭這些貼到地形上
+function mapLayers(flat) {
+  const S = st.S;
+  let s = '<defs>' + ['move:#00b86b', 'road:#e0b000', 'atk:#ff2a1f', 'ford:#0d8fe0'].map(x => { const [n, c] = x.split(':'); return '<marker id="ah-' + n + '" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="' + c + '"/></marker>'; }).join('') + '</defs>';
+  if (flat) s += '<image href="' + MAP.img + '" x="0" y="0" width="' + MAP.imgW + '" height="' + MAP.imgH + '"/>';
   const plan = st.view === 'plan', sel = plan && st.sel && S.units.find(x => x.id === st.sel);
-  const op = sel ? G.options(S, sel) : null;
+  const op = sel ? G.options(S, sel) : null, landing = plan && st.pend && st.pend.kind === 'land' && sel ? G.options(S, sel).land : null;
+  const sup = plan && st.pend && st.pend.kind === 'sup' ? st.pend.type : null;
+  let top = '';
   for (const h of MAP.hexes) {
     const k = G.K(h.c, h.r); if (h.t === 'water') continue;
-    let cls = 'hx t-' + h.t;
-    if (op && !sel.off) { if (op.attack.includes(k)) cls += ' o-atk'; else if (op.normal[k]) cls += ' o-move'; else if (op.road[k]) cls += ' o-road'; else if (op.ford.some(f => f.to === k)) cls += ' o-ford'; }
-    if (plan && st.pend && st.pend.kind === 'land' && sel && G.options(S, sel).land.includes(k)) cls += ' o-ford';
-    if (plan && st.pend && st.pend.kind === 'sup' && st.pend.type === 'fire' && h.t !== 'void' && G.inFireRange(S, st.side, k)) cls += ' o-rng';
-    if (st.hi.includes(k)) cls += ' hi';
-    s += '<polygon class="' + cls + '" points="' + hexPts(k) + '"/>';
+    let cls = 'hx t-' + h.t, on = false;
+    if (op && !sel.off && !st.pend) { if (op.attack.includes(k)) cls += ' o-atk'; else if (k !== sel.k && op.normal[k]) cls += ' o-move'; else if (k !== sel.k && op.road[k]) cls += ' o-road'; else if (op.ford.some(f => f.to === k)) cls += ' o-ford'; on = cls.includes(' o-'); }
+    if (landing && landing.includes(k)) { cls += ' o-ford'; on = true; }
+    if (sup && h.t !== 'void') {
+      const es = G.unitsAt(S, k).filter(u => u.side !== st.side);
+      if (sup !== 'recon' && es.length && (sup !== 'fire' || G.inFireRange(S, st.side, k))) { cls += es.some(u => u.exposed) ? ' o-tgt' : ' o-tgt2'; on = true; }
+      else if (sup === 'fire' && G.inFireRange(S, st.side, k)) cls += ' o-rng';
+    }
+    if (st.hi.includes(k)) { cls += ' hi'; on = true; }
+    const p = '<polygon class="' + cls + '" points="' + hexPts(k) + '"/>'; if (on) top += p; else s += p;
   }
-  // 橋、隧道、渡河點
+  for (const n of Object.keys(MAP.roads)) { const pts = MAP.roads[n].map(p => ctr(G.K(p[0], p[1])).map(v => v.toFixed(1)).join(',')).join(' '); s += '<polyline class="rdc" points="' + pts + '"/><polyline class="rd" points="' + pts + '"/>'; }
+  s += top;
   for (const l of Object.values(LINKS)) {
     const a = ctr(l.a), b = ctr(l.b), L = S.links[l.id], mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2;
     if (l.type === 'ford') { s += '<line class="fordl" x1="' + a[0] + '" y1="' + a[1] + '" x2="' + b[0] + '" y2="' + b[1] + '"/><text class="lk ford" x="' + mx + '" y="' + (my - 8) + '">渡河點</text>'; continue; }
     s += '<line class="lk-case" x1="' + a[0] + '" y1="' + a[1] + '" x2="' + b[0] + '" y2="' + b[1] + '"/><line class="lk-' + L.state + '" x1="' + a[0] + '" y1="' + a[1] + '" x2="' + b[0] + '" y2="' + b[1] + '"/>';
     const label = l.name + (L.state === 'blocked' ? '（阻絕）' : L.state === 'blown' ? '（已炸毀）' : (L.primed ? '（已備爆破）' : ''));
-    s += '<text class="lk ' + L.state + (L.primed ? ' primed' : '') + '" x="' + mx + '" y="' + (my - 12) + '">' + label + '</text>';
+    s += '<text class="lk ' + L.state + (L.primed ? ' primed' : '') + '" x="' + mx + '" y="' + (my - 14) + '">' + label + '</text>';
   }
-  // 目標與地名
-  for (const o of OBJ) { const [x, y] = ctr(o.k); s += '<g class="obj c-' + S.control[o.k] + '"><circle cx="' + (x - 34) + '" cy="' + (y - 34) + '" r="15"/><text x="' + (x - 34) + '" y="' + (y - 28) + '">' + o.pts + '</text></g>'; }
-  for (const h of MAP.hexes) { if (!h.name || h.t === 'water') continue; const [x, y] = ctr(G.K(h.c, h.r)); s += '<text class="pn" x="' + x + '" y="' + (y + 47) + '">' + esc(h.name) + '</text>'; }
+  for (const o of OBJ) { if (!o.win) continue; const [x, y] = ctr(o.k), t = o.win === 'port' ? '港 ' + S.portHeld + '/' + S.portTurns : '橋頭';
+    s += '<g class="obj c-' + S.control[o.k] + '"><rect x="' + (x - 30) + '" y="' + (y - 53) + '" width="60" height="22" rx="6"/><text x="' + x + '" y="' + (y - 36) + '">' + t + '</text></g>'; }
+  for (const h of MAP.hexes) { if (!h.name || h.t === 'water') continue; const [x, y] = ctr(G.K(h.c, h.r)); s += '<text class="pn" x="' + x + '" y="' + (y + 49) + '">' + esc(h.name) + '</text>'; }
   { const [x, y] = ctr(SITE.exit); s += '<text class="pn exit" x="' + (x + 6) + '" y="' + (y - 34) + '">往台北 ➜</text>'; }
-  // 命令箭頭
   if (plan) s += orderMarks(ord(), st.side, S);
-  if ((st.view === 'result' || st.view === 'over') && st.lastO) { const fp = {}; (st.before || []).forEach(b => { fp[b.id] = b.k; }); s += '<g class="past">' + orderMarks(st.lastO.blue, 'blue', S, fp) + orderMarks(st.lastO.red, 'red', S, fp) + '</g>'; }
-  // 棋子
-  for (const u of S.units) {
-    if (u.str <= 0 || u.off) continue;
-    const [x, y] = ctr(u.k), T = TYPES[u.type], has = plan && u.side === st.side && ord().units[u.id];
-    s += '<g class="u ' + u.side + (st.sel === u.id ? ' sel' : '') + (u.suppressed ? ' sup' : '') + (has ? ' has' : '') + '" transform="translate(' + x.toFixed(1) + ',' + y.toFixed(1) + ')">';
+  if ((st.view === 'result' || st.view === 'over' || st.view === 'host') && st.lastO && !(st.view === 'host' && net.phase === 'plan')) { const fp = {}; (st.before || []).forEach(b => { fp[b.id] = b.k; }); s += '<g class="past">' + orderMarks(st.lastO.blue, 'blue', S, fp) + orderMarks(st.lastO.red, 'red', S, fp) + '</g>'; }
+  if (!flat) return s;
+  for (const h of MAP.hexes) { if (h.t === 'water' || h.t === 'void') continue; const k = G.K(h.c, h.r); s += '<polygon class="hit" data-k="' + k + '" points="' + hexPts(k) + '"/>'; }
+  for (const u of unitSlots()) {
+    const x = u.px + (u.slot - (u.n - 1) / 2) * 46, sc = u.n > 1 ? 0.8 : 1;
+    s += '<g class="u ' + u.side + (u.sel ? ' sel' : '') + (u.has ? ' has' : '') + '" data-u="' + u.id + '" data-k="' + u.k + '" transform="translate(' + x.toFixed(1) + ',' + u.py.toFixed(1) + ') scale(' + sc + ')">';
     if (u.exposed) s += '<circle class="exp" r="37"/>';
-    s += '<rect x="-27" y="-27" width="54" height="54" rx="9"/><text class="ch" y="5">' + T.ch + '</text>';
-    for (let i = 0; i < T.str; i++) s += '<circle class="pip' + (i < u.str ? '' : ' off') + '" cx="' + (-((T.str - 1) * 6) + i * 12) + '" cy="19" r="4.2"/>';
+    s += '<rect x="-27" y="-27" width="54" height="54" rx="9"/><text class="ch" y="5">' + u.ch + '</text>';
+    for (let i = 0; i < u.max; i++) s += '<circle class="pip' + (i < u.str ? '' : ' off') + '" cx="' + (-((u.max - 1) * 6) + i * 12) + '" cy="19" r="4.2"/>';
     if (u.exposed) s += '<g class="etag"><rect x="-22" y="-44" width="44" height="18" rx="5"/><text y="-30">暴露</text></g>';
     s += '</g>';
   }
-  // 點擊區
-  for (const h of MAP.hexes) { if (h.t === 'water' || h.t === 'void') continue; const k = G.K(h.c, h.r); s += '<polygon class="hit" data-k="' + k + '" points="' + hexPts(k) + '"/>'; }
-  svg.innerHTML = s;
+  return s;
+}
+let V3 = null, v3tried = false;
+function drawMap() {
+  const S = st.S, svg = $('#map'), wrap = $('#mapwrap');
+  if (!S) { svg.innerHTML = ''; return; }
+  if (st.v3d && !v3tried) { v3tried = true; try { V3 = window.make3D($('#gl'), MAP, { onPick: (k, id) => onHex(k, id), hexAt }); } catch (e) { V3 = null; } if (!V3) st.v3d = false; }
+  const use3 = st.v3d && !!V3; wrap.classList.toggle('m3d', use3);
+  $('#mapctl').innerHTML = (V3 ? btn('cam', 'mode', use3 ? '改成平面' : '改成立體') : '') + (use3 ? btn('cam', 'l', '⟲') + btn('cam', 'r', '⟳') + btn('cam', 'up', '俯') + btn('cam', 'down', '仰') + btn('cam', 'in', '＋') + btn('cam', 'out', '－') + btn('cam', 'reset', '回正') : '');
+  $('#maptip').textContent = use3 ? '拖曳：旋轉　滾輪或兩指：縮放　右鍵或兩指拖曳：平移' : '';
+  $('#maptip').style.display = use3 ? '' : 'none';
+  if (use3) {
+    V3.setOverlay('<svg xmlns="http://www.w3.org/2000/svg" width="' + MAP.imgW + '" height="' + MAP.imgH + '" viewBox="0 0 ' + MAP.imgW + ' ' + MAP.imgH + '"><style>' + window.MAPCSS + '</style>' + mapLayers(false) + '</svg>');
+    V3.setUnits(unitSlots()); V3.resize();
+  } else svg.innerHTML = mapLayers(true);
+}
+function camAct(a) {
+  if (a === 'mode') { st.v3d = !st.v3d; safeSet('ts_3d', st.v3d ? '1' : '0'); drawMap(); return; }
+  if (!V3) return;
+  if (a === 'l') V3.turn(-Math.PI / 6); else if (a === 'r') V3.turn(Math.PI / 6); else if (a === 'in') V3.zoom(0.8); else if (a === 'out') V3.zoom(1.25);
+  else if (a === 'up') V3.tilt(-0.15); else if (a === 'down') V3.tilt(0.15); else if (a === 'reset') V3.reset();
 }
 
 // ---------- 右側面板 ----------
 const btn = (a, arg, label, cls, dis) => '<button class="' + (cls || '') + '" data-a="' + a + '"' + (arg !== undefined && arg !== null ? ' data-arg="' + esc(arg) + '"' : '') + (dis ? ' disabled' : '') + '>' + label + '</button>';
 function scoreBox() {
-  const S = st.S, sc = G.score(S), need = G.need(S);
-  let s = '<div class="score"><div class="row"><b>第 ' + Math.min(S.turn, G.TURNS) + ' / ' + G.TURNS + ' 回合</b><span>紅軍 <b class="big">' + sc + '</b> / ' + need + ' 分</span></div><div class="objs">';
-  for (const o of OBJ) s += '<span class="ob c-' + S.control[o.k] + '">' + o.name + ' ' + o.pts + '</span>';
-  return s + '</div></div>';
+  const S = st.S, dot = k => '<i class="cdot c-' + S.control[k] + '"></i>';
+  let pp = ''; for (let i = 0; i < S.portTurns; i++) pp += '<i class="pp' + (i < S.portHeld ? ' on' : '') + '"></i>';
+  return '<div class="score"><div class="row"><b>第 ' + Math.min(S.turn, G.TURNS) + ' / ' + G.TURNS + ' 回合</b><span class="dim">紅軍達成任一項就獲勝</span></div>'
+    + '<div class="goal"><b>①</b>連續 ' + S.portTurns + ' 回合控制台北港 ' + pp + '</div>'
+    + '<div class="goal"><b>②</b>同時控制兩座橋的北岸橋頭' + dot(SITE.tkN) + '淡江' + dot(SITE.gdE) + '關渡</div>'
+    + '<div class="dim">藍軍撐過 ' + G.TURNS + ' 回合就獲勝。</div></div>';
 }
 function orderText(S, u, o) {
   if (!o) return '原地固守';
@@ -202,7 +250,7 @@ function planPanel() {
   let s = '<div class="who ' + side + '">' + SIDE[side] + '下令' + (st.ctl[other(side)] === 'human' ? '（請不要讓對方看到）' : '') + '</div>' + scoreBox();
   const sel = st.sel && S.units.find(x => x.id === st.sel);
   if (st.pend) {
-    s += '<div class="box hint">' + (st.pend.kind === 'land' ? '請在地圖上點選機降地點（藍色的格子）。' : '請在地圖上點選「' + { recon: '無人機偵察', fire: '遠程火力', air: '空中支援' }[st.pend.type] + '」的目標格。' + (st.pend.type === 'recon' ? '偵察範圍是那一格和周圍一圈。' : '只打得到已經暴露的部隊；想打躲起來的部隊，要先對同一格下偵察。')) + '</div>';
+    s += '<div class="box hint">' + (st.pend.kind === 'land' ? '請在地圖上點選機降地點（藍色的格子）。' : '請在地圖上點選「' + { recon: '無人機偵察', fire: '遠程火力', air: '空中支援' }[st.pend.type] + '」的目標格。' + (st.pend.type === 'recon' ? '偵察範圍是那一格和周圍一圈。' : '橘色格子是已經暴露、打得到的對手；黃色虛線格子的對手還躲在掩蔽裡，點下去會自動先派無人機偵察。')) + '</div>';
   } else if (sel) {
     const T = TYPES[sel.type], op = G.options(S, sel);
     s += '<div class="box unit ' + side + '"><div class="un">' + esc(sel.label) + '</div><div class="ud">攻擊力 ' + T.atk + '　兵力 ' + sel.str + ' / ' + T.str + (sel.exposed ? '　<span class="warn">已暴露：' + esc(sel.why) + '</span>' : '') + '</div>';
@@ -214,7 +262,7 @@ function planPanel() {
       if (op.ford.length) s += '<div class="dim">可以從渡河點過河：點對岸亮起的藍色格子。</div>';
     }
     s += btn('hold', null, '改回原地固守', 'ghost') + '</div>';
-  } else s += '<div class="box hint">點自己的棋子，再點地圖上亮起來的格子下命令。沒下命令的棋子會原地固守。</div>';
+  } else s += '<div class="box hint">點自己的棋子，再點地圖上亮起來的格子下命令。沒下命令的棋子會原地固守。一格最多站兩個單位。</div>';
   // 棋子清單
   s += '<div class="ulist">';
   for (const u of myUnits()) s += '<button class="ui ' + (st.sel === u.id ? 'on' : '') + (o.units[u.id] ? ' has' : '') + '" data-a="sel" data-arg="' + u.id + '"><b>' + TYPES[u.type].ch + '</b>' + esc(u.label) + (u.off ? '（場外待命）' : '') + '<i>' + (o.units[u.id] ? '✔' : '') + '</i></button>';
@@ -242,18 +290,17 @@ function resultPanel() {
   return s;
 }
 function reviewPanel() {
-  const S = st.S, R = S.stats, sc = G.score(S), w = S.over.winner;
+  const S = st.S, R = S.stats, w = S.over.winner;
   let s = '<div class="who ' + w + '">' + SIDE[w] + '獲勝</div><div class="box">' + esc(S.over.why) + '</div>';
   s += '<div class="sec">戰後檢討：四個面向</div>';
   const held = OBJ.filter(o => S.control[o.k] === 'red');
-  s += '<div class="rv"><b>土地</b>紅軍最後控制 ' + sc + ' 分' + (held.length ? '：' + held.map(o => o.name).join('、') : '') + '。</div>';
+  s += '<div class="rv"><b>土地</b>' + (held.length ? '紅軍最後控制：' + held.map(o => o.name).join('、') + '。' : '紅軍沒有控制任何關鍵地點。') + '</div>';
   const tl = OBJ.filter(o => R.objTurn[o.k]).sort((a, b) => R.objTurn[a.k] - R.objTurn[b.k]).map(o => '第 ' + R.objTurn[o.k] + ' 回合 ' + o.name).join('、');
-  s += '<div class="rv"><b>時間</b>這一局打了 ' + S.over.turn + ' 回合。' + (tl ? '紅軍占領順序：' + tl + '。' : '紅軍沒有占領任何要點。') + '</div>';
+  s += '<div class="rv"><b>時間</b>這一局打了 ' + S.over.turn + ' 回合。' + (tl ? '紅軍占領順序：' + tl + '。' : '') + '</div>';
   s += '<div class="rv"><b>損失</b>紅軍損失 ' + R.loss.red + ' 點兵力，藍軍損失 ' + R.loss.blue + ' 點兵力。</div>';
   const bl = R.blown.map(b => '第 ' + b.turn + ' 回合炸毀' + LINKS[b.id].name).join('、');
-  s += '<div class="rv"><b>代價</b>' + (bl ? '藍軍' + bl + '，擋住了對方，也斷了自己逆襲的路。' : '兩座橋都沒有炸。') + '藍軍逆襲 ' + R.counter + ' 次；落空的火力：紅軍 ' + R.wasted.red + ' 次、藍軍 ' + R.wasted.blue + ' 次。</div>';
-  s += '<div class="chart">' + R.hist.map(h => '<div class="bar"><i style="height:' + (h.score / 8 * 100) + '%"></i><span>' + h.turn + '</span></div>').join('') + '</div><div class="dim">每回合結束時紅軍的分數</div>';
-  s += '<div class="sec">想一想</div><ol class="qs"><li>藍軍把部隊擺在最前面死守，和留在後方等對方深入再逆襲，哪一種損失比較小？讓出去的土地，政治上承受得起嗎？</li><li>橋應該什麼時候炸？太早和太晚，各自的代價是什麼？</li><li>紅軍走大路搶時間，和利用地形慢慢推進，這一局哪一種比較划算？為什麼？</li></ol>';
+  s += '<div class="rv"><b>代價</b>' + (bl ? '藍軍' + bl + '，擋住了對方，也斷了自己增援的路。' : '兩座橋都沒有炸。') + '藍軍逆襲 ' + R.counter + ' 次；落空的火力：紅軍 ' + R.wasted.red + ' 次、藍軍 ' + R.wasted.blue + ' 次。</div>';
+  s += '<div class="sec">想一想</div><ol class="qs"><li>藍軍把預備隊壓在台北港死守，和留在後方等對方深入再逆襲，哪一種比較划算？先讓出去的土地，政治上承受得起嗎？</li><li>橋應該什麼時候炸？太早和太晚，各自的代價是什麼？</li><li>紅軍走大路搶時間，和利用地形慢慢推進，這一局哪一種比較划算？為什麼？</li></ol>';
   s += '<div class="dim">這是為教學設計的假想情境，雙方是不具名的紅軍與藍軍；海上、空中、後勤與民間的因素都沒有模擬。</div>';
   if (!ONLINE) s += btn('menu', null, '回到主選單', 'primary');
   else if (net.role === 'ref') s += btn('h_lobby', null, '再開一局', 'primary');
@@ -265,7 +312,7 @@ function menuHtml() {
     + '<div class="mrow">' + btn('start', 'hot', '<b>兩組對抗（同一台裝置輪流）</b><small>藍軍先下令，再換紅軍，同時結算</small>', 'm') + btn('start', 'demo', '<b>看電腦示範一局</b><small>雙方都由電腦下令</small>', 'm') + '</div>'
     + '<div class="mrow">' + (window.FIREBASE_CONFIG || Q.get('be') === 'local' ? btn('h_open', null, '<b>連線對抗：老師開房間</b><small>紅藍兩組各用一台裝置，掃 QR 碼加入</small>', 'm host') : '<div class="dim">連線對抗（兩組各用一台裝置）要從正式網址開啟才能使用。</div>') + '</div>'
     + '<div class="rules"><h3>三條規則</h3><ol><li><b>暴露就會被打。</b>走大路快，但會暴露；遠程火力只打得到暴露的部隊。</li><li><b>先壓制，再突擊。</b>被火力壓制的部隊不能還手，這時候攻擊效果加倍。</li><li><b>留預備隊，等對方深入再逆襲。</b>紅軍離灘頭和港口越遠，藍軍的反擊越有力。</li></ol>'
-    + '<h3>怎麼分勝負</h3><p>紅軍在 10 回合內拿到 6 分（地圖上圓圈裡的數字），或有部隊走到最右邊的「往台北」出口，就獲勝；否則藍軍獲勝。藍軍每炸毀一座橋，紅軍需要的分數少 1 分。</p></div>'
+    + '<h3>怎麼分勝負</h3><p>紅軍在 10 回合內達成下面任何一項就獲勝，否則藍軍獲勝：</p><ol><li><b>連續 3 回合控制台北港。</b>港口一到手，後續兵力就會源源不絕上岸。</li><li><b>同時控制淡江大橋北端與關渡大橋東端。</b>兩座橋的北岸橋頭都被拿下，淡水的藍軍就被前後包圍。</li></ol></div>'
     + '<p class="dim">這是為教學設計的假想情境，雙方是不具名的紅軍與藍軍。</p></div>';
 }
 function render() {
@@ -286,10 +333,12 @@ function render() {
   if (st.view !== 'menu') drawMap();
 }
 function helpHtml() {
-  return '<div class="box help"><b>怎麼下命令</b><ul><li>點自己的棋子，地圖會亮起可以去的格子：綠色是利用地形（一回合 1 到 2 格，不暴露），黃色是走大路（沿黃線最多 4 格，會暴露），紅色是可以攻擊的對手。</li><li>棋子下方的圓點是兵力，歸零就退出。黃色虛線圈表示暴露。</li><li>無人機偵察、遠程火力、空中支援在右邊按鈕，按了再點目標格。</li><li>工兵可以在橋頭兩格內設阻絕、撤阻絕；藍軍工兵還能準備爆破。</li><li>雙方下完命令後同時結算：引爆 → 偵察 → 火力 → 移動 → 交戰 → 工兵作業。</li></ul></div>';
+  return '<div class="box help"><b>怎麼下命令</b><ul><li>點自己的棋子，地圖會亮起可以去的格子：綠色是利用地形（一回合 1 到 2 格，不暴露），黃色是走大路（沿道路最多 4 格，會暴露），紅色是可以攻擊的對手。</li><li>一格最多站兩個單位。想選同一格的另一個棋子，直接點那個棋子，或用右邊的清單。</li><li>攻擊不會自動前進：把守軍打垮後，下一回合要再下令走進去才算占領。</li><li>棋子下方的圓點是兵力，歸零就退出。黃色虛線圈表示暴露。</li><li>遠程火力和空中支援只打得到暴露的部隊，一次打一個單位。對方躲在掩蔽裡時，要先派無人機偵察。</li><li>工兵可以在橋頭兩格內設阻絕、撤阻絕；藍軍工兵還能準備爆破。</li><li>雙方下完命令後同時結算：引爆 → 偵察 → 火力 → 移動 → 交戰 → 工兵作業。</li></ul>'
+    + '<div class="tl"><span><i style="background:#d9342b"></i>市區</span><span><i style="background:#8e2ed1"></i>港區</span><span><i style="background:#8a6a3a"></i>山地</span>（這三種地形有掩蔽，進去要多花力氣）</div></div>';
 }
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-a]'); if (b && !b.disabled) { act(b.dataset.a, b.dataset.arg); return; }
+  const u = e.target.closest('.u'); if (u) { onHex(u.dataset.k, u.dataset.u); return; }
   const h = e.target.closest('.hit'); if (h) onHex(h.dataset.k);
 });
 

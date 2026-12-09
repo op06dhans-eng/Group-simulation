@@ -16,7 +16,8 @@
 | `src/mapdata.js` | 地圖資料（六角格地形、橋、渡河點、底圖） |
 | `src/rules.js` | 規則與結算 |
 | `src/ai.js` | 電腦對手 |
-| `src/app.js`、`src/style.css` | 操作畫面 |
+| `src/view3d.js` | 立體地圖（可旋轉、縮放） |
+| `src/app.js`、`src/style.css`、`src/mapstyle.css` | 操作畫面 |
 | `tools/build.py` | 把 `src/` 打包成 `index.html`：`python3 tools/build.py src index.html` |
 | `tools/build_map.py` | 由內政部 20 公尺數值地形資料產生 `mapdata.js` |
 | `test/sim.js` | 電腦對電腦跑多局，檢查勝率：`node test/sim.js 300` |

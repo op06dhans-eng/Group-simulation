@@ -159,10 +159,14 @@ for r in range(ROWS): print(' '*(r % 2)+' '.join((hexes[(c, r)]['bank'] or '~') 
 for k in [(0,7),(1,7),(2,6),(0,8),(1,8),(11,7),(12,7),(12,8),(6,4),(5,4),(4,5)]: print(k, hexes[k]['t'], hexes[k]['e'], hexes[k]['wf'])
 
 # ---------- 輸出 ----------
+# 立體地形用的高度格網：每 100 公尺一點，0–255 對應 0–640 公尺
+HS = 5; hh, hw = ny//HS, nx//HS
+Zs = np.nan_to_num(np.where(water, 0, Zf), nan=0)[:hh*HS, :hw*HS].reshape(hh, HS, hw, HS).mean(axis=(1, 3))[::-1]   # 第 0 列是北邊
+hm = dict(w=hw, h=hh, max=640, data=base64.b64encode(np.clip(Zs/640*255, 0, 255).astype(np.uint8).tobytes()).decode())
 buf = io.BytesIO(); img.convert('RGB').save(buf, 'JPEG', quality=72, optimize=True)
 data = dict(cols=COLS, rows=ROWS, hexW=W/1000*PXKM, hexS=S/1000*PXKM, imgW=IMGW, imgH=IMGH,
             hexes=[hexes[k] for k in sorted(hexes, key=lambda k: (k[1], k[0]))], links=links,
-            sites={k: list(v) for k, v in sites.items()}, roads={k: [list(x) for x in v] for k, v in roadpaths.items()}, blocked=blocked,
+            sites={k: list(v) for k, v in sites.items()}, roads={k: [list(x) for x in v] for k, v in roadpaths.items()}, blocked=blocked, hm=hm,
             img='data:image/jpeg;base64,'+base64.b64encode(buf.getvalue()).decode())
 open(OUT, 'w', encoding='utf-8').write('window.MAPDATA = '+json.dumps(data, ensure_ascii=False, separators=(',', ':'))+';\n')
 print('img', IMGW, IMGH, 'jpeg kb', len(buf.getvalue())//1024, 'hexes', len(hexes))

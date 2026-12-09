@@ -1,0 +1,43 @@
+.hx{fill:transparent;stroke:#1b2a37;stroke-opacity:.55;stroke-width:1.6}
+.hx.t-hill{fill:#5a3d12;fill-opacity:.2}
+.hx.t-town{fill:#d9342b;fill-opacity:.38;stroke:#7c1712;stroke-opacity:.8}
+.hx.t-port{fill:#8e2ed1;fill-opacity:.45;stroke:#4b136f;stroke-opacity:.9}
+.hx.t-void{fill:#000;fill-opacity:.6;stroke:none}
+.hx.o-move{fill:#00d67a;fill-opacity:.62;stroke:#045c36;stroke-opacity:1;stroke-width:3}
+.hx.o-road{fill:#ffd21a;fill-opacity:.68;stroke:#7a6100;stroke-opacity:1;stroke-width:3}
+.hx.o-atk{fill:#ff2a1f;fill-opacity:.72;stroke:#7a0b05;stroke-opacity:1;stroke-width:4}
+.hx.o-ford{fill:#1fb0ff;fill-opacity:.66;stroke:#064d77;stroke-opacity:1;stroke-width:3}
+.hx.o-rng{fill:#ff7a1a;fill-opacity:.2}
+.hx.o-tgt{fill:#ff7a1a;fill-opacity:.7;stroke:#7a3300;stroke-opacity:1;stroke-width:4}
+.hx.o-tgt2{fill:#ffd21a;fill-opacity:.45;stroke:#7a6100;stroke-opacity:1;stroke-width:3;stroke-dasharray:8 6}
+.hx.hi{stroke:#fff;stroke-opacity:1;stroke-width:7;fill:#fff;fill-opacity:.35}
+.hit{fill:transparent;cursor:pointer}
+.rd{fill:none;stroke:#fff3b0;stroke-width:6;stroke-linejoin:round;stroke-linecap:round;opacity:.9}
+.rdc{fill:none;stroke:#6b5a1e;stroke-width:9;stroke-linejoin:round;stroke-linecap:round;opacity:.6}
+.lk-case{stroke:#222;stroke-width:14;stroke-linecap:round}
+.lk-open{stroke:#fafafa;stroke-width:8;stroke-linecap:round}
+.lk-blocked{stroke:#ff9d2e;stroke-width:8;stroke-dasharray:6 10;stroke-linecap:butt}
+.lk-blown{stroke:#555;stroke-width:8;stroke-dasharray:22 26}
+.fordl{stroke:#0d8fe0;stroke-width:6;stroke-dasharray:4 9;stroke-linecap:round}
+text{font-family:"Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif;pointer-events:none}
+.lk{font-size:18px;font-weight:700;text-anchor:middle;fill:#fff;paint-order:stroke;stroke:#000;stroke-width:4.5}
+.lk.blocked{fill:#ffb347}.lk.blown{fill:#ff6b61}.lk.primed{fill:#ffd866}.lk.ford{fill:#d9f1ff;font-size:15px}
+.pn{font-size:17px;text-anchor:middle;fill:#111;font-weight:700;paint-order:stroke;stroke:#fff;stroke-width:4}
+.pn.exit{fill:#8a0018;font-size:17px}
+.obj rect{stroke:#fff;stroke-width:2.5}.obj.c-blue rect{fill:#1f5fb4}.obj.c-red rect{fill:#d0312d}
+.obj text{font-size:16px;font-weight:800;text-anchor:middle;fill:#fff}
+.u{cursor:pointer}
+.u rect{stroke:#fff;stroke-width:3}
+.u.blue rect{fill:#1f5fb4}.u.red rect{fill:#c62f2b}
+.u .ch{font-size:27px;font-weight:800;text-anchor:middle;fill:#fff}
+.u .pip{fill:#fff}.u .pip.off{fill:#000;fill-opacity:.4}
+.u.sel rect{stroke:#ffd866;stroke-width:6}
+.u.has rect{stroke:#19c37d;stroke-width:5}
+.u.sel.has rect{stroke:#ffd866}
+.u .exp{fill:none;stroke:#ffd400;stroke-width:5;stroke-dasharray:9 6}
+.u.blue .etag rect,.u.red .etag rect{fill:#ffd400;stroke:#222;stroke-width:1}.etag text{font-size:13px;font-weight:800;text-anchor:middle;fill:#222}
+.arr{fill:none;stroke-width:8;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
+.arr.move{stroke:#00b86b}.arr.road{stroke:#e0b000;stroke-dasharray:14 8}.arr.atk{stroke:#ff2a1f}.arr.ford{stroke:#0d8fe0;stroke-dasharray:6 8}
+.past .arr{opacity:.5}.past .supm{opacity:.65}
+.tag{font-size:16px;font-weight:800;text-anchor:middle;fill:#ffd866;paint-order:stroke;stroke:#000;stroke-width:4}
+.supm text{font-size:17px;font-weight:800;text-anchor:middle;fill:#111}
