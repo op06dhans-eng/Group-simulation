@@ -421,7 +421,7 @@ function make3D(el, MAP, cb) {
     return 3.0;
   }
   function fxAir(f, t0) {
-    const [x, z] = hexXZ(f.k), y = heightAt(x, z), c = SIDE[f.side], heli = false, a = mkBomber(c, f.side === 'blue' ? 'blue' : 'red'), e = EDGE(f.side), dir = Math.atan2(z - e.z, x - e.x), alt = 1.35, dur = 3.4;
+    const [x, z] = hexXZ(f.k), y = heightAt(x, z), c = SIDE[f.side], heli = f.side === 'blue', a = heli ? mkHeli(c) : mkBomber(c, 'red'), e = EDGE(f.side), dir = Math.atan2(z - e.z, x - e.x), alt = heli ? 0.9 : 1.35, dur = heli ? 3.0 : 3.4;       // 藍軍：AH-64 攻擊直升機；紅軍：轟炸機
     const far = { x: x + Math.cos(dir) * 9, z: z + Math.sin(dir) * 9 }; a.rotation.y = -dir; let fired = false;
     fxAdd({ t0, start: () => scene.add(a), update: t => {
       const k = t / dur; if (k >= 1) return false; if (a.userData.rotor) a.userData.rotor.rotation.y = t * 40;
