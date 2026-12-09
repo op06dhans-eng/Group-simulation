@@ -529,7 +529,8 @@ function make3D(el, MAP, cb) {
     cb.onPick(hs, hit ? cb.hexAt(hit.point.x * 100, hit.point.z * 100) : null);
   }
   resize();
-  return { setOverlay, setUnits, setLinks, setLabels, play, skip, demo, busy: () => fxList.length > 0, resize, render,
+  function screenOf(k) { const [x, z] = hexXZ(k), v = new T.Vector3(x, heightAt(x, z), z).project(camera), r = renderer.domElement.getBoundingClientRect(); return [r.left + (v.x + 1) / 2 * r.width, r.top + (1 - v.y) / 2 * r.height]; }       // 某一格在畫面上的位置（測試用）
+  return { setOverlay, setUnits, setLinks, setLabels, play, skip, demo, screenOf, busy: () => fxList.length > 0, resize, render,
     turn: d => { cam.az += d; render(); }, zoom: f => { cam.dist *= f; render(); }, tilt: d => { cam.pol += d; render(); }, reset: () => { Object.assign(cam, home); render(); }, view: o => { Object.assign(cam, o); render(); } };
 }
 root.make3D = make3D;

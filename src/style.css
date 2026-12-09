@@ -134,3 +134,10 @@ button.atkb{border-color:#ff2a1f;background:#5c1b17}
 button.fordb{border-color:#0d8fe0;background:#123a55}
 #maplegend .lu{height:.5rem;background:repeating-linear-gradient(90deg,#bdbdbd 0 5px,#1d1d1d 5px 10px);border:1px solid #1d1d1d;border-radius:0}
 #maplegend .lc{background:#cfc6b8;background-image:linear-gradient(90deg,#3f3b37 40%,transparent 40%,transparent 60%,#4f4a45 60%);border:2px solid #1a1a1a}
+
+button.joinb{border-color:#19c37d;background:#12402f}
+button.atkb small,button.joinb small{display:block;font-size:.78rem;opacity:.85;font-weight:400}
+.box.odds{border-left:.3rem solid #ff7a1a}
+.box.odds .od{margin-top:.35rem;padding:.3rem .45rem;border-radius:.4rem;background:#12202b}
+.box.odds .od0,.box.odds .od1{box-shadow:inset .25rem 0 0 #e5484d}.box.odds .od2{box-shadow:inset .25rem 0 0 #f2c230}.box.odds .od3,.box.odds .od4,.box.odds .od5{box-shadow:inset .25rem 0 0 #19c37d}
+.goal .dim{font-size:.8rem;margin-left:1.6rem}

@@ -12,20 +12,25 @@ const other = s => s === 'red' ? 'blue' : 'red';
 const CARDS = {
   exposed: ['暴露，就會被打', '走大路、發起攻擊、渡河、空降，都會讓部隊「暴露」。遠程火力和空中支援只打得到暴露的部隊。想少挨打，就要利用市區和山地，寧可慢一點。', '畢德爾《軍事力量》第三章：掩蔽與隱蔽'],
   find: ['先找到，才打得到', '躲在市區或山地裡的部隊不會自己暴露。無人機先偵察，同一回合的遠程火力才打得到它。'],
-  suppress: ['壓制', '被火力命中的部隊這一回合抬不起頭：不能攻擊、最多只能移動一格，被突擊時損失加倍。火力最大的用處不是殺傷，而是讓對方無法還手。', '畢德爾《軍事力量》第三章：壓制火力'],
-  assault: ['先壓制，再突擊', '這次攻擊打在被壓制的對手身上，所以損失加倍、對方無法還擊。偵察、火力、突擊在同一回合配合，就是「兵種協同」。', '畢德爾《軍事力量》第三章：兵種協同'],
-  cover: ['地形是守方的朋友', '攻擊躲在市區、山地或港區的部隊，效果只剩一半，而且攻擊的一方自己會暴露。硬攻不划算，要先壓制，或集中好幾個營一起打。', '畢德爾《軍事力量》第三章'],
+  suppress: ['壓制', '被火力命中的那一格，所有部隊這一回合都抬不起頭：攻擊和防禦的戰力都只剩一半、最多只能移動一格。火力最大的用處不是殺傷，而是讓對方還不了手。擠在同一格的部隊會一起被壓制。', '畢德爾《軍事力量》第三章：壓制火力；薩賓《模擬戰爭》第六章：密集的部隊更怕砲火'],
+  assault: ['先壓制，再突擊', '這次攻擊打在被壓制的對手身上，守方戰力只剩一半，戰力比一下子翻倍。偵察、火力、突擊在同一回合配合，就是「兵種協同」。', '畢德爾《軍事力量》第三章：兵種協同'],
+  odds: ['看戰力比，不是看誰先開槍', '打同一格的部隊會合併計算：攻方攻擊力加起來，除以守方兵力加起來。不到 1 比 1，攻方吃虧；1 比 1 互有損失；2 比 1 以上，守方被逼退；3 比 1 以上攻方不再有損失；4 比 1 以上，守方被擊潰。所以要集中兵力打一點，不要一個營一個營輪流上。', '薩賓《模擬戰爭》第六章、第十章：戰力比與戰鬥結果表'],
+  retreat: ['被逼退', '戰力比夠高時，守方除了損失兵力還得往後退一格，位置也會暴露。無路可退的部隊會多損失一點兵力，所以別把自己擠到河邊或被包圍。', '薩賓《模擬戰爭》第六章：後撤是地面戰鬥最常見的結果'],
+  advance: ['乘勝前進', '守軍被趕走或被擊潰後，攻擊力最強的攻方單位會直接占領那一格，不用再等一回合。想留在原地（例如守著港口不離開），下令時可以改成「打完留在原地」。', '薩賓《模擬戰爭》第六章：戰鬥後前進'],
+  contest: ['占住，不等於能用', '港口要能卸貨，周圍必須安全。只要港口 2 格內還有藍軍，紅軍占著港口也不計入回合數。紅軍得把周邊的藍軍趕走；藍軍則要想辦法留在港口附近牽制，躲在八里市區這類有掩蔽的地方最耐打。'],
+  reserve: ['增援到了', '藍軍後方的預備隊在第 2 回合抵達關渡大橋東端一帶。守方的任務不是一開始就打贏，而是撐到預備隊趕到，再回頭反擊或牽制。', '畢德爾《軍事力量》第三章：縱深與預備隊'],
+  cover: ['地形是守方的朋友', '躲在市區、山地或港區的部隊，防禦戰力加倍，而且攻擊的一方自己會暴露。硬攻不划算，要先用火力壓制，或集中好幾個營一起打。', '畢德爾《軍事力量》第三章'],
   counter: ['預備隊與逆襲', '攻方離開灘頭和港口越遠，後面的火力與補給越跟不上。守方把機動部隊留在後方，等攻方深入後再打回去，效果是平常的一倍半。', '畢德爾《軍事力量》第三章：縱深、預備隊與逆襲'],
   block: ['阻絕', '工兵在橋上或隧道口設置阻絕，雙方都暫時過不去。被擋在橋頭的部隊會暴露。阻絕可以再撤除，炸橋則不行。'],
   prime: ['爆破準備', '工兵要先花一回合做好準備，之後才能下令引爆。但只要對方占住橋的任何一端，就來不及炸了。'],
   blow: ['炸橋的兩難', '炸掉橋，對方過不來，自己的預備隊也過不去——台北港告急時就沒辦法增援。太早炸是自斷手腳，太晚炸橋就落入對方手中。'],
   blowlate: ['太晚了', '對方已經占住橋頭，橋炸不掉了。什麼時候該下決心，是守方最難的判斷。'],
   zoc: ['接敵就停', '部隊走進緊鄰對方的格子，就必須停下來——不能從對方眼前大搖大擺地穿過去。所以少數部隊守住要點，就能擋住一整段正面；想通過，要先把它打垮或壓制。', '薩賓《模擬戰爭》第五章：控制區'],
-  city: ['舊市區的巷戰', '五股、蘆洲、三重是早年發展起來的市區，道路狹窄又錯綜複雜。在這裡走大路一格算兩格，守軍躲在巷弄裡伏擊，還擊的威力是平常的一倍半。這就是南線為什麼又慢又痛。'],
+  city: ['舊市區的巷戰', '五股、蘆洲、三重是早年發展起來的市區，道路狹窄又錯綜複雜。在這裡走大路一格算兩格，守軍躲在巷弄裡伏擊，攻方只要沒有一舉擊退守軍，就會多損失一點兵力。這就是南線為什麼又慢又痛。'],
   exit: ['兩條進台北的路', '北線：拿下港口，沿台61線過淡江大橋，再走台2線經淡水、竹圍、關渡到北投，沿途城鎮少、路又直。南線：穿過五股、蘆洲、三重的都會區，每一格市區都要花雙倍力氣，守軍又有掩蔽。所以淡江大橋通車後，河口這一段才變得這麼關鍵。'],
   ford: ['渡河', '沒有橋也能過河，但紅軍只有步兵營可以強渡，而且渡河時完全暴露。藍軍則要有工兵在渡河點才能過河。'],
   airdef: ['防空', '空中支援飛進對方防空涵蓋的範圍，有一半機會被攔截。藍軍的防空在淡水與關渡，紅軍的防空跟著灘頭與港口。'],
-  port: ['港口是重心', '紅軍占住台北港之後，重裝營會一個接一個從港口上岸；連續控制幾個回合，藍軍就再也趕不走了。所以整場戰鬥的重心在港口：紅軍要搶、要守住，藍軍要頂住或趁早奪回。'],
+  port: ['港口是重心', '紅軍占住台北港、周邊也肅清之後，重裝營會一個接一個從港口上岸；能使用港口滿 ' + G.PORT_TURNS + ' 回合，藍軍就再也趕不走了。所以整場戰鬥的重心在港口：紅軍要搶、要守住，藍軍要頂住或趁早奪回。'],
 };
 
 const Q = new URLSearchParams(location.search);
@@ -78,6 +83,23 @@ function supTarget(k) {
   }
   o.support.push({ type: t, target: k }); st.pend = null; render();
 }
+// 照目前排好的命令，這回合結束時會站在 k 這一格的己方單位（不含 exceptId）
+function plannedAt(k, exceptId) {
+  const S = st.S, o = ord();
+  return S.units.filter(u => u.side === st.side && u.str > 0 && !u.out && u.id !== exceptId).filter(u => {
+    const x = o.units[u.id]; let end = u.off ? null : u.k;
+    if (x && (x.type === 'move' || x.type === 'road' || x.type === 'attack') && x.path && x.path.length) end = x.path[x.path.length - 1];
+    if (x && x.type === 'ford') { const l = LINKS[x.link]; end = l.a === u.k ? l.b : l.a; }
+    if (x && x.type === 'land') end = x.target;
+    return end === k; });
+}
+function fullMsg(k, id) { const p = plannedAt(k, id); if (p.length < G.STACK) return false; toast(G.hexName(k) + '這回合已經排了 ' + p.length + ' 個單位（' + p.map(u => u.label).join('、') + '），一格最多站 ' + G.STACK + ' 個。'); return true; }
+// 下攻擊命令：打不到緊鄰的對手時，會先利用地形靠上去再打。站在關鍵地點上的單位，預設打完留在原地
+function setAttack(u, k, op) {
+  const all = (op || G.options(st.S, u)).atkAll[k] || [[]], path = all.find(p => !p.length || plannedAt(p[p.length - 1], u.id).length < G.STACK) || all[0], from = path.length ? path[path.length - 1] : u.k;       // 挑一個這回合還有空位的格子靠上去
+  if (path.length && plannedAt(from, u.id).length >= G.STACK) toast('提醒：' + G.hexName(k) + '旁邊走得到的格子這回合都排滿了，' + u.label + '可能擠不進去、打不到。');
+  ord().units[u.id] = { type: 'attack', target: k, path, hold: G.OBJ.some(x => x.k === from) && !G.OBJ.some(x => x.k === k) };
+}
 function onHex(k, uid) {
   if (st.view !== 'plan' || !k) { return; }
   const S = st.S, o = ord();
@@ -89,10 +111,11 @@ function onHex(k, uid) {
   }
   const mine = G.unitsAt(S, k).filter(u => u.side === st.side), sel = st.sel && S.units.find(x => x.id === st.sel);
   const tokenClick = uid && mine.some(u => u.id === uid);
-  if (sel && !sel.off && k !== sel.k && !(tokenClick && !G.room(S, k, st.side))) {
+  if (sel && !sel.off && k !== sel.k && !(tokenClick && plannedAt(k, sel.id).length >= G.STACK)) {
     const op = G.options(S, sel), f = op.ford.find(x => x.to === k);
-    if (op.attack.includes(k)) { o.units[sel.id] = { type: 'attack', target: k }; st.sel = null; render(); return; }
-    if ((op.normal[k] || op.road[k]) && mine.length) toast(sel.label + '會前往' + G.hexName(k) + '，和' + mine.map(u => u.label).join('、') + '會合。');
+    if (op.attack.includes(k)) { setAttack(sel, k, op); st.sel = null; render(); return; }
+    if ((op.normal[k] || op.road[k]) && fullMsg(k, sel.id)) return;
+    { const pa = plannedAt(k, sel.id); if ((op.normal[k] || op.road[k]) && pa.length) toast(sel.label + '會前往' + G.hexName(k) + '，和' + pa.map(u => u.label).join('、') + '會合。'); }
     if (op.normal[k]) { o.units[sel.id] = { type: 'move', path: op.normal[k] }; st.sel = null; render(); return; }
     if (op.road[k]) { o.units[sel.id] = { type: 'road', path: op.road[k] }; st.sel = null; render(); return; }
     if (f) { o.units[sel.id] = { type: 'ford', link: f.link }; st.sel = null; render(); return; }
@@ -110,6 +133,8 @@ function pick3(hits, hexK) {
   if (sel && !sel.off) {
     const op = G.options(S, sel), t = hits.map(h => h.k).concat(hexK ? [hexK] : []).find(k => op.attack.includes(k));
     if (t) { onHex(t); return; }
+    // 點到的地面那一格如果是這個棋子去得了的地方，就以那一格為準（別的棋子的牌子浮在半空，很容易擋到後面的格子）
+    if (hexK && hexK !== sel.k && (op.normal[hexK] || op.road[hexK] || op.ford.some(f => f.to === hexK))) { onHex(hexK); return; }
   }
   if (st.pend) { onHex(hits.length ? hits[0].k : hexK); return; }
   if (hits.length) onHex(hits[0].k, hits[0].id); else onHex(hexK);
@@ -125,7 +150,9 @@ function act(a, arg) {
   else if (a === 'demo') { runTurn(); return; }
   else if (a === 'sel') { st.sel = arg; st.pend = null; }
   else if (a === 'hold') { delete o.units[st.sel]; }
-  else if (a === 'atk') { o.units[st.sel] = { type: 'attack', target: arg }; st.sel = null; }
+  else if (a === 'atk') { setAttack(S.units.find(x => x.id === st.sel), arg); st.sel = null; }
+  else if (a === 'join') { const u = S.units.find(x => x.id === st.sel), op = G.options(S, u); if (fullMsg(arg, u.id)) return; if (op.normal[arg]) o.units[u.id] = { type: 'move', path: op.normal[arg] }; else if (op.road[arg]) o.units[u.id] = { type: 'road', path: op.road[arg] }; st.sel = null; }
+  else if (a === 'adv') { const x = o.units[arg]; if (x && x.type === 'attack') x.hold = !x.hold; }
   else if (a === 'fordgo') { o.units[st.sel] = { type: 'ford', link: arg }; st.sel = null; }
   else if (a === 'eng') { const [t, link] = arg.split(':'); o.units[st.sel] = { type: t, link }; }
   else if (a === 'land') { st.pend = { kind: 'land', id: st.sel }; }
@@ -151,7 +178,7 @@ function orderMarks(O, side, S, fromPos) {
     const o = O.units[id], u = S.units.find(x => x.id === id); if (!u) continue;
     const from = pos(u);
     if ((o.type === 'move' || o.type === 'road') && from) s += arrow([ctr(from)].concat(o.path.map(ctr)), o.type === 'road' ? 'road' : 'move');
-    if (o.type === 'attack' && from) s += arrow([ctr(from), ctr(o.target)], 'atk');
+    if (o.type === 'attack' && from) { const p = (o.path || []).map(ctr); if (p.length) s += arrow([ctr(from)].concat(p), 'move'); s += arrow([p.length ? p[p.length - 1] : ctr(from), ctr(o.target)], 'atk'); }
     if (o.type === 'ford' && from) { const l = LINKS[o.link]; s += arrow([ctr(from), ctr(l.a === from ? l.b : l.a)], 'ford'); }
     if (o.type === 'land') { const [x, y] = ctr(o.target); s += arrow([[x - 70, y - 120], [x, y]], 'ford') + '<text class="tag" x="' + (x - 70) + '" y="' + (y - 126) + '">空降</text>'; }
     if (['block', 'clear', 'prime'].includes(o.type) && from) { const [x, y] = ctr(from); s += '<text class="tag" x="' + x + '" y="' + (y + 46) + '">' + { block: '設阻絕', clear: '撤阻絕', prime: '備爆破' }[o.type] + '</text>'; }
@@ -265,7 +292,7 @@ function scoreBox() {
   const S = st.S, dot = k => '<i class="cdot c-' + S.control[k] + '"></i>';
   let pp = ''; for (let i = 0; i < S.portTurns; i++) pp += '<i class="pp' + (i < S.portHeld ? ' on' : '') + '"></i>';
   return '<div class="score"><div class="row"><b>第 ' + Math.min(S.turn, G.TURNS) + ' / ' + G.TURNS + ' 回合</b><span class="dim">紅軍達成任一項就獲勝</span></div>'
-    + '<div class="goal"><b>①</b>連續 ' + S.portTurns + ' 回合控制台北港 ' + pp + '</div>'
+    + '<div class="goal"><b>①</b>占領並使用台北港 ' + S.portTurns + ' 回合 ' + pp + '<div class="dim">港口 ' + S.contest + ' 格內還有藍軍的回合不算</div></div>'
     + '<div class="goal"><b>②</b>同時控制兩座橋的北岸橋頭' + dot(SITE.tkN) + '淡江' + dot(SITE.gdE) + '關渡</div>'
     + '<div class="goal"><b>③</b>' + G.EXIT_NEED + ' 個單位從「往台北」出口突破 ' + [0, 1].map(i => '<i class="pp' + (i < S.exited ? ' on' : '') + '"></i>').join('') + '</div>'
     + '<div class="dim">藍軍撐過 ' + G.TURNS + ' 回合就獲勝。</div></div>';
@@ -274,10 +301,19 @@ function orderText(S, u, o) {
   if (!o) return '原地固守';
   if (o.type === 'move') return '利用地形前進到' + G.hexName(o.path[o.path.length - 1]);
   if (o.type === 'road') return '走大路趕到' + G.hexName(o.path[o.path.length - 1]) + '（會暴露）';
-  if (o.type === 'attack') return '攻擊' + G.hexName(o.target) + '（會暴露）';
+  if (o.type === 'attack') return (o.path && o.path.length ? '先推進到' + G.hexName(o.path[o.path.length - 1]) + '，再' : '') + '攻擊' + G.hexName(o.target) + '（會暴露；' + (o.hold ? '打完留在原地' : '打贏就前進占領') + '）';
   if (o.type === 'ford') return '從' + LINKS[o.link].name + '渡河（會暴露）';
   if (o.type === 'land') return '空降到' + G.hexName(o.target) + '（會暴露）';
   return { block: '設置阻絕：', clear: '撤除阻絕：', prime: '準備爆破：' }[o.type] + LINKS[o.link].name;
+}
+// 這回合已經排好的攻擊：每一處的戰力比預估，讓玩家知道夠不夠、還缺什麼
+function oddsBox() {
+  const S = st.S, o = ord(), ts = [...new Set(Object.values(o.units).filter(x => x.type === 'attack').map(x => x.target))]; if (!ts.length) return '';
+  let s = '<div class="box odds"><b>這回合的攻擊預估</b>';
+  for (const t of ts) { const e = G.estimate(S, o, st.side, t); if (!e) continue;
+    const tip = e.ratio >= 4 ? '可望一舉擊潰守軍。' : e.ratio >= 2 ? '可望逼退守軍並占領。' : e.ratio >= 1 ? '只能互有損失，要 2 比 1 才能逼退：再加一個單位' + (e.sup ? '。' : '，或先用火力壓制（守方戰力會減半）。') : '戰力不足，硬打會吃虧：多集中幾個單位' + (e.sup ? '。' : '，並先用火力壓制。');
+    s += '<div class="od od' + e.idx + '"><div>打<b>' + G.hexName(t) + '</b>：' + e.n + ' 個單位，攻方戰力 ' + (Math.round(e.A * 10) / 10) + '、守方戰力 ' + (Math.round(e.D * 10) / 10) + '（' + e.text + '）</div><div class="dim">預估「' + e.name + '」。' + tip + (e.why.length ? '（' + e.why.join('、') + '）' : '') + '</div></div>'; }
+  return s + '<div class="dim">實際結果還要看對方這回合的移動與火力，並有小幅運氣成分。</div></div>';
 }
 function planPanel() {
   const S = st.S, o = ord(), side = st.side;
@@ -289,15 +325,20 @@ function planPanel() {
     const T = TYPES[sel.type], op = G.options(S, sel);
     s += '<div class="box unit ' + side + '"><div class="un">' + esc(sel.label) + '</div><div class="ud">攻擊力 ' + T.atk + '　兵力 ' + sel.str + ' / ' + T.str + '　移動 ' + T.mp + '（大路 ' + T.road + ' 格）' + (sel.exposed ? '　<span class="warn">已暴露：' + esc(sel.why) + '</span>' : '') + '</div>';
     s += '<div class="cur">目前命令：' + orderText(S, sel, o.units[sel.id]) + '</div>';
-    if (sel.off) s += S.turn >= 2 ? btn('land', null, '選擇空降地點') : '<div class="dim">第 2 回合起才能空降。</div>';
+    if (sel.off) s += btn('land', null, '選擇空降地點');
     else {
       s += '<div class="legend"><span><i class="lg move"></i>利用地形（慢、不暴露）</span><span><i class="lg road"></i>走大路（快、會暴露）</span><span><i class="lg atk"></i>攻擊</span></div>';
       op.eng.forEach(e => { s += btn('eng', e.act + ':' + e.link, { block: '設置阻絕', clear: '撤除阻絕', prime: '準備爆破' }[e.act] + '：' + LINKS[e.link].name); });
-      op.attack.forEach(k => { s += btn('atk', k, '攻擊 → ' + G.hexName(k) + '（' + G.unitsAt(S, k).map(e => e.label).join('、') + '）', 'atkb'); });
+      op.attack.forEach(k => { s += btn('atk', k, '攻擊 → ' + G.hexName(k) + '（' + G.unitsAt(S, k).map(e => e.label).join('、') + '）' + (op.atkPath[k].length ? '<small>先靠上去，同一回合就打</small>' : ''), 'atkb'); });
+      // 會合：這回合走得到、已經有一個自己人的格子
+      Object.keys(Object.assign({}, op.road, op.normal)).filter(k => k !== sel.k && plannedAt(k, sel.id).length === 1).forEach(k => {
+        s += btn('join', k, '會合 → ' + G.hexName(k) + '（和' + plannedAt(k, sel.id).map(e => e.label).join('、') + '同一格）' + (op.normal[k] ? '' : '<small>走大路，會暴露</small>'), 'joinb'); });
       op.ford.forEach(f => { if (!op.attack.includes(f.to)) s += btn('fordgo', f.link, '渡河 → ' + G.hexName(f.to), 'fordb'); });
     }
+    const cur = o.units[sel.id]; if (cur && cur.type === 'attack') s += btn('adv', sel.id, cur.hold ? '目前：打完留在原地（按一下改成前進占領）' : '目前：打贏就前進占領（按一下改成留在原地）', 'ghost');
     s += btn('hold', null, '改回原地固守', 'ghost') + '</div>';
-  } else s += '<div class="box hint">點自己的棋子，再點地圖上亮起來的格子下命令。沒下命令的棋子會原地固守。一格最多站兩個單位。</div>';
+  } else s += '<div class="box hint">點自己的棋子，再點地圖上亮起來的格子下命令：紅色的對手可以直接下令攻擊（還沒貼上去的會先靠過去再打）。沒下命令的棋子會原地固守。一格可以站兩個單位。</div>';
+  s += oddsBox();
   // 棋子清單
   s += '<div class="ulist">';
   for (const u of myUnits()) s += '<button class="ui ' + (st.sel === u.id ? 'on' : '') + (o.units[u.id] ? ' has' : '') + '" data-a="sel" data-arg="' + u.id + '"><b>' + TYPES[u.type].ch + '</b>' + esc(u.label) + (u.off ? '（場外待命）' : '') + '<i>' + (o.units[u.id] ? '✔' : '') + '</i></button>';
@@ -346,8 +387,8 @@ function menuHtml() {
     + '<div class="mrow">' + btn('start', 'pvb', '<b>一個人玩：我當藍軍</b><small>守方｜電腦當紅軍</small>', 'm blue') + btn('start', 'pvr', '<b>一個人玩：我當紅軍</b><small>攻方｜電腦當藍軍</small>', 'm red') + '</div>'
     + '<div class="mrow">' + btn('start', 'hot', '<b>兩組對抗（同一台裝置輪流）</b><small>藍軍先下令，再換紅軍，同時結算</small>', 'm') + btn('start', 'demo', '<b>看電腦示範一局</b><small>雙方都由電腦下令</small>', 'm') + '</div>'
     + '<div class="mrow">' + (window.FIREBASE_CONFIG || Q.get('be') === 'local' ? btn('h_open', null, '<b>連線對抗：老師開房間</b><small>紅藍兩組各用一台裝置，掃 QR 碼加入</small>', 'm host') : '<div class="dim">連線對抗（兩組各用一台裝置）要從正式網址開啟才能使用。</div>') + '</div>'
-    + '<div class="rules"><h3>三條規則</h3><ol><li><b>暴露就會被打。</b>走大路快，但會暴露；遠程火力只打得到暴露的部隊。</li><li><b>先壓制，再突擊。</b>被火力壓制的部隊不能還手，這時候攻擊效果加倍。</li><li><b>留預備隊，等對方深入再逆襲。</b>紅軍離灘頭和港口越遠，藍軍的反擊越有力。</li></ol>'
-    + '<h3>怎麼分勝負</h3><p>紅軍在 10 回合內達成下面任何一項就獲勝，否則藍軍獲勝：</p><ol><li><b>連續 3 回合控制台北港。</b>港口一到手，後續兵力就會源源不絕上岸。</li><li><b>同時控制淡江大橋北端與關渡大橋東端。</b>兩座橋的北岸橋頭都被拿下，淡水的藍軍就被前後包圍。</li><li><b>2 個單位從「往台北」的出口突破。</b>北線走淡水、關渡到北投；南線要穿過五股、蘆洲的都會區。</li></ol>'
+    + '<div class="rules"><h3>三條規則</h3><ol><li><b>暴露就會被打。</b>走大路快，但會暴露；遠程火力只打得到暴露的部隊。</li><li><b>先壓制，再集中兵力突擊。</b>打同一格的部隊合併計算戰力比；被火力壓制的守軍戰力減半，2 比 1 以上就能把守軍逼退並占領。</li><li><b>留預備隊，等對方深入再逆襲。</b>紅軍離灘頭和港口越遠，藍軍的反擊越有力。</li></ol>'
+    + '<h3>怎麼分勝負</h3><p>紅軍在 10 回合內達成下面任何一項就獲勝，否則藍軍獲勝：</p><ol><li><b>占領並使用台北港滿 ' + G.PORT_TURNS + ' 回合。</b>港口 2 格內還有藍軍的回合不算。港口一能用，後續兵力就會源源不絕上岸。</li><li><b>同時控制淡江大橋北端與關渡大橋東端。</b>兩座橋的北岸橋頭都被拿下，淡水的藍軍就被前後包圍。</li><li><b>2 個單位從「往台北」的出口突破。</b>北線走淡水、關渡到北投；南線要穿過五股、蘆洲的都會區。</li></ol>'
     + '<h3>為什麼是這裡</h3><p>以前從河口南岸進台北，要穿過五股、新莊、三重的密集市區才到得了橋，一路被城鎮拖住。淡江大橋接通之後，拿下台北港的一方可以沿台61線直接過河，從淡水、關渡這條城鎮少得多的路往台北去。所以港口、台61線和淡江大橋，是這一局雙方都要搶的三樣東西；守方什麼時候設阻絕、什麼時候炸橋，是最難的決定。</p></div>'
     + '<p class="dim">這是為教學設計的假想情境，雙方是不具名的紅軍與藍軍。</p></div>';
 }
@@ -369,8 +410,20 @@ function render() {
   if (st.view !== 'menu') drawMap();
 }
 function helpHtml() {
-  return '<div class="box help"><b>怎麼下命令</b><ul><li>點自己的棋子，地圖會亮起可以去的格子：綠色是利用地形（一回合 1 到 2 格，不暴露），黃色是走大路（沿道路最多 4 格，會暴露），紅色是可以攻擊的對手。</li><li>一格最多站兩個單位。選了棋子之後點另一個自己人所在、亮起來的格子，就是前往會合；想改選別的棋子，用右邊的清單最穩。</li><li>車輛（戰車、機步、重裝）走得比步兵快：利用地形 3 點移動力、走大路 6 格；步兵是 2 點、4 格。進市區或山地要花 2 點。</li><li>接敵就停：走進緊鄰對方的格子必須停下，不能從對方旁邊穿過去。</li><li>南邊的五股、蘆洲、三重是「舊市區」：走大路一格算兩格，守軍還擊的威力是一倍半。一般市區（淡水、八里等）沒有這個效果。</li><li>炸橋要兩步：工兵先在橋頭兩格內花一回合「準備爆破」，之後的回合才能下令引爆；對方只要占住任一端橋頭就炸不了。</li><li>攻擊也可以用右邊的「攻擊 →」按鈕下令，不一定要在地圖上點。</li><li>攻擊不會自動前進：把守軍打垮後，下一回合要再下令走進去才算占領。</li><li>棋子下方的圓點是兵力，歸零就退出。黃色虛線圈表示暴露。</li><li>遠程火力和空中支援只打得到暴露的部隊，一次打一個單位。對方躲在掩蔽裡時，要先派無人機偵察。</li><li>工兵可以在橋頭兩格內設阻絕、撤阻絕；藍軍工兵還能準備爆破。</li><li>雙方下完命令後同時結算：引爆 → 偵察 → 火力 → 移動 → 交戰 → 工兵作業。</li></ul>'
-    + '<div class="dim">市區、港區、山地有掩蔽：躲在裡面被攻擊時損失減半，但進去要多花力氣；裝甲單位打市區效果減半，打開闊地加成。</div></div>'
+  return '<div class="box help"><b>怎麼下命令</b><ul>'
+    + '<li>點自己的棋子，地圖會亮起可以下令的格子：綠色是利用地形（慢、不暴露），黃色是走大路（快、會暴露），紅色是可以攻擊的對手。</li>'
+    + '<li><b>攻擊：</b>直接點紅色的對手，或按右邊的「攻擊 →」按鈕。對手不在旁邊也沒關係，部隊會先利用地形靠上去，同一回合就打。</li>'
+    + '<li><b>集中兵力：</b>好幾個單位打同一格會合併計算。右邊的「這回合的攻擊預估」會告訴你戰力比夠不夠。</li>'
+    + '<li><b>戰力比：</b>攻方攻擊力總和 ÷ 守方兵力總和。不到 1 比 1 攻方吃虧；1 比 1 互有損失；2 比 1 以上守方被逼退；3 比 1 以上攻方不再有損失；4 比 1 以上守方被擊潰。守軍被趕走後，攻方會直接前進占領。</li>'
+    + '<li><b>會合：</b>一格可以站兩個單位。選了棋子之後，點另一個自己人所在、亮起來的格子，或按右邊的「會合 →」按鈕。兩個單位也可以同一回合走到同一個空格。</li>'
+    + '<li><b>火力：</b>遠程火力和空中支援只打得到暴露的部隊；對方躲在掩蔽裡時要先派無人機偵察（按火力時會自動幫你加派）。被命中的那一格所有部隊都被壓制：攻防減半、最多走一格。</li>'
+    + '<li><b>掩蔽：</b>市區、舊市區、山地、港區的守軍防禦加倍。裝甲單位打市區只剩一半，打開闊地是一倍半。</li>'
+    + '<li>車輛（戰車、機步、重裝）走得比步兵快：利用地形 3 點移動力、走大路 6 格；步兵是 2 點、4 格。進市區或山地要花 2 點。走進緊鄰對方的格子就必須停下。</li>'
+    + '<li>南邊的五股、蘆洲、三重是「舊市區」：走大路一格算兩格，攻方沒能擊退守軍時會多損失一點兵力。</li>'
+    + '<li>炸橋要兩步：藍軍工兵先在橋頭兩格內花一回合「準備爆破」，之後的回合才能下令引爆；對方只要占住任一端橋頭就炸不了。工兵也能設阻絕、撤阻絕。</li>'
+    + '<li>藍軍的預備隊（機步二營、戰車二營）在第 2 回合抵達關渡大橋東端一帶。</li>'
+    + '<li>棋子牌子下方的圓點是兵力，歸零就退出。黃色表示暴露。</li>'
+    + '<li>雙方下完命令後同時結算：引爆 → 偵察 → 火力 → 移動 → 交戰（含後撤與前進）→ 工兵作業。</li></ul></div>'
     + (window.MODEL_CREDITS ? '<div class="box help"><b>立體模型出處</b><div class="dim">' + window.MODEL_CREDITS.map(c => '「' + c[0] + '」，作者 ' + c[1] + '（' + c[2] + '）').join('；') + '。取自 Sketchfab，已縮減並改色。</div></div>' : '');
 }
 document.addEventListener('click', e => {
@@ -516,6 +569,6 @@ async function netInit() {
   }, 1000);
   render();
 }
-window.TS = { st, G, AI, start, act, onHex, net, view: o => V3 && V3.view(o), fx: q => V3 && V3.play(q), fxBusy: () => !!(V3 && V3.busy()), demo: (a, b, c, d) => V3 && V3.demo(a, b, c, d) };
+window.TS = { st, G, AI, start, act, onHex, net, view: o => V3 && V3.view(o), fx: q => V3 && V3.play(q), fxBusy: () => !!(V3 && V3.busy()), screenOf: k => V3 && V3.screenOf(k), demo: (a, b, c, d) => V3 && V3.demo(a, b, c, d) };
 if (ONLINE) netInit(); else render();
 })();

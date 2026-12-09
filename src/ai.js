@@ -55,18 +55,38 @@ function makeAI(G) {
   }
   const mk = (O, load) => (u, o) => {
     if (o && o.type !== 'hold') O.units[u.id] = o;
-    const k = o && (o.type === 'move' || o.type === 'road') ? o.path[o.path.length - 1] : (o && o.type === 'land' ? o.target : u.k);
+    const k = o && (o.type === 'move' || o.type === 'road' || (o.type === 'attack' && o.path && o.path.length)) ? o.path[o.path.length - 1] : (o && o.type === 'land' ? o.target : u.k);
     if (k) load[k] = (load[k] || 0) + 1;
   };
+
+  // 下令攻擊：路上最近的對手如果這回合打得到（緊鄰，或靠上去就能打），回傳攻擊命令
+  const pickPath = (opt, t, load) => { const all = opt.atkAll[t]; return all ? (all.find(p => !p.length || !load || (load[p[p.length - 1]] || 0) < G.STACK) || null) : null; };
+  function hitOrder(S, u, path, opt, load) {
+    const side = u.side, i = path.findIndex(p => enemyAt(S, p.k, side)); if (i < 0) return null;
+    const t = path[i].k, ap = pickPath(opt, t, load); if (!ap) return null;
+    if (path.slice(0, i + 1).some(p => p.via === 'land' && p.link && S.links[p.link].state !== 'open')) return null;
+    return { type: 'attack', target: t, path: ap };
+  }
+  // 排完命令後檢查每一處攻擊的戰力比：太低就先加火力；還是不夠，就改成只靠上去、等人到齊再打
+  function prune(S, side, O, min) {
+    const ts = [...new Set(Object.values(O.units).filter(o => o.type === 'attack').map(o => o.target))];
+    for (const t of ts) {
+      let e = G.estimate(S, O, side, t); if (!e) continue;
+      if (e.ratio < 2 && !e.sup) { support(S, side, O, t, true); e = G.estimate(S, O, side, t); }
+      if (e.ratio >= min) continue;
+      for (const id of Object.keys(O.units)) { const o = O.units[id]; if (o.type !== 'attack' || o.target !== t) continue; if (o.path && o.path.length) O.units[id] = { type: 'move', path: o.path }; else delete O.units[id]; }
+      O.support = O.support.filter(x => !((x.type === 'fire' || x.type === 'air') && x.target === t));
+    }
+  }
 
   function planRed(S) {
     const O = G.emptyOrders(), mem = S.ai.red || (S.ai.red = {});
     if (!mem.plan) { mem.plan = G.rnd(S) < 0.65 ? 'port' : 'bridge'; mem.assign = {}; }
     const mine = S.units.filter(u => u.side === 'red' && u.str > 0), load = {}, put = mk(O, load);
     const first = u => {
-      if (u.type === 'air') return mem.plan === 'bridge' ? SITE.gdE : SITE.guanyin;
-      if (mem.plan === 'port') return ({ '步兵一營': SITE.port, '步兵二營': SITE.port, '步兵三營': SITE.tkS, '戰車營': SITE.port, '工兵連': SITE.tkS })[u.label] || SITE.tkS;
-      return ({ '步兵三營': SITE.port, '步兵二營': SITE.gdE })[u.label] || SITE.tkN;
+      if (u.type === 'air') return u.label === '空降二營' ? SITE.tkS : (mem.plan === 'bridge' ? SITE.gdE : SITE.guanyin);
+      if (mem.plan === 'port') return ({ '步兵一營': SITE.port, '步兵二營': SITE.port, '步兵三營': SITE.port, '戰車一營': SITE.port, '戰車二營': SITE.tkS, '工兵連': SITE.tkS })[u.label] || SITE.tkS;
+      return ({ '步兵一營': SITE.port, '步兵三營': SITE.port, '戰車一營': SITE.port, '步兵二營': SITE.gdE })[u.label] || SITE.tkN;
     };
     const fallback = u => [SITE.port, SITE.tkS, SITE.guanyin].map(k => ({ k, p: k === u.k ? { cost: 0 } : route(S, u, k) })).filter(x => x.p).sort((a, b) => a.p.cost - b.p.cost)[0];
     for (const u of mine) {
@@ -78,10 +98,19 @@ function makeAI(G) {
     }
     const order = mine.slice().sort((a, b) => { const f = u => { const t = mem.assign[u.id]; if (u.off || !t) return 99; if (u.k === t) return -1; const p = route(S, u, t); return p ? p.cost : 99; }; return f(a) - f(b); });
     let supported = 0;
+    // 港口拿下後，貼在港口旁邊的藍軍會讓港口無法使用：能打到的單位優先把它們趕走（守在港口裡的單位打完不離開）
+    const near = S.control[SITE.port] === 'red' ? [...new Set(G.alive(S, 'blue').filter(e => H[e.k].bank === H[SITE.port].bank && G.dist(e.k, SITE.port) <= (S.contest || 0)).map(e => e.k))].sort((a, b) => G.unitsAt(S, a).reduce((n, e) => n + e.str, 0) - G.unitsAt(S, b).reduce((n, e) => n + e.str, 0)) : [];
+    const busy = new Set();
+    if (near.length) for (const u of order) {
+      if (u.off || TYPES[u.type].eng) continue; const opt = G.options(S, u), tg = near.find(k => pickPath(opt, k, load)); if (!tg) continue;
+      if (supported < 3 && support(S, 'red', O, tg, true)) supported++;
+      put(u, { type: 'attack', target: tg, path: pickPath(opt, tg, load), hold: u.k === SITE.port }); busy.add(u.id);
+    }
     for (const u of order) {
+      if (busy.has(u.id)) continue;
       const t = mem.assign[u.id];
       if (u.off) {
-        if (S.turn < 2 || !t) continue;
+        if (!t) continue;
         const spots = G.options(S, u).land.filter(k => !G.nbrs(k).some(n => enemyAt(S, n, 'red')));
         let best = null, bv = 1e9;
         for (const k of spots) { if (G.dist(k, t) > 4) continue; const p = k === t ? { cost: 0 } : route(S, Object.assign({}, u, { k, off: false }), t); if (p && p.cost < bv) { bv = p.cost; best = k; } }
@@ -99,15 +128,14 @@ function makeAI(G) {
       const path = route(S, u, t, load); if (!path || !path.length) { put(u, null); continue; }
       const st = path[0], e = enemyAt(S, st.k, 'red');
       if (e && TYPES[u.type].eng) { put(u, null); continue; }
-      if (e) {
-        if (st.via === 'land' && st.link && S.links[st.link].state === 'blocked') { put(u, null); continue; }
-        if (supported < 2 && support(S, 'red', O, st.k, true)) supported++;
-        put(u, { type: 'attack', target: st.k }); continue;
-      }
+      const hit = TYPES[u.type].eng ? null : hitOrder(S, u, path, G.options(S, u), load);
+      if (hit) { if (supported < 3 && support(S, 'red', O, hit.target, true)) supported++; put(u, hit); continue; }
+      if (e) { put(u, null); continue; }
       if (st.via === 'ford') { const ok = (load[st.k] || 0) < G.STACK; put(u, ok ? { type: 'ford', link: st.link } : null); if (ok) load[st.k] = (load[st.k] || 0) + 1; continue; }
       if (st.link && S.links[st.link].state === 'blocked') { put(u, null); continue; }
       put(u, advance(S, u, path, S.turn >= 5 || nearestEnemy(S, u) > 4, load));
     }
+    prune(S, 'red', O, S.turn >= 8 ? 0.75 : 1);
     return O;
   }
 
@@ -123,7 +151,23 @@ function makeAI(G) {
       const threat = redNear(l.a, level === 'easy' ? 1 : (id === 'guandu' ? 3 : 1));
       if (id === 'guandu' ? threat : (threat && S.control[SITE.gdE] === 'red' && !southBlue)) O.detonate.push(id);
     }
-    mine.filter(u => u.type === 'gar').forEach(u => put(u, null));
+    // 港口被占之後：貼到港口旁邊去，讓港口無法使用；戰力比夠才反攻（不夠的話 prune 會把攻擊取消，留在原地牽制）
+    const ring = Object.keys(H).filter(k => G.land(k) && k !== SITE.port && H[k].bank === H[SITE.port].bank && G.dist(k, SITE.port) <= (S.contest || 1));
+    const contest = (u, opt) => {
+      if (S.control[SITE.port] !== 'red') return null;
+      if (ring.includes(u.k) && (G.cover(u.k) || !ring.some(k => G.cover(k) && opt.normal[k] && (load[k] || 0) < G.STACK))) return { type: 'hold' };
+      const c = ring.filter(k => (load[k] || 0) < G.STACK && !enemyAt(S, k, 'blue')).map(k => ({ k, p: route(S, u, k, load) })).filter(x => x.p && x.p.length && !x.p.some(q => q.link && S.links[q.link].state !== 'open')).sort((a, b) => (a.p.cost - (G.cover(a.k) ? 1.5 : 0)) - (b.p.cost - (G.cover(b.k) ? 1.5 : 0)))[0];
+      if (!c) return null;
+      return hitOrder(S, u, c.p, opt, load) || (enemyAt(S, c.p[0].k, 'blue') ? null : advance(S, u, c.p, nearestEnemy(S, u) > 2, load));
+    };
+    // 守備營：守住自己的據點；被逼退的話，據點空著就回去，被占了、打得到就打回去
+    mem.home = mem.home || {};
+    mine.filter(u => u.type === 'gar').forEach(u => {
+      const home = mem.home[u.id] || (mem.home[u.id] = u.k); if (u.k === home) { put(u, null); return; }
+      const opt = G.options(S, u);
+      if (enemyAt(S, home, 'blue')) { const c = home === SITE.port ? contest(u, opt) : null; if (c) put(u, c); else if (opt.atkPath[home] !== undefined) put(u, { type: 'attack', target: home, path: opt.atkPath[home] }); else put(u, null); return; }
+      if (opt.normal[home] && (load[home] || 0) < G.STACK) put(u, { type: 'move', path: opt.normal[home] }); else put(u, null);
+    });
     for (const u of mine) {
       if (u.type === 'gar') continue;
       if (TYPES[u.type].eng) {
@@ -132,18 +176,19 @@ function makeAI(G) {
         if (!S.links.guandu.primed && S.links.guandu.state !== 'blown' && u.k !== SITE.gdE) { const p = route(S, u, SITE.gdE, load); if (p && !enemyAt(S, p[0].k, 'blue')) { put(u, advance(S, u, p, !redNear(u.k, 3), load)); continue; } }
         put(u, null); continue;
       }
-      const adj = G.options(S, u).attack.map(k => G.unitAt(S, k));
+      const opt = G.options(S, u), adj = opt.attack.map(k => G.unitAt(S, k));
       if (u.type === 'mech') {     // 機步營：開局就南下增援台北港，和守備營一起守
         if (u.k === SITE.port) { put(u, null); continue; }
         const p = S.control[SITE.port] === 'blue' ? route(S, u, SITE.port, load) : null;
         if (p && p.length && !p.some(s => s.link && S.links[s.link].state !== 'open')) {
-          const e = enemyAt(S, p[0].k, 'blue');
-          if (e) { support(S, 'blue', O, p[0].k, false); put(u, { type: 'attack', target: p[0].k }); } else put(u, advance(S, u, p, true, load));
+          const hit = hitOrder(S, u, p, opt, load);
+          if (hit) { support(S, 'blue', O, hit.target, false); put(u, hit); } else if (enemyAt(S, p[0].k, 'blue')) put(u, null); else put(u, advance(S, u, p, true, load));
           continue;
         }
       }
       // 戰車營：預備隊。先到淡江大橋北端待命；台北港告急或失守就過橋逆襲，北岸出現紅軍就回頭打
       const north = reds.filter(r => H[r.k].bank === 'B');
+      if (!north.length) { const c = contest(u, opt); if (c) { if (c.type === 'attack') support(S, 'blue', O, c.target, false); put(u, c); continue; } }
       const portStr = G.unitsAt(S, SITE.port).filter(e => e.side === 'blue').reduce((n, e) => n + e.str, 0);
       const portCrisis = S.control[SITE.port] === 'red' || (portStr <= 3 && redNear(SITE.port, 1));
       let goal = SITE.tkN, strike = null;
@@ -151,14 +196,14 @@ function makeAI(G) {
       else if (portCrisis && S.links.tamkang.state === 'open') strike = SITE.port;
       if (adj.length && (strike || H[u.k].bank === 'A')) {
         const t = adj.slice().sort((a, b) => (b.exposed - a.exposed) || (a.str - b.str))[0];
-        support(S, 'blue', O, t.k, false); put(u, { type: 'attack', target: t.k }); continue;
+        support(S, 'blue', O, t.k, false); put(u, { type: 'attack', target: t.k, path: pickPath(opt, t.k, load) || opt.atkPath[t.k] }); continue;
       }
       if (strike) goal = strike;
       if (u.k !== goal) {
         const p = route(S, u, goal, load);
         if (p && p.length && !p.some(s => s.link && S.links[s.link].state !== 'open')) {
-          const e = enemyAt(S, p[0].k, 'blue');
-          if (e) { support(S, 'blue', O, p[0].k, false); put(u, { type: 'attack', target: p[0].k }); } else put(u, advance(S, u, p, nearestEnemy(S, u) > 3, load));
+          const hit = hitOrder(S, u, p, opt, load);
+          if (hit) { support(S, 'blue', O, hit.target, false); put(u, hit); } else if (enemyAt(S, p[0].k, 'blue')) put(u, null); else put(u, advance(S, u, p, nearestEnemy(S, u) > 3, load));
           continue;
         }
       }
@@ -173,6 +218,7 @@ function makeAI(G) {
       if (left('fire') > 0 && O.support.filter(s => s.type === 'fire').length < 1) O.support.push({ type: 'fire', target: r.k });
       else if (left('air') > 0 && !G.inAD(S, 'red', r.k) && !O.support.some(s => s.type === 'air')) O.support.push({ type: 'air', target: r.k });
     }
+    prune(S, 'blue', O, 0.9);
     return O;
   }
   return { plan: (S, side, level) => side === 'red' ? planRed(S, level) : planBlue(S, level), route };

@@ -30,7 +30,7 @@ function makeGame(MAP) {
   const OBJ = [
     { k: SITE.port, name: '台北港', win: 'port' }, { k: SITE.tkN, name: '淡江大橋北端', win: 'bridge' }, { k: SITE.gdE, name: '關渡大橋東端', win: 'bridge' },
     { k: SITE.tkS, name: '淡江大橋南端' }, { k: SITE.gdW, name: '關渡大橋西端' }, { k: SITE.tamsui, name: '淡水市區' }, { k: SITE.guanyin, name: '觀音山' }];
-  const PORT_TURNS = 3, TURNS = 10, RANGE = 6, ADR = 3, STACK = 2;
+  const PORT_TURNS = 5, TURNS = 10, RANGE = 6, ADR = 3, STACK = 2;
   // mp：利用地形時的移動力；road：走大路最多幾格；armor：裝甲單位（攻擊開闊地加成、攻擊市區減半）
   const TYPES = {
     inf:   { name: '步兵營', ch: '步', atk: 3, str: 3, mp: 2, road: 4, ford: true },
@@ -55,15 +55,16 @@ function makeGame(MAP) {
   function newState(seed, opt) {
     opt = opt || {};
     const U = [];
-    const add = (side, type, k, label, off) => U.push({ id: side[0] + U.length, side, type, k, label: label || TYPES[type].name, str: TYPES[type].str, exposed: false, suppressed: false, off: !!off, why: '' });
-    add('red', 'inf', '1,7', '步兵一營'); add('red', 'inf', '2,6', '步兵二營'); add('red', 'inf', '0,7', '步兵三營');
-    add('red', 'arm', '0,8', '戰車營'); add('red', 'eng', '1,8', '工兵連'); add('red', 'air', null, '空降營', true);
-    add('blue', 'gar', SITE.port, '守備一營'); add('blue', 'gar', SITE.tkS, '守備二營'); add('blue', 'gar', SITE.tamsui, '守備三營');
+    const add = (side, type, k, label, off, str) => U.push({ id: side[0] + U.length, side, type, k, label: label || TYPES[type].name, str: str || TYPES[type].str, exposed: false, suppressed: false, off: !!off, why: '' });
+    add('red', 'inf', '2,5', '步兵一營'); add('red', 'inf', '2,6', '步兵二營'); add('red', 'inf', '1,7', '步兵三營');
+    add('red', 'arm', '2,6', '戰車一營'); if (opt.redArm !== 1) add('red', 'arm', '1,7', '戰車二營'); add('red', 'eng', '0,7', '工兵連');
+    add('red', 'air', null, '空降一營', true); add('red', 'air', null, '空降二營', true);
+    add('blue', 'gar', SITE.port, '守備一營', false, opt.portStr || 3); add('blue', 'gar', SITE.tkS, '守備二營'); add('blue', 'gar', SITE.tamsui, '守備三營');
     add('blue', 'gar', '9,10', '守備四營'); add('blue', 'mech', SITE.tkN, '機步營'); add('blue', 'arm', SITE.gdE, '戰車營'); add('blue', 'eng', SITE.tkN, '工兵連');
     const links = {}; Object.keys(LINKS).forEach(id => { links[id] = { state: 'open', primed: false }; });
     const control = {}; OBJ.forEach(o => { control[o.k] = 'blue'; });
-    const sup = opt.sup || { red: { recon: 2, fire: 2, air: 1 }, blue: { recon: 2, fire: 3, air: 1 } };
-    return { turn: 1, over: null, exited: 0, rf: opt.rf || 1, portTurns: opt.portTurns || PORT_TURNS, units: U, links, control, sup: JSON.parse(JSON.stringify(sup)), portHeld: 0, reinf: 0, seed: (seed >>> 0) || 1,
+    const sup = opt.sup || { red: { recon: 3, fire: 3, air: 2 }, blue: { recon: 2, fire: 3, air: 1 } };
+    return { turn: 1, over: null, exited: 0, rf: opt.rf || 1, portTurns: opt.portTurns || PORT_TURNS, contest: opt.contest === undefined ? 2 : +opt.contest, blueReinf: opt.blueReinf === undefined ? [[2, 'mech', '機步二營'], [2, 'arm', '戰車二營']] : (typeof opt.blueReinf === 'number' ? (opt.blueReinf ? [[opt.blueReinf, 'mech', '機步二營'], [opt.blueReinf, 'arm', '戰車二營']] : []) : opt.blueReinf), units: U, links, control, sup: JSON.parse(JSON.stringify(sup)), portHeld: 0, reinf: 0, seed: (seed >>> 0) || 1,
       stats: { loss: { red: 0, blue: 0 }, blown: [], objTurn: {}, hist: [], counter: 0, wasted: { red: 0, blue: 0 }, hitExposed: { red: 0, blue: 0 } }, ai: {} };
   }
   function rnd(S) { let t = (S.seed += 0x6D2B79F5) >>> 0; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }
@@ -116,9 +117,9 @@ function makeGame(MAP) {
   const engLinks = u => Object.values(LINKS).filter(l => l.type !== "ford" && [l.a, l.b].some(e => H[e].bank === H[u.k].bank && dist(e, u.k) <= 2));
   // 一個棋子這回合能下的命令
   function options(S, u) {
-    const o = { normal: {}, road: {}, attack: [], ford: [], eng: [], land: [] };
+    const o = { normal: {}, road: {}, attack: [], atkPath: {}, atkAll: {}, ford: [], eng: [], land: [] };
     if (u.off) {
-      if (u.type === 'air' && S.turn >= 2) o.land = Object.keys(H).filter(k => land(k) && !inAD(S, 'blue', k) && room(S, k, 'red'));
+      if (u.type === 'air') o.land = Object.keys(H).filter(k => land(k) && !inAD(S, 'blue', k) && room(S, k, 'red'));
       return o;
     }
     const enemyAt = k => { const e = unitAt(S, k); return e && e.side !== u.side; };
@@ -145,7 +146,11 @@ function makeGame(MAP) {
       }
     }
     o.ford = canFord(S, u);
-    o.attack = steps(S, u.k, 'normal').map(s => s.to).concat(u.side === 'red' ? o.ford.map(f => f.to) : []).filter(enemyAt);
+    // 攻擊：緊鄰的對手可以直接打；隔一段距離的對手，可以「先利用地形靠上去，到了旁邊就打」，一道命令完成
+    steps(S, u.k, 'normal').map(s => s.to).concat(u.side === 'red' ? o.ford.map(f => f.to) : []).filter(enemyAt).forEach(t => { o.atkAll[t] = [[]]; });
+    Object.keys(o.normal).sort((a, b) => (room(S, a, u.side) ? 0 : 1) - (room(S, b, u.side) ? 0 : 1) || o.normal[a].length - o.normal[b].length || (cover(b) ? 1 : 0) - (cover(a) ? 1 : 0))
+      .forEach(k => steps(S, k, 'normal').forEach(s => { if (enemyAt(s.to)) (o.atkAll[s.to] = o.atkAll[s.to] || []).push(o.normal[k]); }));
+    o.attack = Object.keys(o.atkAll); o.attack.forEach(t => { o.atkPath[t] = o.atkAll[t][0]; });       // atkAll：所有可以靠上去的走法（最好的排最前面）
     if (TYPES[u.type].eng) {
       for (const l of engLinks(u)) {
         const L = S.links[l.id];
@@ -157,6 +162,45 @@ function makeGame(MAP) {
     return o;
   }
   const emptyOrders = () => ({ units: {}, support: [], detonate: [] });
+  // ---- 交戰用的共用計算（結算和下令時的預估都用同一套） ----
+  // 戰力比落在哪一欄，以及每一欄的結果：d 守方損失、a 攻方損失、r 守方是否被迫後撤
+  const CRT = [
+    { name: '攻擊受挫', d: 0, a: 2, r: false, min: 0 }, { name: '攻擊未果', d: 0, a: 1, r: false, min: 0.5 }, { name: '互有損失', d: 1, a: 1, r: false, min: 1 },
+    { name: '逼退守軍', d: 1, a: 1, r: true, min: 2 }, { name: '擊退守軍', d: 1, a: 0, r: true, min: 3 }, { name: '擊潰守軍', d: 2, a: 0, r: true, min: 4 }];
+  const column = x => { let i = 0; for (let j = 0; j < CRT.length; j++) if (x >= CRT[j].min) i = j; return i; };
+  const fmt1 = x => (Math.round(x * 10) / 10).toString();
+  const ratioText = x => x >= 1 ? '約 ' + fmt1(x) + ' 比 1' : '約 1 比 ' + fmt1(1 / Math.max(x, 0.05));
+  // u 能不能打到 t：'land' 陸路相鄰（含通著的橋）、'ford' 紅軍步兵隔河強渡、null 打不到
+  const adjVia = (S, u, t, from) => steps(S, from || u.k, 'normal').some(s => s.to === t) ? 'land' : (u.side === 'red' && TYPES[u.type].ford && Object.values(LINKS).some(l => l.type === 'ford' && ((l.a === (from || u.k) && l.b === t) || (l.b === (from || u.k) && l.a === t))) ? 'ford' : null);
+  // 攻守戰力：攻方＝各單位攻擊力（依情況加減）相加；守方＝那一格所有守軍的兵力相加，有掩蔽加倍、被壓制減半
+  function strength(S, side, t, as, assumeSup) {
+    const why = []; const add = w => { if (!why.includes(w)) why.push(w); }; let A = 0;
+    for (const a of as) {
+      const T = TYPES[a.u.type]; let m = 1;
+      if (T.townHalf && urban(t)) { m *= 0.5; add('裝甲不利市區'); }
+      if (T.armor && H[t].t === 'open') { m *= 1.5; add('裝甲衝擊開闊地'); }
+      if (a.via === 'ford') { m *= 0.5; add('隔河強渡'); }
+      if (a.u.suppressed) { m *= 0.5; add('攻方被壓制'); }
+      if (side === 'blue' && farFromBase(S, t)) { m *= 1.5; add('逆襲'); }
+      A += T.atk * m;
+    }
+    const ds = unitsAt(S, t).filter(e => e.side !== side); let D = 0;
+    for (const e of ds) D += e.str * ((e.suppressed || assumeSup) ? 0.5 : 1);
+    if (ds.some(e => e.suppressed) || assumeSup) add('守方被壓制');
+    if (cover(t)) { D *= 2; add('守方有地形掩蔽'); }
+    return { A, D: Math.max(D, 0.5), why };
+  }
+  // 下令時的預估：照目前排好的命令，打 t 這一格的戰力比大概多少
+  function estimate(S, O, side, t) {
+    const as = [];
+    for (const id of Object.keys(O.units)) { const o = O.units[id], u = S.units.find(x => x.id === id && x.str > 0); if (!u || u.side !== side || o.type !== 'attack' || o.target !== t) continue;
+      const from = o.path && o.path.length ? o.path[o.path.length - 1] : u.k; as.push({ u, via: adjVia(S, u, t, from) || 'land' }); }
+    if (!as.length) return null;
+    const es = unitsAt(S, t).filter(e => e.side !== side), seen = es.some(e => e.exposed) || O.support.some(x => x.type === 'recon' && dist(x.target, t) <= 1);
+    const sup = seen && O.support.some(x => (x.type === 'fire' || x.type === 'air') && x.target === t);
+    const st = strength(S, side, t, as, sup), idx = column(st.A / st.D);
+    return { A: st.A, D: st.D, ratio: st.A / st.D, text: ratioText(st.A / st.D), idx, name: CRT[idx].name, n: as.length, sup, why: st.why };
+  }
 
   // 結算一回合。O = { blue: 命令, red: 命令 }；回傳事件清單並直接更新 S
   function resolve(S, O) {
@@ -199,12 +243,12 @@ function makeGame(MAP) {
       if (!hit.length) { S.stats.wasted[side]++; log('miss', nm + '打向' + hexName(s.target) + '，但' + ts.map(uname).join('、') + '沒有暴露（要先用無人機偵察），火力落空。', [s.target], 'exposed', { t: s.type, side, k: s.target, miss: 1 }); continue; }
       if (s.type === 'air' && inAD(S, other(side), s.target) && rnd(S) < 0.5) { S.stats.wasted[side]++; log('miss', nm + '飛向' + hexName(s.target) + '，被' + SIDE[other(side)] + '防空攔截。', [s.target], 'airdef', { t: 'air', side, k: s.target, shot: 1 }); continue; }
       const t = hit.sort((x, y) => y.str - x.str)[0];     // 一次火力只打得到一個單位
-      pend.push({ t, d: roll(s.type === 'fire' ? 3 : 4, cover(t.k) ? 0.5 : 1), nm, side, type: s.type });
+      pend.push({ t, all: ts, d: roll(s.type === 'fire' ? 3 : 4, cover(t.k) ? 0.5 : 1), nm, side, type: s.type });
     }
     pend.forEach(p => {
       if (p.t.str <= 0) return;
-      const d = hurt(p.t, p.d); p.t.suppressed = true; S.stats.hitExposed[p.side]++;
-      log('fire', p.nm + '命中暴露的' + uname(p.t) + '：' + (d ? '損失 ' + d + ' 點兵力，' : '') + '這回合被壓制。', [p.t.k], 'suppress', { t: p.type, side: p.side, k: p.t.k }); died(p.t);
+      const d = hurt(p.t, p.d); p.all.forEach(e => { e.suppressed = true; }); S.stats.hitExposed[p.side]++;
+      log('fire', p.nm + '命中暴露的' + uname(p.t) + '：' + (d ? '損失 ' + d + ' 點兵力，' : '') + (p.all.length > 1 ? '同一格的 ' + p.all.length + ' 個單位這回合都被壓制（擠在一起更怕火力）。' : '這回合被壓制（攻防都減半、最多走一格）。'), [p.t.k], 'suppress', { t: p.type, side: p.side, k: p.t.k }); died(p.t);
     });
 
     // 四、移動
@@ -213,6 +257,7 @@ function makeGame(MAP) {
       const o = O[side].units[id], u = byId(id); if (!u || u.side !== side) continue;
       if ((o.type === 'move' || o.type === 'road') && !u.off && Array.isArray(o.path) && o.path.length)
         movers.push({ u, path: o.path.slice(0, o.type === 'road' ? TYPES[u.type].road : 3), i: 0, mode: o.type === 'road' ? 'road' : 'normal', mp: TYPES[u.type].mp, rc: TYPES[u.type].road, done: false });
+      if (o.type === 'attack' && !u.off && Array.isArray(o.path) && o.path.length) movers.push({ u, path: o.path.slice(0, 3), i: 0, mode: 'normal', mp: TYPES[u.type].mp, rc: 0, done: false, atk: true });
       if (o.type === 'ford' && !u.off) { const f = canFord(S, u).find(x => x.link === o.link); if (f) movers.push({ u, path: [f.to], i: 0, mode: 'ford', mp: 2, done: false }); }
     }
     movers.sort((a, b) => a.path.length - b.path.length || (a.u.side === 'blue' ? -1 : 1));
@@ -239,61 +284,78 @@ function makeGame(MAP) {
           }
           const occ = unitsAt(S, nx);
           if (occ.length && occ[0].side !== u.side) { m.done = true; log('stop', uname(u) + '前進時遇到' + uname(occ[0]) + '，停在' + hexName(u.k) + '。', [u.k]); continue; }
-          if (occ.length >= STACK) { if (m.mode === 'normal') m.mp += enterCost(nx); if (m.mode === 'road') m.rc += roadCost(nx); m.full = nx; continue; }
-          u.k = nx; m.i++; u.moved = true; moved.add(m); prog = true;
+          if (occ.length >= STACK && (m.i >= m.path.length - 1 || m.mode === 'ford')) { if (m.mode === 'normal') m.mp += enterCost(nx); if (m.mode === 'road') m.rc += roadCost(nx); m.full = nx; continue; }       // 終點站滿就等；只是路過則可以穿過去
+          (m.hist = m.hist || [u.k]).push(nx); u.k = nx; m.i++; u.moved = true; moved.add(m); prog = true;
           if (m.mode === 'road') u.nx = '走大路';
           if (m.mode !== 'ford' && m.i < m.path.length && contact(S, nx, u.side)) { m.done = true; m.met = true; }
           if (m.mode === 'ford') { u.nx = '正在渡河'; log('ford', uname(u) + '渡河到' + hexName(nx) + '，渡河時位置暴露。', [nx], 'ford'); m.done = true; }
         }
       }
     }
+    // 路過時剛好卡在站滿的格子（例如接敵被迫停下）：退回上一格，維持一格最多兩個單位
+    for (let g = 0; g < 8; g++) { let fixed = false;
+      for (const m of movers) { const u = m.u; if (u.str <= 0 || !m.hist || m.hist.length < 2 || m.hist[m.hist.length - 1] !== u.k) continue;
+        if (unitsAt(S, u.k).filter(e => e.side === u.side).length > STACK) { m.hist.pop(); u.k = m.hist[m.hist.length - 1]; m.met = false; m.back = true; fixed = true; } }
+      if (!fixed) break; }
+    movers.forEach(m => { if (m.back && m.u.str > 0) log('stop', uname(m.u) + '前面的格子站滿了，停在' + hexName(m.u.k) + '。', [m.u.k]); });
     movers.forEach(m => { if (!m.done && m.i < m.path.length && m.full && m.u.str > 0) log('stop', uname(m.u) + '要去的' + hexName(m.full) + '已經站滿（一格最多兩個單位），停在' + hexName(m.u.k) + '。', [m.u.k]); });
     movers.forEach(m => { if (m.met && m.u.str > 0) log('stop', uname(m.u) + '在' + hexName(m.u.k) + '接敵，必須停下。', [m.u.k], 'zoc'); });
     movers.forEach(m => { if (m.mode === 'road' && m.i > 0) log('move', uname(m.u) + '走大路趕到' + hexName(m.u.k) + '，速度快但位置暴露。', [m.u.k], 'exposed'); });
     // 空降
     for (const id of Object.keys(O.red.units)) {
       const o = O.red.units[id], u = byId(id); if (!u || o.type !== 'land' || !u.off || u.type !== 'air') continue;
-      if (S.turn < 2 || !land(o.target) || inAD(S, 'blue', o.target) || !room(S, o.target, 'red')) { log('stop', '紅軍空降取消：降落點不能使用。', H[o.target] ? [o.target] : []); continue; }
+      if (!land(o.target) || inAD(S, 'blue', o.target) || !room(S, o.target, 'red')) { log('stop', '紅軍空降取消：降落點不能使用。', H[o.target] ? [o.target] : []); continue; }
       u.off = false; u.k = o.target; u.nx = '剛空降'; u.moved = true;
       log('land', uname(u) + '空降在' + hexName(u.k) + '，落地時位置暴露。', [u.k], 'exposed', { t: 'drop', k: u.k, id: u.id });
     }
 
-    // 五、交戰
-    const atks = [];
+    // 五、交戰：打同一格的部隊合併計算，比的是「攻方戰力總和 ÷ 守方戰力總和」
+    const groups = {};
     for (const side of ['blue', 'red']) for (const id of Object.keys(O[side].units)) {
       const o = O[side].units[id], u = byId(id); if (!u || u.side !== side || o.type !== 'attack' || u.off) continue;
-      if (u.suppressed) { log('stop', uname(u) + '被壓制，這回合無法攻擊。', [u.k], 'suppress'); continue; }
-      const viaFord = !steps(S, u.k, 'normal').some(s => s.to === o.target);
-      if (viaFord && !(side === 'red' && canFord(S, u).some(f => f.to === o.target))) continue;
+      const via = adjVia(S, u, o.target);
+      if (!via) { log('stop', uname(u) + '沒能推進到' + hexName(o.target) + '旁邊，這回合來不及攻擊。', [u.k]); continue; }
       u.nx = '發起攻擊';
-      const ds = unitsAt(S, o.target).filter(e => e.side !== side).sort((x, y) => y.str - x.str);
-      if (!ds.length) { log('miss', uname(u) + '攻擊' + hexName(o.target) + '，但對方已經不在那裡。', [o.target]); continue; }
-      atks.push({ u, d: ds[0], ds, t: o.target, viaFord });
+      if (!unitsAt(S, o.target).some(e => e.side !== side)) { log('miss', uname(u) + '攻擊' + hexName(o.target) + '，但對方已經不在那裡。', [o.target]); continue; }
+      const key = side + '|' + o.target; (groups[key] = groups[key] || { side, t: o.target, as: [] }).as.push({ u, via, hold: !!o.hold });
     }
-    const pool = {}, left = {}, back = new Map();
-    for (const a of atks) {
-      const T = TYPES[a.u.type]; let mod = 1; const why = [];
-      if (cover(a.t)) { mod *= 0.5; why.push('目標有地形掩蔽'); }
-      if (T.townHalf && urban(a.t)) { mod *= 0.5; why.push('裝甲不利市區'); }
-      if (T.armor && H[a.t].t === 'open') { mod *= 1.5; why.push('裝甲衝擊開闊地'); }
-      if (a.viaFord) { mod *= 0.5; why.push('隔河強渡'); }
-      if (a.d.suppressed) { mod *= 2; why.push('目標被壓制'); }
-      const ctr = a.u.side === 'blue' && farFromBase(S, a.t);
-      if (ctr) { mod *= 1.5; why.push('逆襲'); S.stats.counter++; }
-      if (left[a.t] === undefined) left[a.t] = a.ds.reduce((n, e) => n + e.str, 0);
-      const x = Math.min(roll(T.atk, mod), left[a.t]); left[a.t] -= x; pool[a.t] = (pool[a.t] || 0) + x; a.x = x; a.why = why; a.ctr = ctr;
-      const rf = a.ds.find(e => !e.suppressed); a.rf = rf;
-      if (rf) { a.amb = H[a.t].t === 'city'; a.back = roll(TYPES[rf.type].atk * (S.rf || 1), a.amb ? 1.5 : 1); back.set(a.u, (back.get(a.u) || 0) + a.back); } else a.back = 0;
+    const results = [];
+    for (const g of Object.values(groups)) {
+      const st = strength(S, g.side, g.t, g.as); let idx = column(st.A / st.D); const d = rnd(S); if (d < 1 / 6) idx--; else if (d > 5 / 6) idx++; idx = Math.max(0, Math.min(5, idx));
+      const R = CRT[idx], amb = H[g.t].t === 'city' && idx <= 3, ctr = g.side === 'blue' && farFromBase(S, g.t); if (ctr) S.stats.counter++;
+      results.push({ g, st, idx, R, amb, ctr, al: R.a + (amb ? 1 : 0), ds: unitsAt(S, g.t).filter(e => e.side !== g.side) });
     }
-    for (const a of atks) {
-      log('attack', uname(a.u) + '攻擊' + hexName(a.t) + '的' + a.ds.map(uname).join('、') + (a.why.length ? '（' + a.why.join('、') + '）' : '') + '：造成 ' + a.x + ' 點損失'
-        + (!a.rf ? '，對方被壓制無法還擊。' : '，自己被' + (a.amb ? '巷戰伏擊' : '還擊') + '損失 ' + Math.min(a.back, a.u.str) + ' 點。'), [a.u.k, a.t], a.ctr ? 'counter' : (a.amb ? 'city' : (a.d.suppressed ? 'assault' : (cover(a.t) ? 'cover' : null))));
+    const hitU = new Set(), retreated = new Set();
+    for (const r of results) {
+      const g = r.g; let dl = 0, al = 0;
+      for (let i = 0; i < r.R.d; i++) { const e = r.ds.filter(x => x.str > 0).sort((x, y) => y.str - x.str)[0]; if (!e) break; dl += hurt(e, 1); hitU.add(e); }
+      const as = g.as.slice().sort((x, y) => TYPES[y.u.type].atk - TYPES[x.u.type].atk);
+      for (let i = 0; i < r.al; i++) { const a = as.filter(x => x.u.str > 0)[i % Math.max(1, as.filter(x => x.u.str > 0).length)]; if (!a) break; al += hurt(a.u, 1); hitU.add(a.u); }
+      r.dl = dl; r.alDone = al;
+      log('attack', g.as.map(a => uname(a.u)).join('、') + (g.as.length > 1 ? '合力' : '') + '攻擊' + hexName(g.t) + '的' + r.ds.map(uname).join('、')
+        + '：攻方戰力 ' + fmt1(r.st.A) + '，守方戰力 ' + fmt1(r.st.D) + '（' + ratioText(r.st.A / r.st.D) + (r.st.why.length ? '；' + r.st.why.join('、') : '') + '）。結果「' + r.R.name + '」：守方損失 ' + dl + ' 點，攻方' + (r.amb ? '遭巷戰伏擊' : '') + '損失 ' + al + ' 點' + (r.R.r ? '，守方被迫後撤。' : '。'),
+        g.as.map(a => a.u.k).concat([g.t]), r.ctr ? 'counter' : (r.amb ? 'city' : (r.ds.some(e => e.suppressed) ? 'assault' : (cover(g.t) ? 'cover' : 'odds'))));
     }
-    const hitU = new Set();
-    Object.keys(pool).forEach(t => { let p = pool[t]; const ds = atks.find(a => a.t === t).ds; for (const e of ds) { if (p <= 0) break; p -= hurt(e, p); hitU.add(e); } });
-    back.forEach((x, u) => { hurt(u, x); hitU.add(u); });
     hitU.forEach(u => died(u));
-    Object.keys(pool).forEach(t => { if (!unitsAt(S, t).length) log('take', hexName(t) + '的守軍已經被擊潰，這一格空出來了。', [t]); });
+    // 守方後撤：往沒有接敵、靠近自己後方的鄰格退；無路可退就再損失一點
+    for (const r of results) {
+      if (!r.R.r) continue; const foes = r.g.as.map(a => a.u.k);
+      for (const e of r.ds) {
+        if (e.str <= 0 || e.k !== r.g.t) continue;
+        const base = e.side === 'red' ? SITE.beach : SITE.tkN;
+        const c = steps(S, e.k, 'normal').map(x => x.to).filter(k => room(S, k, e.side) && !foes.includes(k))
+          .map(k => ({ k, v: (contact(S, k, e.side) ? 0 : 3) + (cover(k) ? 1 : 0) + Math.min(...foes.map(f => dist(f, k))) * 0.5 - dist(k, base) * 0.2 })).sort((x, y) => y.v - x.v)[0];
+        if (!c) { hurt(e, 1); log('stop', uname(e) + '無路可退，再損失 1 點兵力。', [e.k]); died(e); continue; }
+        e.k = c.k; e.nx = '被迫後撤'; retreated.add(e); log('retreat', uname(e) + '被逼退，後撤到' + hexName(c.k) + '。', [c.k], 'retreat');
+      }
+    }
+    // 攻方前進：守軍被趕走或被擊潰，攻擊力最強的攻方單位直接占領那一格
+    for (const r of results) {
+      if (unitsAt(S, r.g.t).length) continue;
+      const a = r.g.as.filter(x => x.u.str > 0 && x.via === 'land' && !x.hold && !retreated.has(x.u) && adjVia(S, x.u, r.g.t) === 'land').sort((x, y) => TYPES[y.u.type].atk - TYPES[x.u.type].atk)[0];
+      if (!a) { log('take', hexName(r.g.t) + '的守軍已經離開，這一格空出來了。', [r.g.t]); continue; }
+      a.u.k = r.g.t; a.u.nx = '攻占後前進'; a.u.moved = true; log('take', uname(a.u) + '乘勝前進，占領' + hexName(r.g.t) + '。', [r.g.t], 'advance');
+    }
 
     // 六、工兵作業
     for (const side of ['blue', 'red']) for (const id of Object.keys(O[side].units)) {
@@ -325,18 +387,29 @@ function makeGame(MAP) {
       if (!EXITS.includes(u.k)) continue;
       u.out = true; S.exited++; log('exit', uname(u) + '從' + hexName(u.k) + '突破，往台北市區前進（已有 ' + S.exited + ' 個單位突破，滿 ' + EXIT_NEED + ' 個紅軍就獲勝）。', [u.k], 'exit');
     }
-    if (S.control[SITE.port] === 'red') S.portHeld++; else S.portHeld = 0;
-    if (S.portHeld >= 2 && S.portHeld < S.portTurns && S.reinf < 4) {
+    // 港口要「能用」才算數：紅軍占著，而且緊鄰港口的格子沒有藍軍（對方貼在旁邊，船就卸不了貨）
+    const contested = S.contest > 0 && alive(S, 'blue').some(e => H[e.k].bank === H[SITE.port].bank && dist(e.k, SITE.port) <= S.contest);
+    if (S.control[SITE.port] !== 'red') S.portHeld = 0; else if (!contested) S.portHeld++;
+    else log('port', '紅軍占著台北港，但港口 ' + S.contest + ' 格內還有藍軍，船卸不了貨，這回合不計入回合數。', [SITE.port], 'contest');
+    // 藍軍增援：後方的預備隊依時程抵達關渡大橋東端一帶
+    const due = (S.blueReinf || []).filter(x => x[0] === S.turn);
+    if (due.length) {
+      const spots = [SITE.gdE].concat(nbrs(SITE.gdE)).filter(k => land(k) && H[k].bank === H[SITE.gdE].bank), got = [];
+      due.forEach(([, type, label]) => { const k = spots.find(x => room(S, x, 'blue')); if (!k) return; got.push(label);
+        S.units.push({ id: 'b' + S.units.length, side: 'blue', type, k, label, str: TYPES[type].str, exposed: false, suppressed: false, off: false, why: '' }); });
+      if (got.length) log('reinf', '藍軍增援抵達：' + got.join('、') + '從後方趕到關渡大橋東端一帶。', [SITE.gdE], 'reserve');
+    }
+    if (S.control[SITE.port] === 'red' && !contested && S.portHeld >= 2 && S.portHeld < S.portTurns && S.reinf < 4) {
       const spot = [SITE.port].concat(nbrs(SITE.port)).find(k => land(k) && room(S, k, 'red'));
       if (spot) {
         S.reinf++; S.units.push({ id: 'r' + S.units.length, side: 'red', type: 'heavy', k: spot, label: '重裝' + '一二三四'[S.reinf - 1] + '營', str: TYPES.heavy.str, exposed: true, suppressed: false, off: false, why: '剛下船' });
         log('reinf', '紅軍重裝營從台北港上岸（第 ' + S.reinf + ' 個）。只要港口還在紅軍手上，後續兵力就會一直進來。', [spot], 'port');
       }
     }
-    if (S.portHeld > 0 && S.portHeld < S.portTurns) log('port', '紅軍已連續 ' + S.portHeld + ' 回合控制台北港（滿 ' + S.portTurns + ' 回合就獲勝）。', [SITE.port]);
+    if (S.control[SITE.port] === 'red' && !contested && S.portHeld > 0 && S.portHeld < S.portTurns) log('port', '紅軍已經使用台北港 ' + S.portHeld + ' 回合（滿 ' + S.portTurns + ' 回合就獲勝）。', [SITE.port]);
     S.stats.hist.push({ turn: S.turn, port: S.portHeld, keys: score(S), lossR: S.stats.loss.red, lossB: S.stats.loss.blue });
     if (S.exited >= EXIT_NEED) S.over = { winner: 'red', how: 'exit', why: '紅軍有 ' + S.exited + ' 個單位突破防線，往台北市區前進。', turn: S.turn };
-    else if (S.portHeld >= S.portTurns) S.over = { winner: 'red', how: 'port', why: '紅軍連續 ' + S.portTurns + ' 回合控制台北港，後續兵力源源不絕上岸，藍軍已經無法逆轉。', turn: S.turn };
+    else if (S.portHeld >= S.portTurns) S.over = { winner: 'red', how: 'port', why: '紅軍占領並使用台北港滿 ' + S.portTurns + ' 回合，後續兵力源源不絕上岸，藍軍已經無法逆轉。', turn: S.turn };
     else if (S.control[SITE.tkN] === 'red' && S.control[SITE.gdE] === 'red') S.over = { winner: 'red', how: 'bridge', why: '紅軍同時控制兩座橋的北岸橋頭，淡水一帶的藍軍被前後包圍。', turn: S.turn };
     else if (!S.units.some(u => u.side === 'red' && u.str > 0 && !u.out)) S.over = { winner: 'blue', how: 'wipe', why: '紅軍已無可用兵力。', turn: S.turn };
     else if (S.turn >= TURNS) S.over = { winner: 'blue', how: 'time', why: '藍軍撐過 ' + TURNS + ' 回合，紅軍沒有在時限內達成任何一個目標。', turn: S.turn };
@@ -346,7 +419,7 @@ function makeGame(MAP) {
   }
 
   return { MAP, H, K, P, LINKS, SITE, OBJ, TYPES, SIDE, EXITS, EXIT_NEED, roadCost, urban, PORT_TURNS, STACK, TURNS, RANGE, ADR, unitsAt, room, other, nbrs, dist, land, cover, steps, options, canFord, enterCost,
-    newState, resolve, emptyOrders, alive, unitAt, score, engLinks, contact, anchors, inAD, inFireRange, farFromBase, hexName, uname, linkBetween, rnd };
+    newState, resolve, emptyOrders, estimate, strength, adjVia, CRT, alive, unitAt, score, engLinks, contact, anchors, inAD, inFireRange, farFromBase, hexName, uname, linkBetween, rnd };
 }
 root.makeGame = makeGame;
 if (typeof module !== 'undefined') module.exports = { makeGame };
