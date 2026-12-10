@@ -1,5 +1,6 @@
 .hx{fill:transparent;stroke:#1b2a37;stroke-opacity:.55;stroke-width:1.6}
-.hx.d3{stroke:#fff;stroke-opacity:.42;stroke-width:1.8}
+.hx.d3{stroke:#fff;stroke-opacity:.8;stroke-width:2}
+.hxc{fill:none;stroke:#0b1620;stroke-opacity:.5;stroke-width:5.5;pointer-events:none}
 .hx.d3.t-void{fill:#000;fill-opacity:.22;stroke:none}
 .hx.t-hill{fill:#5a3d12;fill-opacity:.16}
 .hx.t-town{fill:url(#pt-town);fill-opacity:.92;stroke:#2b2b2b;stroke-opacity:.9;stroke-width:3}
@@ -66,3 +67,6 @@ text{font-family:"Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif;po
 .rt .arr{stroke-width:5px}.rt .arr.cs{stroke-width:9px}
 .rt.on .arr{stroke-width:11px}.rt.on .arr.cs{stroke-width:18px}
 .atkn rect{fill:#ff2a1f;stroke:#fff;stroke-width:2}.atkn text{fill:#fff;font-size:15px;font-weight:800;text-anchor:middle}
+.exhx{fill:url(#pt-exit);stroke:#fff;stroke-width:9;pointer-events:none}
+.exhx2{fill:none;stroke:#e0101a;stroke-width:5;stroke-dasharray:16 9;pointer-events:none}
+.exw{fill:#fff;font-size:24px;font-weight:800;text-anchor:middle;paint-order:stroke;stroke:#a00010;stroke-width:6px;pointer-events:none}

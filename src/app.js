@@ -249,12 +249,13 @@ function mapLayers(flat) {
   let s = '<defs>' + ['move:#00b86b', 'road:#e0b000', 'atk:#ff2a1f', 'ford:#0d8fe0'].map(x => { const [n, c] = x.split(':'); return '<marker id="ah-' + n + '" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="' + c + '"/></marker>'; }).join('')
     + '<pattern id="pt-town" width="24" height="24" patternUnits="userSpaceOnUse"><rect width="24" height="24" fill="#e4dfd6"/><rect x="2" y="2" width="9" height="9" fill="#6b6661"/><rect x="13" y="2" width="9" height="6" fill="#8d8781"/><rect x="2" y="13" width="6" height="9" fill="#8d8781"/><rect x="10" y="13" width="12" height="9" fill="#57534f"/></pattern>'
     + '<pattern id="pt-city" width="16" height="16" patternUnits="userSpaceOnUse"><rect width="16" height="16" fill="#cfc6b8"/><rect x="1" y="1" width="6" height="6" fill="#4f4a45"/><rect x="9" y="1" width="6" height="6" fill="#6a625b"/><rect x="1" y="9" width="6" height="6" fill="#6a625b"/><rect x="9" y="9" width="6" height="6" fill="#3f3b37"/></pattern>'
-    + '<pattern id="pt-port" width="14" height="14" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="14" height="14" fill="#cfe0f2"/><rect width="6" height="14" fill="#5d8fc9"/></pattern></defs>';
+    + '<pattern id="pt-port" width="14" height="14" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="14" height="14" fill="#cfe0f2"/><rect width="6" height="14" fill="#5d8fc9"/></pattern><pattern id="pt-exit" width="18" height="18" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="18" height="18" fill="#ff2a1f" fill-opacity=".16"/><rect width="7" height="18" fill="#ff2a1f" fill-opacity=".5"/></pattern></defs>';
   if (flat) s += '<image href="' + MAP.img + '" x="0" y="0" width="' + MAP.imgW + '" height="' + MAP.imgH + '"/>';
   const plan = st.view === 'plan', sel = plan && st.sel && S.units.find(x => x.id === st.sel);
   const op = sel ? G.options(S, sel) : null, landing = plan && st.pend && st.pend.kind === 'land' && sel ? G.options(S, sel).land : null;
   const sup = plan && st.pend && st.pend.kind === 'sup' ? st.pend.type : null;
   let top = '';
+  if (!flat) for (const h of MAP.hexes) { if (h.t === 'water' || h.t === 'void') continue; s += '<polygon class="hxc" points="' + hexPts(G.K(h.c, h.r)) + '"/>'; }       // 立體地圖：白色格線底下先墊一道深色，淺色的市區地面上才看得見
   for (const h of MAP.hexes) {
     const k = G.K(h.c, h.r); if (h.t === 'water') continue;
     let cls = flat ? 'hx t-' + h.t : 'hx d3' + (h.t === 'void' ? ' t-void' : ''), on = false;
@@ -283,7 +284,7 @@ function mapLayers(flat) {
   for (const o of OBJ) { const vs = G.VP_SITE.find(v => v[0] === o.k); if (!vs) continue; const [x, y] = ctr(o.k), t = '每回合 +' + vs[2];
     s += '<g class="obj c-' + S.control[o.k] + '"><rect x="' + (x - 30) + '" y="' + (y - 53) + '" width="60" height="22" rx="6"/><text x="' + x + '" y="' + (y - 36) + '">' + t + '</text></g>'; }
   if (flat) for (const h of MAP.hexes) { if (!h.name || h.t === 'water') continue; const [x, y] = ctr(G.K(h.c, h.r)); s += '<text class="pn" x="' + x + '" y="' + (y + 49) + '">' + esc(h.name) + '</text>'; }
-  if (flat) for (const e of G.EXITS) { const [x, y] = ctr(e); s += '<text class="pn exit" x="' + (x - 4) + '" y="' + (y - 34) + '">往台北 ➜</text>'; }
+  for (const e of G.EXITS) { const [x, y] = ctr(e); s += '<polygon class="exhx" points="' + hexPts(e) + '"/><polygon class="exhx2" points="' + hexPts(e) + '"/>' + (flat ? '<text class="pn exit" x="' + x + '" y="' + (y - 34) + '">突破口 ➜ 往台北</text>' : '<text class="exw" x="' + x + '" y="' + (y + 46) + '">突破口</text>'); }       // 突破口：紅軍單位走到這一格就算往台北突破
   if (plan) s += orderMarks(ord(), st.side, S);
   if ((st.view === 'result' || st.view === 'over' || st.view === 'host') && st.lastO && !(st.view === 'host' && net.phase === 'plan')) { const fp = {}; (st.before || []).forEach(b => { fp[b.id] = b.k; }); s += '<g class="past">' + orderMarks(st.lastO.blue, 'blue', S, fp) + orderMarks(st.lastO.red, 'red', S, fp) + '</g>'; }
   if (!flat) return s;
@@ -317,13 +318,14 @@ function drawMap() {
     const ph = st.fxQueue ? V3.play(st.fxQueue) : null;       // 先排動畫（回傳火力階段多長），棋子等火力打完才開始移動
     V3.setUnits(unitSlots(), !!st.fxQueue, ph ? ph.fireEnd : 0); V3.setGhosts(ghostList()); V3.setLinks(S.links);
     const seenN = {}, lb = MAP.hexes.filter(h => h.name && h.t !== 'water' && !seenN[h.name] && (seenN[h.name] = 1)).map(h => { const c = ctr(G.K(h.c, h.r)); return { text: h.name, x: c[0], y: c[1] }; });
-    for (const e of G.EXITS) { const c = ctr(e); lb.push({ text: '往台北 ➜', x: c[0], y: c[1] - 70, big: true, color: '#b00020', up: 0.5 }); }
+    for (const e of G.EXITS) { const c = ctr(e); lb.push({ text: '突破口 ➜ 往台北（每個單位 +' + G.VP_EXIT + ' 分）', x: c[0], y: c[1] - 70, big: true, dark: true, color: '#ffd0d0', up: 0.95 }); }
     lb.push({ text: '台61線', x: MAP.roadlines[0].pts[20][0], y: MAP.roadlines[0].pts[20][1] - 40, color: '#7a4a00' });
     for (const l of Object.values(LINKS)) { const a = ctr(l.a), b = ctr(l.b), L = S.links[l.id];
       if (l.type === 'ford') lb.push({ text: '渡河點', x: (a[0] + b[0]) / 2, y: (a[1] + b[1]) / 2 - 40, color: '#0b4f86' });
       else lb.push({ text: l.name + (L.state === 'blocked' ? '（阻絕）' : L.state === 'blown' ? '（已炸毀）' : (L.primed ? '（已備爆破）' : '')), x: (a[0] + b[0]) / 2, y: (a[1] + b[1]) / 2 - 42 - (l.id === 'tamkang' ? 30 : 0), big: true, dark: true, color: L.state === 'blown' ? '#ff8a80' : (L.state === 'blocked' ? '#ffb347' : (L.primed ? '#ffd866' : '#ffffff')), up: l.id === 'tamkang' ? 1.25 : (l.type === 'bridge' ? 0.55 : 0.3) }); }
     // 戰場外的地名（只是讓人認得出方位）
-    for (const [t, e, n] of [['台北市區', 302464, 2772524], ['士林', 302954, 2776181], ['天母', 303449, 2778620], ['社子島', 299419, 2777497], ['新莊', 295410, 2769840], ['板橋', 296730, 2767408], ['基隆河', 301100, 2775500], ['淡水河', 299900, 2773600]]) lb.push({ text: t, x: (e - MAP.geo.e0) / MAP.geo.mpp, y: (MAP.geo.n1 - n) / MAP.geo.mpp, color: /河$/.test(t) ? '#0b4f86' : '#3a4650' });
+    for (const [t, e, n] of [['台北市區', 303700, 2772600], ['士林', 302954, 2776181], ['天母', 303449, 2778620], ['社子島', 299419, 2777497], ['新莊', 295410, 2769840], ['板橋', 296730, 2767408], ['基隆河', 301100, 2775500], ['淡水河', 299900, 2773600]]) lb.push({ text: t, x: (e - MAP.geo.e0) / MAP.geo.mpp, y: (MAP.geo.n1 - n) / MAP.geo.mpp, color: /河$/.test(t) ? '#0b4f86' : '#3a4650' });
+    for (const [t, e, n, up] of [['總統府', 301655, 2770306, 1.02], ['中正紀念堂', 302666, 2769711, 0.86], ['龍山寺', 300445, 2769991, 0.48], ['北門', 301591, 2771169, 0.44], ['台北車站', 302166, 2771172, 0.62], ['圓山大飯店', 303081, 2774576, 0.46], ['國父紀念館', 305050, 2770400, 0.52], ['台北101', 305500, 2769600, 1.5]]) lb.push({ text: t, x: (e - MAP.geo.e0) / MAP.geo.mpp, y: (MAP.geo.n1 - n) / MAP.geo.mpp, small: true, color: '#5a2a10', up, dz: 0 });       // 名字浮在地標正上方       // 小地標的名字
     V3.setLabels(lb); V3.resize();
     st.fxQueue = null; if (ph) phaseWatch();
   } else { svg.innerHTML = mapLayers(true); st.fxQueue = null; }

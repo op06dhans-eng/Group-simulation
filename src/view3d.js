@@ -6,7 +6,7 @@ function make3D(el, MAP, cb) {
   let renderer;
   try { renderer = new T.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' }); } catch (e) { return null; }
   renderer.setPixelRatio(Math.min(2, root.devicePixelRatio || 1));
-  renderer.shadowMap.enabled = true; renderer.shadowMap.type = T.PCFSoftShadowMap;
+  renderer.shadowMap.enabled = true; renderer.shadowMap.type = T.PCFSoftShadowMap; renderer.shadowMap.autoUpdate = false;       // 影子只在場景真的有變動時重算；只有雲在飄的畫面不重算，比較省
   el.appendChild(renderer.domElement);
   const UM = 1250, EX = 1.9;                               // 一個單位 = 1250 公尺；高度誇張倍數
   const W = MAP.imgW / 100, D = MAP.imgH / 100, hm = MAP.hm2, SP = hm.span / UM;
@@ -97,6 +97,36 @@ function make3D(el, MAP, cb) {
       L.push([0.12, 0.035, 0.09, '#c9c2b6', x, y + 0.018, z + 0.1], [0.13, 0.01, 0.1, '#b9785e', x, y + 0.04, z + 0.1], [0.05, 0.34, 0.05, '#cdb9a4', x - 0.02, y + 0.17, z - 0.05], [0.03, 0.05, 0.03, '#b7a48f', x - 0.02, y + 0.365, z - 0.05], [0.055, 0.22, 0.055, '#9fb3c4', x + 0.09, y + 0.11, z - 0.02], [0.05, 0.18, 0.05, '#d9d3c7', x - 0.11, y + 0.09, z + 0.0]); }
     scene.add(merged(L));
   }
+  // 可愛風的小地標：比實際大好幾倍、顏色鮮明的積木造型，讓人一眼認得出台北市區
+  const LMK = [geoXZ(303081, 2774576).concat([0.2]), geoXZ(302166, 2771172).concat([0.2])];       // 地標周圍不放背景樓房
+  {
+    const cone = (parent, r, h, seg, c, x, y, z, rot) => { const m = new T.Mesh(new T.ConeGeometry(r, h, seg), LAM(c)); m.position.set(x, y, z); m.rotation.y = rot || 0; m.castShadow = true; parent.add(m); return m; };
+    const put = (e, n, r, build, k) => { k = k || 1.7; const [x, z] = geoXZ(e, n), g = new T.Group(); g.position.set(x, heightAt(x, z), z); g.scale.setScalar(k); build(g); scene.add(g); LMK.push([x, z, r * k]); };
+    const WHITE = 0xf6f2e8, BRICK = 0xb8442f, LAWN = 0xa9cc8f;
+    put(301655, 2770306, 0.25, g => {       // 總統府：紅磚長樓、白色橫帶、中央高塔
+      box(g, 0.4, 0.012, 0.18, LAWN, 0, 0.006, 0); box(g, 0.3, 0.075, 0.085, BRICK, 0, 0.05, 0); box(g, 0.31, 0.012, 0.09, WHITE, 0, 0.032, 0); box(g, 0.31, 0.012, 0.09, WHITE, 0, 0.07, 0);
+      for (const sx of [-0.145, 0.145]) { box(g, 0.05, 0.1, 0.1, BRICK, sx, 0.062, 0); box(g, 0.056, 0.012, 0.106, WHITE, sx, 0.114, 0); }
+      box(g, 0.07, 0.11, 0.1, BRICK, 0, 0.067, 0.004); box(g, 0.076, 0.012, 0.106, WHITE, 0, 0.124, 0.004);
+      box(g, 0.046, 0.2, 0.046, BRICK, 0, 0.22, 0); box(g, 0.052, 0.012, 0.052, WHITE, 0, 0.2, 0); box(g, 0.052, 0.012, 0.052, WHITE, 0, 0.27, 0); box(g, 0.036, 0.04, 0.036, WHITE, 0, 0.34, 0);
+      cone(g, 0.032, 0.05, 4, 0x5f6f68, 0, 0.385, 0, Math.PI / 4); box(g, 0.005, 0.07, 0.005, 0xffffff, 0, 0.44, 0); box(g, 0.034, 0.022, 0.004, 0xd8202a, 0.019, 0.462, 0); });
+    put(302666, 2769711, 0.27, g => {       // 中正紀念堂：白色堂體、藍色八角屋頂，前面一座牌樓
+      box(g, 0.42, 0.012, 0.36, LAWN, 0, 0.006, 0.03); box(g, 0.25, 0.03, 0.25, WHITE, 0, 0.027, 0); box(g, 0.21, 0.03, 0.21, WHITE, 0, 0.057, 0); box(g, 0.06, 0.05, 0.08, 0xe6e0d2, 0, 0.03, 0.15);
+      box(g, 0.15, 0.15, 0.15, 0xfbf9f3, 0, 0.147, 0); box(g, 0.045, 0.09, 0.006, 0x8a2a22, 0, 0.118, 0.077); cone(g, 0.14, 0.12, 8, 0x2350a8, 0, 0.282, 0, Math.PI / 8); cone(g, 0.022, 0.045, 8, 0xe0a030, 0, 0.355, 0);
+      for (const sx of [-0.06, 0.06]) box(g, 0.022, 0.075, 0.022, WHITE, sx, 0.05, 0.26); box(g, 0.18, 0.016, 0.04, 0x2350a8, 0, 0.094, 0.26); box(g, 0.09, 0.014, 0.034, 0x2350a8, 0, 0.11, 0.26); });
+    put(300445, 2769991, 0.2, g => {       // 艋舺龍山寺：紅牆、兩層橘金色屋簷、翹起的簷角
+      box(g, 0.28, 0.012, 0.24, 0xd9cdb8, 0, 0.006, 0.02); box(g, 0.2, 0.05, 0.13, 0xc23b2c, 0, 0.037, 0); box(g, 0.24, 0.014, 0.17, 0xe2892b, 0, 0.069, 0); box(g, 0.13, 0.035, 0.09, 0xc23b2c, 0, 0.093, 0); box(g, 0.17, 0.014, 0.12, 0xe2892b, 0, 0.117, 0); box(g, 0.1, 0.014, 0.022, 0x2f8f6a, 0, 0.131, 0);
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) { box(g, 0.022, 0.022, 0.022, 0xf2c230, sx * 0.118, 0.082, sz * 0.083); box(g, 0.018, 0.02, 0.018, 0xf2c230, sx * 0.083, 0.13, sz * 0.058); }
+      box(g, 0.12, 0.035, 0.04, 0xc23b2c, 0, 0.03, 0.115); box(g, 0.15, 0.012, 0.06, 0xe2892b, 0, 0.054, 0.115); box(g, 0.022, 0.022, 0.022, 0x8a6a2a, 0, 0.023, 0.08); });
+    put(301591, 2771169, 0.13, g => {       // 北門：紅色城門、深色門洞、灰綠屋頂
+      box(g, 0.12, 0.07, 0.085, BRICK, 0, 0.035, 0); box(g, 0.034, 0.048, 0.088, 0x3a2a22, 0, 0.024, 0); box(g, 0.14, 0.012, 0.105, 0x6f7f78, 0, 0.076, 0); const c = cone(g, 0.07, 0.04, 4, 0x6f7f78, 0, 0.102, 0, Math.PI / 4); c.scale.set(1.3, 1, 0.95); });
+    put(305050, 2770400, 0.25, g => {       // 國父紀念館：一大片翹起的黃色屋頂（實際位置在地圖東緣外一公里多，往西挪進來）
+      box(g, 0.36, 0.012, 0.32, LAWN, 0, 0.006, 0); box(g, 0.2, 0.07, 0.2, 0xe8e1d2, 0, 0.047, 0); for (let i = -2; i <= 2; i++) box(g, 0.012, 0.07, 0.012, 0xcfc6b4, i * 0.045, 0.047, 0.106);
+      box(g, 0.28, 0.012, 0.28, 0xe9a23b, 0, 0.088, 0); cone(g, 0.185, 0.08, 4, 0xe9a23b, 0, 0.134, 0, Math.PI / 4); box(g, 0.08, 0.03, 0.04, 0xe9a23b, 0, 0.106, 0.15); });
+    put(305500, 2769600, 0.17, g => {       // 台北101：一節一節往上、每節上緣外翻的綠色高塔（同樣往西挪進地圖）
+      box(g, 0.15, 0.05, 0.15, 0x9fb7b3, 0, 0.025, 0); box(g, 0.08, 0.1, 0.08, 0x3f9e98, 0, 0.1, 0); let y = 0.15;
+      for (let i = 0; i < 8; i++) { box(g, 0.058, 0.07, 0.058, i % 2 ? 0x3f9e98 : 0x4fb0a8, 0, y + 0.035, 0); box(g, 0.072, 0.014, 0.072, 0x8fd8cc, 0, y + 0.068, 0); y += 0.078; }
+      box(g, 0.046, 0.04, 0.046, 0x3f9e98, 0, y + 0.02, 0); box(g, 0.028, 0.04, 0.028, 0x4fb0a8, 0, y + 0.06, 0); box(g, 0.008, 0.16, 0.008, 0xd8dee0, 0, y + 0.16, 0); }, 1.25);
+  }
   // 戰場外的背景市區：照底圖的市區密度撒滿小樓房，台北車站、板橋、新莊副都心一帶樓比較高。純風景，不投影子，畫起來才快
   if (hm.urb) {
     const U = hm.urb, ub = atob(U.data), cell = SP / U.w, items = [], BC = [0xe6dfd2, 0xd9d2c4, 0xcfc8ba, 0xc4c9cf, 0xdccdb6, 0xb9b3a8, 0xc99a8c, 0xa9b9c6, 0xe9e4da];
@@ -104,8 +134,8 @@ function make3D(el, MAP, cb) {
     for (let j = 0; j < U.h; j++) for (let i = 0; i < U.w; i++) {
       const d = ub.charCodeAt(j * U.w + i) / 255; if (d < 0.3) continue;
       for (let rep = 0; rep < 4; rep++) { if (rnd(0, 1) > d * (0.95 - rep * 0.17)) continue;
-      const x = X0 + (i + rnd(0.15, 0.85)) * cell, z = Z0 + (j + rnd(0.15, 0.85)) * cell; let tall = 0; for (const c of cores) tall += c[3] * Math.exp(-((x - c[0]) * (x - c[0]) + (z - c[1]) * (z - c[1])) / (c[2] * c[2]));
-      const hh = (rnd(0, 1) < 0.07 ? rnd(0.07, 0.13) : rnd(0.02, 0.055)) + (rnd(0, 1) < tall * 0.5 ? rnd(0.05, 0.2) * tall : 0);
+      const x = X0 + (i + rnd(0.15, 0.85)) * cell, z = Z0 + (j + rnd(0.15, 0.85)) * cell; if (LMK.some(m => Math.hypot(x - m[0], z - m[1]) < m[2])) continue; let tall = 0; for (const c of cores) tall += c[3] * Math.exp(-((x - c[0]) * (x - c[0]) + (z - c[1]) * (z - c[1])) / (c[2] * c[2]));
+      const hh = (rnd(0, 1) < 0.07 ? rnd(0.07, 0.13) : rnd(0.02, 0.055)) + (rnd(0, 1) < tall * 0.4 ? rnd(0.04, 0.12) * tall : 0);
       items.push([rnd(0.03, 0.062), hh, rnd(0.03, 0.062), x, heightAt(x, z) + hh / 2, z, rnd(0, 0.5), BC[Math.floor(rnd(0, BC.length))]]); }
     }
     const im = new T.InstancedMesh(BOX, new T.MeshLambertMaterial({ color: 0xffffff }), items.length), m4 = new T.Matrix4(), q = new T.Quaternion(), e = new T.Euler(), p = new T.Vector3(), sc = new T.Vector3(), col = new T.Color();
@@ -123,6 +153,31 @@ function make3D(el, MAP, cb) {
     }
     im.count = n; scene.add(im);
   }
+  // 雲：十幾朵大小不一的雲，順著冬天的東北季風慢慢往西南飄，飄出場外就從另一頭再進來。純裝飾：不擋點擊，飄到畫面中央時會變淡，免得遮住棋子
+  const clouds = [];
+  { const CG = new T.SphereGeometry(1, 9, 7), CX0 = -6, CX1 = W + 8, CZ0 = -6, CZ1 = D + 8;
+    const src = CG.toNonIndexed(), sp = src.attributes.position.array, sn = src.attributes.normal.array, m4 = new T.Matrix4(), v3 = new T.Vector3(), PRE = new T.MeshBasicMaterial({ colorWrite: false, transparent: true });
+    for (let i = 0; i < 13; i++) { const g = new T.Group(), mat = new T.MeshLambertMaterial({ color: 0xffffff, emissive: 0x7d848c, transparent: true, opacity: 0.6, depthWrite: false }), sz = rnd(0.55, 1.25), n = 4 + Math.floor(rnd(0, 5)), P = [], N = [];
+      for (let j = 0; j < n; j++) { const r = rnd(0.32, 0.62) * sz, sx = r * rnd(1.1, 1.7), sy = r * rnd(0.42, 0.62), szz = r * rnd(0.9, 1.3), ox = (j - (n - 1) / 2) * 0.42 * sz + rnd(-0.12, 0.12), oy = rnd(-0.06, 0.1) * sz, oz = rnd(-0.3, 0.3) * sz;
+        for (let k = 0; k < sp.length; k += 3) { P.push(sp[k] * sx + ox, sp[k + 1] * sy + oy, sp[k + 2] * szz + oz); v3.set(sn[k] / sx, sn[k + 1] / sy, sn[k + 2] / szz).normalize(); N.push(v3.x, v3.y, v3.z); } }
+      const geo = new T.BufferGeometry(); geo.setAttribute('position', new T.Float32BufferAttribute(P, 3)); geo.setAttribute('normal', new T.Float32BufferAttribute(N, 3));
+      const pre = new T.Mesh(geo, PRE), body = new T.Mesh(geo, mat); pre.renderOrder = 6; body.renderOrder = 7; g.add(pre, body);       // 先只寫深度、再上色：好幾團疊在一起也只算一層，不會看到裡面的接縫
+      g.position.set(rnd(CX0, CX1), rnd(2.6, 3.7), rnd(CZ0, CZ1)); g.rotation.y = rnd(-0.5, 0.5); scene.add(g); clouds.push({ g, mat, v: rnd(0.045, 0.085) }); }
+    let last = performance.now(), slow = 0, skipN = 0;
+    setInterval(() => {
+      const t = performance.now(), dt = Math.min(0.5, (t - last) / 1000); if (root.document.hidden || !el.clientWidth) { last = t; return; }
+      if (slow > 6 && (skipN = (skipN + 1) % 4)) return;       // 裝置跑不動時，自動降成每秒三、四格
+      last = t;
+      for (const c of clouds) { const p = c.g.position; p.x -= c.v * dt; p.z += c.v * 0.62 * dt; if (p.x < CX0) { p.x = CX1; p.z = rnd(CZ0, CZ1); } if (p.z > CZ1) { p.z = CZ0; p.x = rnd(CX0, CX1); }
+        const dc = p.distanceTo(camera.position), k = Math.max(0, Math.min(1, (dc - cam.dist * 0.65) / (cam.dist * 0.4))); c.mat.opacity = 0.1 + 0.6 * k * k * (3 - 2 * k); }       // 比鏡頭對準的地方還近的雲（會擋在棋盤前面）幾乎全透明，遠處的才看得清楚
+      if (!need) { const t0 = performance.now(); need = true; requestAnimationFrame(() => { frame(); slow = performance.now() - t0 > 45 ? slow + 1 : Math.max(0, slow - 1); }); }
+    }, 70);
+  }
+  // 突破口（北出口、南出口）：一圈浮在地面上、不會被樓房擋住的紅色六角框，加一面紅旗
+  for (const nm of ['北出口', '南出口']) { const st = MAP.sites[nm]; if (!st) continue; const [x, z] = hexXZ(st.join(',')), y = heightAt(x, z);
+    const ring = new T.Mesh(new T.RingGeometry(MAP.hexS / 100 * 0.86, MAP.hexS / 100 * 0.99, 6, 1), new T.MeshBasicMaterial({ color: 0xff2a1f, side: T.DoubleSide, transparent: true, opacity: 0.9, depthTest: false }));
+    ring.rotation.x = -Math.PI / 2; ring.rotation.z = Math.PI / 6; ring.position.set(x, y + 0.03, z); ring.renderOrder = 4; scene.add(ring);
+    const fx0 = x + 0.36, fz0 = z - 0.3; box(scene, 0.022, 0.8, 0.022, 0xf4f2ee, fx0, y + 0.4, fz0); box(scene, 0.26, 0.15, 0.012, 0xe0101a, fx0 + 0.14, y + 0.72, fz0); }
   // 橋：橋面、橋墩；淡江大橋一根高塔加斜張鋼索，關渡大橋三個紅色拱
   const bridges = {};
   for (const l of MAP.links) {
@@ -340,7 +395,7 @@ function make3D(el, MAP, cb) {
   function fxTick() {
     const t = now();
     for (let i = fxList.length - 1; i >= 0; i--) { const a = fxList[i], dt = t - a.t0; if (dt < 0) continue; if (!a.on) { a.on = true; if (a.start) a.start(); } if (a.update(dt) === false) { if (a.end) a.end(); fxList.splice(i, 1); } }
-    frame(); if (fxList.length) requestAnimationFrame(fxTick); else fxOn = false;
+    shadowDirty = true; frame(); if (fxList.length) requestAnimationFrame(fxTick); else fxOn = false;
   }
   const fxAdd = a => { fxList.push(a); if (!fxOn) { fxOn = true; requestAnimationFrame(fxTick); } };
   const SPH = new T.SphereGeometry(1, 10, 8);
@@ -574,11 +629,11 @@ function make3D(el, MAP, cb) {
     const key = JSON.stringify(list); if (key === labelKey) return; labelKey = key;
     while (labels.children.length) { const c = labels.children.pop(); c.material.map.dispose(); c.material.dispose(); }
     for (const L of list) {
-      const fs = L.big ? 34 : 28, c = document.createElement('canvas'), g = c.getContext('2d'); g.font = '800 ' + fs + 'px "Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif';
+      const fs = L.big ? 34 : (L.small ? 21 : 28), c = document.createElement('canvas'), g = c.getContext('2d'); g.font = '800 ' + fs + 'px "Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif';
       const w = Math.ceil(g.measureText(L.text).width) + 20; c.width = w; c.height = fs + 16; g.font = '800 ' + fs + 'px "Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
       g.lineWidth = 7; g.lineJoin = 'round'; g.strokeStyle = L.dark ? 'rgba(0,0,0,.85)' : 'rgba(255,255,255,.92)'; g.strokeText(L.text, w / 2, c.height / 2 + 1); g.fillStyle = L.color || '#14202b'; g.fillText(L.text, w / 2, c.height / 2 + 1);
       const sp = new T.Sprite(new T.SpriteMaterial({ map: new T.CanvasTexture(c), depthTest: false, transparent: true })); const k = 0.0062;
-      sp.scale.set(w * k, c.height * k, 1); sp.center.set(0.5, 1); sp.position.set(L.x / 100, heightAt(L.x / 100, L.y / 100) + (L.up || 0), L.y / 100 + 0.42); sp.renderOrder = 8; labels.add(sp);
+      sp.scale.set(w * k, c.height * k, 1); sp.center.set(0.5, 1); sp.position.set(L.x / 100, heightAt(L.x / 100, L.y / 100) + (L.up || 0), L.y / 100 + (L.dz === undefined ? 0.42 : L.dz)); sp.renderOrder = 8; labels.add(sp);
     }
     render();
   }
@@ -586,10 +641,10 @@ function make3D(el, MAP, cb) {
   // ---------- 鏡頭 ----------
   const camera = new T.PerspectiveCamera(36, 1, 0.1, 400);
   const home = { az: 0.2, pol: 0.8, dist: 9.2, tx: W * 0.36, tz: D * 0.4 }, cam = Object.assign({}, home);       // 開場鏡頭拉近，對準灘頭、港口、淡江大橋這一帶
-  let need = false;
+  let need = false, shadowDirty = true;
   function frame() {
-    need = false;
-    cam.pol = Math.max(0.08, Math.min(1.42, cam.pol)); cam.dist = Math.max(1.8, Math.min(30, cam.dist)); cam.tx = Math.max(-1, Math.min(W + 1, cam.tx)); cam.tz = Math.max(-1, Math.min(D + 1, cam.tz));
+    need = false; renderer.shadowMap.needsUpdate = shadowDirty; shadowDirty = false;
+    cam.pol = Math.max(0.08, Math.min(1.42, cam.pol)); cam.dist = Math.max(1.8, Math.min(30, cam.dist)); cam.tx = Math.max(-1, Math.min(W + 4, cam.tx)); cam.tz = Math.max(-1, Math.min(D + 4.6, cam.tz));       // 可以把鏡頭移到戰場外的台北市區看地標
     const s = Math.sin(cam.pol), ty = heightAt(cam.tx, cam.tz);
     camera.position.set(cam.tx + cam.dist * s * Math.sin(cam.az), ty + cam.dist * Math.cos(cam.pol), cam.tz + cam.dist * s * Math.cos(cam.az)); camera.lookAt(cam.tx, ty, cam.tz);
     const rx = Math.cos(cam.az), rz = -Math.sin(cam.az);      // 同一格兩個單位沿畫面左右排開
@@ -601,7 +656,7 @@ function make3D(el, MAP, cb) {
       ghosts.forEach(sp => { const d = sp.userData.d, off = (d.slot - (d.n - 1) / 2) * 0.52; sp.position.set(d.x + rx * off + fx, d.y + 0.03, d.z + rz * off + fz); }); }
     renderer.render(scene, camera);
   }
-  const render = () => { if (!need) { need = true; requestAnimationFrame(frame); } };
+  const render = () => { shadowDirty = true; if (!need) { need = true; requestAnimationFrame(frame); } };
   function resize() { const w = el.clientWidth, h = el.clientHeight; if (!w || !h) return; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); render(); }
   if (root.ResizeObserver) new ResizeObserver(resize).observe(el); root.addEventListener('resize', resize);
   // 貼圖：自然色地形 + 目前的格線、箭頭、標記
