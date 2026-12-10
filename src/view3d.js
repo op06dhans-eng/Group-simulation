@@ -358,9 +358,28 @@ function make3D(el, MAP, cb) {
     const seen = new Set();
     for (const u of list) { seen.add(u.id); let sp = ghosts.get(u.id);
       if (!sp) { sp = new T.Sprite(new T.SpriteMaterial({ depthTest: false, transparent: true })); sp.scale.set(0.5, 0.375, 1); sp.center.set(0.5, 0); sp.renderOrder = 9; scene.add(sp); ghosts.set(u.id, sp); }
-      sp.material.map = ghostTex(u); sp.material.needsUpdate = true; const x = u.px / 100, z = u.py / 100; sp.userData.d = { x, z, y: heightAt(x, z), slot: u.slot, n: u.n }; }
+      sp.material.map = ghostTex(u); sp.material.needsUpdate = true; const x = u.px / 100, z = u.py / 100; sp.userData.d = { x, z, y: heightAt(x, z), slot: u.slot, n: u.n }; const k = u.sel ? 1.5 : 1; sp.scale.set(0.5 * k, 0.375 * k, 1); sp.renderOrder = u.sel ? 12 : 9; }
     ghosts.forEach((sp, id) => { if (!seen.has(id)) { scene.remove(sp); ghosts.delete(id); } });
     render();
+  }
+  // 選取標示：被選中的單位頭上有一個上下跳的黃色箭頭、腳下一圈會脈動的黃圈；它的目的地有黃色六角框和箭頭，中間用一串會流動的黃點連起來；要攻擊的目標用紅點連過去、加紅框。全部不受樓房遮擋
+  const FM = c => new T.MeshBasicMaterial({ color: c, depthTest: false, transparent: true, opacity: 0.97, side: T.DoubleSide });
+  const fcone = c => { const m = new T.Mesh(new T.ConeGeometry(0.14, 0.3, 4), FM(c)); m.rotation.x = Math.PI; m.renderOrder = 13; m.visible = false; scene.add(m); return m; };
+  const fring = (c, r0, r1, seg) => { const m = new T.Mesh(new T.RingGeometry(r0, r1, seg, 1), FM(c)); m.rotation.x = -Math.PI / 2; if (seg === 6) m.rotation.z = Math.PI / 6; m.renderOrder = 8; m.visible = false; scene.add(m); return m; };
+  const fdots = (c, n) => { const a = [], geo = new T.SphereGeometry(0.04, 8, 6), mat = FM(c); for (let i = 0; i < n; i++) { const m = new T.Mesh(geo, mat); m.renderOrder = 12; m.visible = false; scene.add(m); a.push(m); } return a; };
+  const HS = MAP.hexS / 100, focus = { f: null, a: fcone(0xffe14d), ar: fring(0xffe14d, 0.45, 0.56, 40), b: fcone(0xffe14d), br: fring(0xffe14d, HS * 0.8, HS * 0.97, 6), tr: fring(0xff2a1f, HS * 0.8, HS * 0.97, 6), dots: fdots(0xffe14d, 14), rdots: fdots(0xff3a2f, 8) };
+  function setFocus(f) { focus.f = f; render(); }
+  function focusTick() {
+    const f = focus.f, t = performance.now() / 1000, bob = Math.sin(t * 5) * 0.07, o = f && f.id ? units.get(f.id) : null, on = !!f && !fxList.length;
+    const arc = (dots, ax, ay, az, bx, by, bz, show) => { const d = Math.hypot(bx - ax, bz - az), h = Math.min(1.1, 0.3 + d * 0.28), ph = (t * 0.9) % 1; dots.forEach((m, i) => { m.visible = show; if (!show) return; const s = (i + ph) / dots.length; m.position.set(ax + (bx - ax) * s, ay + (by - ay) * s + Math.sin(Math.PI * s) * h, az + (bz - az) * s); }); };
+    const p = o ? o.g.position : null; focus.a.visible = focus.ar.visible = on && !!p;
+    if (on && p) { focus.a.position.set(p.x, p.y + 1.32 + bob, p.z); focus.ar.position.set(p.x, p.y + 0.035, p.z); focus.ar.scale.setScalar(1 + 0.1 * Math.sin(t * 5)); }
+    const to = on && f.to ? [f.to[0], heightAt(f.to[0], f.to[1]), f.to[1]] : null; focus.b.visible = focus.br.visible = !!to;
+    if (to) { focus.b.position.set(to[0], to[1] + 0.82 + bob, to[2]); focus.br.position.set(to[0], to[1] + 0.045, to[2]); }
+    arc(focus.dots, p ? p.x : 0, p ? p.y + 0.5 : 0, p ? p.z : 0, to ? to[0] : 0, to ? to[1] + 0.35 : 0, to ? to[2] : 0, !!(p && to));
+    const at = on && f.atk ? [f.atk[0], heightAt(f.atk[0], f.atk[1]), f.atk[1]] : null, from = to || (p ? [p.x, p.y, p.z] : null); focus.tr.visible = !!at;
+    if (at) focus.tr.position.set(at[0], at[1] + 0.05, at[2]);
+    arc(focus.rdots, from ? from[0] : 0, from ? from[1] + 0.45 : 0, from ? from[2] : 0, at ? at[0] : 0, at ? at[1] + 0.45 : 0, at ? at[2] : 0, !!(at && from));
   }
   const RING = new T.RingGeometry(0.33, 0.4, 28), ringMat = {}, RM = c => ringMat[c] || (ringMat[c] = new T.MeshBasicMaterial({ color: c, side: T.DoubleSide, transparent: true, opacity: 0.95, depthTest: false }));
   const units = new Map();
@@ -373,8 +392,8 @@ function make3D(el, MAP, cb) {
         const ring = new T.Mesh(RING, RM(0xffffff)); ring.rotation.x = -Math.PI / 2; ring.position.y = 0.012; ring.renderOrder = 5; g.add(ring);
         g.traverse(x => { x.userData.uid = u.id; }); scene.add(g); o = { g, tag, ring }; units.set(u.id, o);
       }
-      o.tag.material.map = tagTex(u); o.tag.material.needsUpdate = true;
-      const rc = u.tgt ? 0xff2a1f : (u.sel ? 0xffd866 : (u.has ? 0x19c37d : (u.exposed ? 0xffd400 : 0))); o.ring.visible = !!rc; if (rc) o.ring.material = RM(rc);
+      o.tag.material.map = tagTex(u); o.tag.material.needsUpdate = true; o.tag.scale.set(u.sel ? 0.8 : 0.6, u.sel ? 0.85 : 0.6375, 1); o.tag.renderOrder = u.sel ? 11 : 10;       // 選中的單位牌子放大
+      const rc = u.tgt ? 0xff2a1f : (u.sel ? 0 : (u.has ? 0x19c37d : 0)); o.ring.visible = !!rc; if (rc) o.ring.material = RM(rc);
       const x = u.px / 100, z = u.py / 100;
       if (anim && o.d && (Math.abs(o.d.x - x) > 0.02 || Math.abs(o.d.z - z) > 0.02)) {       // 位置變了：沿著走過的路滑過去
         const pts = [[o.d.x, o.d.z]].concat((u.via || []).map(p => [p[0] / 100, p[1] / 100])).concat([[x, z]]), len = []; let L = 0;
@@ -643,7 +662,7 @@ function make3D(el, MAP, cb) {
   const home = { az: 0.2, pol: 0.8, dist: 9.2, tx: W * 0.36, tz: D * 0.4 }, cam = Object.assign({}, home);       // 開場鏡頭拉近，對準灘頭、港口、淡江大橋這一帶
   let need = false, shadowDirty = true, camSeen = [null, null];
   function frame() {
-    need = false; renderer.shadowMap.needsUpdate = shadowDirty; shadowDirty = false;
+    need = false; renderer.shadowMap.needsUpdate = shadowDirty; shadowDirty = false; focusTick();
     if (cb.onCam && (cam.tx !== camSeen[0] || cam.tz !== camSeen[1])) { camSeen = [cam.tx, cam.tz]; setTimeout(cb.onCam, 0); }       // 鏡頭移動了：通知小地圖更新準星
     cam.pol = Math.max(0.08, Math.min(1.42, cam.pol)); cam.dist = Math.max(1.8, Math.min(30, cam.dist)); cam.tx = Math.max(-1, Math.min(W + 4, cam.tx)); cam.tz = Math.max(-1, Math.min(D + 4.6, cam.tz));       // 可以把鏡頭移到戰場外的台北市區看地標
     const s = Math.sin(cam.pol), ty = heightAt(cam.tx, cam.tz);
@@ -692,7 +711,7 @@ function make3D(el, MAP, cb) {
   }
   resize();
   function screenOf(k) { const [x, z] = hexXZ(k), v = new T.Vector3(x, heightAt(x, z), z).project(camera), r = renderer.domElement.getBoundingClientRect(); return [r.left + (v.x + 1) / 2 * r.width, r.top + (1 - v.y) / 2 * r.height]; }       // 某一格在畫面上的位置（測試用）
-  return { setOverlay, setUnits, setGhosts, setLinks, setLabels, play, skip, phase, demo, screenOf, busy: () => fxList.length > 0, resize, render,
+  return { setOverlay, setUnits, setGhosts, setFocus, setLinks, setLabels, play, skip, phase, demo, screenOf, busy: () => fxList.length > 0, resize, render,
     turn: d => { cam.az += d; render(); }, zoom: f => { cam.dist *= f; render(); }, tilt: d => { cam.pol += d; render(); }, reset: () => { Object.assign(cam, home); render(); }, view: o => { Object.assign(cam, o); render(); }, getView: () => ({ tx: cam.tx, tz: cam.tz, dist: cam.dist }) };
 }
 root.make3D = make3D;
