@@ -236,7 +236,7 @@ function make3D(el, MAP, cb) {
   }
   const RING = new T.RingGeometry(0.33, 0.4, 28), ringMat = {}, RM = c => ringMat[c] || (ringMat[c] = new T.MeshBasicMaterial({ color: c, side: T.DoubleSide, transparent: true, opacity: 0.95, depthTest: false }));
   const units = new Map();
-  function setUnits(list, anim) {
+  function setUnits(list, anim, delay) {
     const seen = new Set();
     for (const u of list) {
       seen.add(u.id); let o = units.get(u.id);
@@ -251,11 +251,12 @@ function make3D(el, MAP, cb) {
       if (anim && o.d && (Math.abs(o.d.x - x) > 0.02 || Math.abs(o.d.z - z) > 0.02)) {       // 位置變了：沿著走過的路滑過去
         const pts = [[o.d.x, o.d.z]].concat((u.via || []).map(p => [p[0] / 100, p[1] / 100])).concat([[x, z]]), len = []; let L = 0;
         for (let i = 1; i < pts.length; i++) { L += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]); len.push(L); }
-        const dur = Math.max(0.7, Math.min(2.4, L * 0.55)); o.mv = { pts, len, L, t0: now() + 0.35, dur }; fxAdd({ t0: now(), update: t => t < dur + 0.6 });
+        const dur = Math.max(0.7, Math.min(2.4, L * 0.55)); o.mv = { pts, len, L, t0: now() + 0.35 + (delay || 0), dur }; fxAdd({ t0: now(), update: t => t < dur + 0.6 + (delay || 0) });
       }
       o.d = { id: u.id, k: u.k, x, z, y: heightAt(x, z) + 0.01, slot: u.slot, n: u.n };
     }
-    units.forEach((o, id) => { if (!seen.has(id)) { scene.remove(o.g); units.delete(id); } });
+    units.forEach((o, id) => { if (seen.has(id)) return; const kill = () => { scene.remove(o.g); if (units.get(id) === o) units.delete(id); };
+      if (anim && o.keepUntil && o.keepUntil > now()) fxAdd({ t0: o.keepUntil, update: () => false, end: kill }); else kill(); });       // 被打掉的單位，等輪到它那個階段的動畫播完才消失
     render();
   }
 
@@ -471,10 +472,28 @@ function make3D(el, MAP, cb) {
   let demoObj = null;
   function demo(kind, k, alt, rot) { if (demoObj) { scene.remove(demoObj); demoObj = null; } const mk = { bomber: () => mkBomber(SIDE.red, 'red'), bomberB: () => mkBomber(SIDE.blue, 'blue'), heli: () => mkHeli(SIDE.blue), y8: mkTransport, drone: mkDrone }[kind]; if (!mk) { render(); return; } const [x, z] = hexXZ(k); demoObj = mk(); demoObj.position.set(x, heightAt(x, z) + (alt || 0.6), z); demoObj.rotation.y = rot || 0; scene.add(demoObj); render(); }       // 把一架飛機擺在某一格上空，拍照用
   function skip() { if (fxList.length) fxSkew += 60; }
-  function play(list) {       // 依序播放這一回合的動畫，前後略為重疊
-    let t = now() + 0.25;
-    for (const f of list) { const fn = { drone: fxDrone, fire: fxFire, air: fxAir, drop: fxDrop, blast: fxBlast }[f.t]; if (!fn) continue; const d = fn(f, t); t += d * 0.8; }
+  let phaseT = null;
+  function fxClash(f, t0) {       // 交戰：那一格冒出塵土和閃光
+    const [x, z] = hexXZ(f.k), y = heightAt(x, z);
+    for (let i = 0; i < 4; i++) { const a = Math.random() * 6.28, r = 0.12 + Math.random() * 0.14, d = t0 - now() + i * 0.12; puff(x + Math.cos(a) * r, y + 0.1, z + Math.sin(a) * r, 0xfff0b0, 0.13, 0.3, 0.05, d); puff(x + Math.cos(a) * r, y + 0.1, z + Math.sin(a) * r, i % 2 ? 0x8a8478 : 0xb8b0a0, 0.2, 0.9, 0.3, d + 0.06); }
+    return 0.9;
   }
+  // 一回合的動畫照結算順序分三段播：先是引爆、偵察、火力（這時候棋子還在原地），再是移動與空降，最後是交戰。回傳各段的時間，讓棋子知道什麼時候開始走
+  function play(list) {
+    const pre = { blast: fxBlast, drone: fxDrone, fire: fxFire, air: fxAir }, t0 = now() + 0.25; let t = t0, seenClash = false; const deadPre = [], deadPost = [];
+    for (const f of list) { if (f.t === 'clash') seenClash = true; else if (f.t === 'dead') (seenClash ? deadPost : deadPre).push(f.id); else if (pre[f.t]) t += pre[f.t](f, t) * 0.8; }
+    const fireEnd = t === t0 ? 0 : t - now() - 0.3, moveDur = 2.0;       // 沒有火力階段就不用等
+    let td = now() + fireEnd; for (const f of list) if (f.t === 'drop') { fxDrop(f, td); td += 0.5; }
+    const clashAt = now() + fireEnd + moveDur; let tc = clashAt; const done = {};
+    for (const f of list) if (f.t === 'clash' && !done[f.k]) { done[f.k] = 1; fxClash(f, tc); tc += 0.35; }
+    deadPre.forEach(id => { const o = units.get(id); if (o) o.keepUntil = now() + Math.max(0, fireEnd - 0.2); });
+    deadPost.forEach(id => { const o = units.get(id); if (o) o.keepUntil = tc + 0.3; });
+    phaseT = { a: now(), b: now() + fireEnd, c: clashAt, d: tc + 0.6, clash: tc > clashAt };
+    fxAdd({ t0: now(), update: () => now() < phaseT.d });       // 讓「動畫播放中」一直維持到最後一段
+    return { fireEnd, moveDur };
+  }
+  // 現在播到哪一段：1 偵察與火力、2 移動、3 交戰、0 沒在播
+  function phase() { if (!phaseT || !fxList.length) return 0; const t = now(); return t >= phaseT.d ? 0 : t < phaseT.b ? 1 : (t < phaseT.c || !phaseT.clash) ? 2 : 3; }
 
   // 地名與橋名：永遠面向鏡頭的小字牌，不會被山坡扭曲
   const labels = new T.Group(); scene.add(labels); let labelKey = '';
@@ -542,7 +561,7 @@ function make3D(el, MAP, cb) {
   }
   resize();
   function screenOf(k) { const [x, z] = hexXZ(k), v = new T.Vector3(x, heightAt(x, z), z).project(camera), r = renderer.domElement.getBoundingClientRect(); return [r.left + (v.x + 1) / 2 * r.width, r.top + (1 - v.y) / 2 * r.height]; }       // 某一格在畫面上的位置（測試用）
-  return { setOverlay, setUnits, setLinks, setLabels, play, skip, demo, screenOf, busy: () => fxList.length > 0, resize, render,
+  return { setOverlay, setUnits, setLinks, setLabels, play, skip, phase, demo, screenOf, busy: () => fxList.length > 0, resize, render,
     turn: d => { cam.az += d; render(); }, zoom: f => { cam.dist *= f; render(); }, tilt: d => { cam.pol += d; render(); }, reset: () => { Object.assign(cam, home); render(); }, view: o => { Object.assign(cam, o); render(); } };
 }
 root.make3D = make3D;

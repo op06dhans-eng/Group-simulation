@@ -146,3 +146,12 @@ button.atkb small,button.joinb small{display:block;font-size:.78rem;opacity:.85;
 .vpn{font-size:1.25rem;color:#ffb38a}
 .vps{display:flex;flex-wrap:wrap;gap:.2rem .7rem;margin:.15rem 0 .25rem}.vps span{white-space:nowrap}.vps b{color:#ffb38a}
 table.vpt{width:100%;border-collapse:collapse;font-size:.85rem;margin:.3rem 0}table.vpt th,table.vpt td{border-bottom:1px solid #223444;padding:.2rem .3rem;text-align:left;vertical-align:top}table.vpt td:nth-child(-n+3){white-space:nowrap}
+
+button.ui .un{display:flex;flex-direction:column;align-items:flex-start;min-width:0;line-height:1.25}
+button.ui small.ms{font-size:.78rem;font-weight:500;color:#ffd08a;white-space:normal;text-align:left}
+button.ui small.ms.idle{color:#8ea3b5}
+
+#phase{position:absolute;left:50%;top:.7rem;transform:translateX(-50%);background:#0b1620e6;color:#fff;padding:.5rem 1.1rem;border-radius:2rem;font-size:1.15rem;font-weight:700;z-index:6;opacity:0;pointer-events:none;transition:opacity .2s;white-space:nowrap;border:2px solid #ffd08a}
+#phase.on{opacity:1}
+#phase.p2{border-color:#9be7c4}
+#phase.p3{border-color:#ff9a8f}

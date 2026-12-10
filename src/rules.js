@@ -218,7 +218,8 @@ function makeGame(MAP) {
     const byId = id => S.units.find(u => u.id === id && u.str > 0);
     const roll = (atk, mod) => { const x = atk * mod / 3, b = Math.floor(x); return b + (rnd(S) < x - b ? 1 : 0); };
     const hurt = (u, d) => { d = Math.min(d, u.str); u.str -= d; S.stats.loss[u.side] += d; return d; };
-    const died = u => { if (u.str <= 0) log('dead', uname(u) + '失去戰力，退出戰場。', [u.k]); };
+    const died = u => { if (u.str <= 0) log('dead', uname(u) + '失去戰力，退出戰場。', [u.k], null, { t: 'dead', id: u.id }); };
+    const startK = {}; S.units.forEach(u => { startK[u.id] = u.off ? null : u.k; });       // 每個單位這回合開始時站在哪一格
     S.units.forEach(u => { u.nx = ''; u.moved = false; });
     const dead0 = { red: S.units.filter(u => u.side === 'red' && u.str <= 0).length, blue: S.units.filter(u => u.side === 'blue' && u.str <= 0).length }, blown0 = S.stats.blown.length, exit0 = S.exited;
     ['blue', 'red'].forEach(s => { O[s] = Object.assign(emptyOrders(), O[s] || {}); });
@@ -329,11 +330,11 @@ function makeGame(MAP) {
       const via = adjVia(S, u, o.target);
       if (!via) { log('stop', uname(u) + '沒能推進到' + hexName(o.target) + '旁邊，這回合來不及攻擊。', [u.k]); continue; }
       u.nx = '發起攻擊';
-      if (!unitsAt(S, o.target).some(e => e.side !== side)) { log('miss', uname(u) + '攻擊' + hexName(o.target) + '，但對方已經不在那裡。', [o.target]); continue; }
       const key = side + '|' + o.target; (groups[key] = groups[key] || { side, t: o.target, as: [] }).as.push({ u, via, hold: !!o.hold });
     }
     const results = [];
     for (const g of Object.values(groups)) {
+      if (!unitsAt(S, g.t).some(e => e.side !== g.side)) { g.empty = true; continue; }       // 目標格已經沒有對手：稍後處理追擊
       const st = strength(S, g.side, g.t, g.as); let idx = column(st.A / st.D); const d = rnd(S); if (d < 1 / 6) idx--; else if (d > 5 / 6) idx++; idx = Math.max(0, Math.min(5, idx));
       const R = CRT[idx], amb = H[g.t].t === 'city' && idx <= 3, ctr = g.side === 'blue' && farFromBase(S, g.t); if (ctr) S.stats.counter++;
       results.push({ g, st, idx, R, amb, ctr, al: R.a + (amb ? 1 : 0), ds: unitsAt(S, g.t).filter(e => e.side !== g.side) });
@@ -347,7 +348,7 @@ function makeGame(MAP) {
       r.dl = dl; r.alDone = al;
       log('attack', g.as.map(a => uname(a.u)).join('、') + (g.as.length > 1 ? '合力' : '') + '攻擊' + hexName(g.t) + '的' + r.ds.map(uname).join('、')
         + '：攻方戰力 ' + fmt1(r.st.A) + '，守方戰力 ' + fmt1(r.st.D) + '（' + ratioText(r.st.A / r.st.D) + (r.st.why.length ? '；' + r.st.why.join('、') : '') + '）。結果「' + r.R.name + '」：守方損失 ' + dl + ' 點，攻方' + (r.amb ? '遭巷戰伏擊' : '') + '損失 ' + al + ' 點' + (r.R.r ? '，守方被迫後撤。' : '。'),
-        g.as.map(a => a.u.k).concat([g.t]), r.ctr ? 'counter' : (r.amb ? 'city' : (r.ds.some(e => e.suppressed) ? 'assault' : (cover(g.t) ? 'cover' : 'odds'))));
+        g.as.map(a => a.u.k).concat([g.t]), r.ctr ? 'counter' : (r.amb ? 'city' : (r.ds.some(e => e.suppressed) ? 'assault' : (cover(g.t) ? 'cover' : 'odds'))), { t: 'clash', k: g.t });
     }
     hitU.forEach(u => died(u));
     // 守方後撤：往沒有接敵、靠近自己後方的鄰格退；無路可退就再損失一點
@@ -362,8 +363,17 @@ function makeGame(MAP) {
         e.k = c.k; e.nx = '被迫後撤'; retreated.add(e); log('retreat', uname(e) + '被逼退，後撤到' + hexName(c.k) + '。', [c.k], 'retreat');
       }
     }
-    // 攻方前進：守軍被趕走或被擊潰，攻擊力最強的攻方單位直接占領那一格
-    for (const r of results) {
+    // 追擊：被攻擊的那一格，守軍這回合先走了。脫離接觸不是免費的——每個走掉的單位損失 1 點兵力，位置暴露
+    for (const g of Object.values(groups)) {
+      if (!g.empty) continue;
+      const fled = S.units.filter(e => e.side !== g.side && e.str > 0 && !e.off && !e.out && startK[e.id] === g.t && e.k !== g.t);
+      if (!fled.length) { log('miss', g.as.map(a => uname(a.u)).join('、') + '攻擊' + hexName(g.t) + '，但那裡已經沒有對方部隊。', [g.t]); continue; }
+      fled.forEach(e => { hurt(e, 1); e.nx = e.nx || '脫離接觸時被追擊'; });
+      log('attack', g.as.map(a => uname(a.u)).join('、') + '攻擊' + hexName(g.t) + '時，' + fled.map(uname).join('、') + '正在撤離：脫離接觸被追擊，各損失 1 點兵力，位置暴露。', [g.t].concat(fled.map(e => e.k)), 'disengage', { t: 'clash', k: g.t });
+      fled.forEach(e => died(e));
+    }
+    // 攻方前進：守軍被趕走、被擊潰或自己走掉，攻擊力最強的攻方單位直接占領那一格
+    for (const r of Object.values(groups).map(g => ({ g }))) {
       if (unitsAt(S, r.g.t).length) continue;
       const a = r.g.as.filter(x => x.u.str > 0 && x.via === 'land' && !x.hold && !retreated.has(x.u) && adjVia(S, x.u, r.g.t) === 'land').sort((x, y) => TYPES[y.u.type].atk - TYPES[x.u.type].atk)[0];
       if (!a) { log('take', hexName(r.g.t) + '的守軍已經離開，這一格空出來了。', [r.g.t]); continue; }
