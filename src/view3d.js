@@ -16,6 +16,7 @@ function make3D(el, MAP, cb) {
     const fx = (x - X0) / SP * (hm.w - 1), fz = (z - Z0) / SP * (hm.h - 1), i = Math.floor(fx), j = Math.floor(fz), a = fx - i, b = fz - j;
     return (hv(i, j) * (1 - a) + hv(i + 1, j) * a) * (1 - b) + (hv(i, j + 1) * (1 - a) + hv(i + 1, j + 1) * a) * b;
   }
+  const geoXZ = (e, n) => [(e - MAP.geo.e0) / UM, (MAP.geo.n1 - n) / UM];       // 實際座標（公尺）換成場景座標
   const hexXZ = k => { const [c, r] = k.split(',').map(Number); return [(c + 0.5 + 0.5 * (r & 1)) * MAP.hexW / 100, (MAP.hexS + r * 1.5 * MAP.hexS) / 100]; };
   const HAZE = 0xcfdbe2, scene = new T.Scene(); scene.background = new T.Color(HAZE); scene.fog = new T.Fog(HAZE, 26, 62);
   { // 天空：頭頂偏藍，地平線是霧色
@@ -80,14 +81,44 @@ function make3D(el, MAP, cb) {
     L.push([0.8, 0.02, 0.62, '#b9bcc0', px, py + 0.01, pz]);
     for (let r = 0; r < 4; r++) for (let c = 0; c < 6; c++) { if (Math.abs(c - 2.5) < 1 && Math.abs(r - 1.5) < 1) continue; const n = 1 + Math.floor(rnd(0, 3)); for (let s = 0; s < n; s++) L.push([0.1, 0.045, 0.05, CC[Math.floor(rnd(0, CC.length))], px - 0.31 + c * 0.125, py + 0.045 + s * 0.047, pz - 0.2 + r * 0.13]); }
     for (const dz of [-0.33, 0.33]) { L.push([0.03, 0.36, 0.03, '#c8503c', px - 0.2, py + 0.18, pz + dz], [0.03, 0.36, 0.03, '#c8503c', px + 0.02, py + 0.18, pz + dz], [0.5, 0.03, 0.04, '#c8503c', px - 0.2, py + 0.36, pz + dz], [0.05, 0.05, 0.06, '#f2efe8', px - 0.1, py + 0.4, pz + dz]); }
+    // 開闊地上的零星聚落（淡水河左岸沿台15線的龍形、頂寮、五股一帶）：只有幾間矮房子，純風景，規則上仍是開闊地
+    const VP = ['#e6dfd2', '#d9cdb8', '#cfc6b8', '#c98f80', '#b9c2c9', '#e0d6c2'];
+    for (const [c, r] of (hm.villages || [])) { const [x, z] = hexXZ(c + ',' + r); let n = 0;
+      for (let i = 0; i < 60 && n < 11; i++) { const a = rnd(0, Math.PI * 2), rr = rnd(0.24, 0.45), bx = x + Math.cos(a) * rr, bz = z + Math.sin(a) * rr * 0.92, y = heightAt(bx, bz); if (y < 0.006 || y > 0.1) continue;
+        const w = rnd(0.045, 0.08), d = rnd(0.045, 0.08), hh = rnd(0.035, 0.075); L.push([w, hh, d, VP[Math.floor(rnd(0, VP.length))], bx, y + hh / 2, bz]); n++; } }
+    // 盆地裡跨河的橋：白色的細橋面加幾根橋墩
+    for (const [e1, n1, e2, n2] of (hm.bridges || [])) { const [ax, az] = geoXZ(e1, n1), [bx, bz] = geoXZ(e2, n2), len = Math.hypot(bx - ax, bz - az), k = Math.max(3, Math.round(len / 0.11));
+      const dk = box(scene, len, 0.008, 0.032, 0xeceae4, (ax + bx) / 2, 0.04, (az + bz) / 2); dk.rotation.y = -Math.atan2(bz - az, bx - ax); dk.castShadow = false;
+      for (let i = 0; i < k; i++) { const t = (i + 0.5) / k; L.push([0.014, 0.04, 0.014, '#bfbdb6', ax + (bx - ax) * t, 0.02, az + (bz - az) * t]); } }
+    // 地標：圓山大飯店（紅柱金瓦）、台北車站前的高樓
+    { const [x, z] = geoXZ(303081, 2774576), y = heightAt(x, z);
+      L.push([0.2, 0.02, 0.11, '#d8d2c4', x, y + 0.01, z], [0.17, 0.1, 0.085, '#b5352b', x, y + 0.07, z], [0.2, 0.016, 0.11, '#e2a52e', x, y + 0.128, z], [0.13, 0.04, 0.06, '#b5352b', x, y + 0.156, z], [0.17, 0.018, 0.09, '#e2a52e', x, y + 0.185, z], [0.08, 0.02, 0.04, '#e2a52e', x, y + 0.204, z]); }
+    { const [x, z] = geoXZ(302166, 2771172), y = heightAt(x, z);
+      L.push([0.12, 0.035, 0.09, '#c9c2b6', x, y + 0.018, z + 0.1], [0.13, 0.01, 0.1, '#b9785e', x, y + 0.04, z + 0.1], [0.05, 0.34, 0.05, '#cdb9a4', x - 0.02, y + 0.17, z - 0.05], [0.03, 0.05, 0.03, '#b7a48f', x - 0.02, y + 0.365, z - 0.05], [0.055, 0.22, 0.055, '#9fb3c4', x + 0.09, y + 0.11, z - 0.02], [0.05, 0.18, 0.05, '#d9d3c7', x - 0.11, y + 0.09, z + 0.0]); }
     scene.add(merged(L));
+  }
+  // 戰場外的背景市區：照底圖的市區密度撒滿小樓房，台北車站、板橋、新莊副都心一帶樓比較高。純風景，不投影子，畫起來才快
+  if (hm.urb) {
+    const U = hm.urb, ub = atob(U.data), cell = SP / U.w, items = [], BC = [0xe6dfd2, 0xd9d2c4, 0xcfc8ba, 0xc4c9cf, 0xdccdb6, 0xb9b3a8, 0xc99a8c, 0xa9b9c6, 0xe9e4da];
+    const cores = [[302300, 2771400, 2600, 1], [297300, 2768000, 1500, 0.7], [295800, 2771600, 1400, 0.5]].map(c => geoXZ(c[0], c[1]).concat([c[2] / UM, c[3]]));
+    for (let j = 0; j < U.h; j++) for (let i = 0; i < U.w; i++) {
+      const d = ub.charCodeAt(j * U.w + i) / 255; if (d < 0.3) continue;
+      for (let rep = 0; rep < 4; rep++) { if (rnd(0, 1) > d * (0.95 - rep * 0.17)) continue;
+      const x = X0 + (i + rnd(0.15, 0.85)) * cell, z = Z0 + (j + rnd(0.15, 0.85)) * cell; let tall = 0; for (const c of cores) tall += c[3] * Math.exp(-((x - c[0]) * (x - c[0]) + (z - c[1]) * (z - c[1])) / (c[2] * c[2]));
+      const hh = (rnd(0, 1) < 0.07 ? rnd(0.07, 0.13) : rnd(0.02, 0.055)) + (rnd(0, 1) < tall * 0.5 ? rnd(0.05, 0.2) * tall : 0);
+      items.push([rnd(0.03, 0.062), hh, rnd(0.03, 0.062), x, heightAt(x, z) + hh / 2, z, rnd(0, 0.5), BC[Math.floor(rnd(0, BC.length))]]); }
+    }
+    const im = new T.InstancedMesh(BOX, new T.MeshLambertMaterial({ color: 0xffffff }), items.length), m4 = new T.Matrix4(), q = new T.Quaternion(), e = new T.Euler(), p = new T.Vector3(), sc = new T.Vector3(), col = new T.Color();
+    items.forEach((b, i) => { p.set(b[3], b[4], b[5]); sc.set(b[0], b[1], b[2]); e.set(0, b[6], 0); q.setFromEuler(e); m4.compose(p, q, sc); im.setMatrixAt(i, m4); im.setColorAt(i, col.set(b[7])); });
+    if (im.instanceColor) im.instanceColor.needsUpdate = true; im.frustumCulled = false; scene.add(im); root.__bgBoxes = items.length;
   }
   // 樹：山坡上撒一些小樹
   {
     const N = 2600, im = new T.InstancedMesh(new T.ConeGeometry(0.035, 0.12, 5), LAM(0x2f5a36), N), m4 = new T.Matrix4(), q = new T.Quaternion(), s = new T.Vector3(), p = new T.Vector3(); let n = 0, guard = 0;
+    const UB = hm.urb ? atob(hm.urb.data) : null, urbAt = (x, z) => { if (!UB) return 0; const i = Math.floor((x - X0) / SP * hm.urb.w), j = Math.floor((z - Z0) / SP * hm.urb.h); return i < 0 || j < 0 || i >= hm.urb.w || j >= hm.urb.h ? 0 : UB.charCodeAt(j * hm.urb.w + i) / 255; };       // 背景市區裡不種樹
     const TW = MAP.hexes.filter(h => h.t === 'town' || h.t === 'city' || h.t === 'port').map(h => hexXZ(h.c + ',' + h.r)), townAt = (x, z) => TW.some(t => Math.hypot(t[0] - x, t[1] - z) < 0.5);
     while (n < N && guard++ < 40000) {
-      const x = rnd(-2, W + 3.5), z = rnd(-2.5, D + 3), y = heightAt(x, z); if (y < 0.07 || rnd(0, 1) > Math.min(1, y * 2.2) || townAt(x, z)) continue;
+      const x = rnd(-2, W + 3.5), z = rnd(-2.5, D + 3), y = heightAt(x, z); if (y < 0.07 || rnd(0, 1) > Math.min(1, y * 2.2) || townAt(x, z) || urbAt(x, z) > 0.3) continue;
       const k = rnd(0.7, 1.5); p.set(x, y + 0.055 * k, z); s.set(k, k, k); m4.compose(p, q, s); im.setMatrixAt(n++, m4);
     }
     im.count = n; scene.add(im);
@@ -98,18 +129,37 @@ function make3D(el, MAP, cb) {
     if (l.type !== 'bridge') continue;
     const [ax, az] = hexXZ(l.a.join(',')), [bx, bz] = hexXZ(l.b.join(',')), len = Math.hypot(bx - ax, bz - az), g = new T.Group(), y = 0.11;
     g.position.set((ax + bx) / 2, 0, (az + bz) / 2); g.rotation.y = -Math.atan2(bz - az, bx - ax);
-    const end = len * 0.3, mid = new T.Group(), bar = new T.Group(); g.add(mid, bar);
-    box(g, end, 0.025, 0.1, 0xe8e6e0, -len / 2 + end / 2, y, 0); box(g, end, 0.025, 0.1, 0xe8e6e0, len / 2 - end / 2, y, 0); box(mid, len - end * 2, 0.025, 0.1, 0xe8e6e0, 0, y, 0);
-    for (let i = 1; i < 6; i++) box(i === 3 ? mid : g, 0.03, y, 0.06, 0xbfbdb6, -len / 2 + len * i / 6, y / 2, 0);
+    const mid = new T.Group(), bar = new T.Group(); g.add(mid, bar); let off = 0;
+    if (l.id === 'guandu') {       // 關渡大橋：先量這條線上哪一段是水面，把三個大紅拱和兩個小拱正好跨在河上；橋面從拱的中間穿過去
+      const ux = (bx - ax) / len, uz = (bz - az) / len, cx0 = (ax + bx) / 2, cz0 = (az + bz) / 2; let w0 = null, w1 = null;
+      for (let t = -len * 0.75; t <= len * 0.75; t += 0.01) if (heightAt(cx0 + ux * t, cz0 + uz * t) < 0.005) { if (w0 === null) w0 = t; w1 = t; }
+      if (w0 === null) { w0 = -len * 0.25; w1 = len * 0.25; }
+      const span = Math.max(0.42, w1 - w0 + 0.1), wc = (w0 + w1) / 2, c = span * 0.26, cs = span * 0.11, RED = 0xc9302b, dk = 0.105; off = wc;
+      const x0 = Math.min(-len / 2, wc - span / 2 - 0.08), x1 = Math.max(len / 2, wc + span / 2 + 0.08);
+      box(g, (wc - c / 2) - x0, 0.022, 0.1, 0xe8e6e0, (x0 + wc - c / 2) / 2, dk, 0); box(g, x1 - (wc + c / 2), 0.022, 0.1, 0xe8e6e0, (x1 + wc + c / 2) / 2, dk, 0); box(mid, c, 0.022, 0.1, 0xe8e6e0, wc, dk, 0);
+      for (const zz of [-0.052, 0.052]) box(g, x1 - x0, 0.012, 0.006, 0xf4f2ee, (x0 + x1) / 2, dk + 0.02, zz);       // 欄杆
+      const arch = (parent, xc, chord, rise) => {       // 一個拱：左右兩道拱肋（用小段方塊沿拋物線排），拱頂有橫撐，往下有吊桿
+        const N = 12, y0 = dk - 0.035;
+        for (const zz of [-0.047, 0.047]) for (let i = 0; i < N; i++) { const s0 = -1 + 2 * i / N, s1 = -1 + 2 * (i + 1) / N, xa = xc + s0 * chord / 2, xb = xc + s1 * chord / 2, ya = y0 + rise * (1 - s0 * s0), yb = y0 + rise * (1 - s1 * s1), L = Math.hypot(xb - xa, yb - ya);
+          const m = box(parent, L + 0.004, 0.016, 0.016, RED, (xa + xb) / 2, (ya + yb) / 2, zz); m.rotation.z = Math.atan2(yb - ya, xb - xa);
+          const sm = (s0 + s1) / 2, ym = y0 + rise * (1 - sm * sm); if (ym > dk + 0.03 && i % 2 === 1) box(parent, 0.004, ym - dk, 0.004, 0xf4f2ee, xc + sm * chord / 2, (ym + dk) / 2, zz); }
+        for (const s of [-0.45, 0, 0.45]) { const ym = y0 + rise * (1 - s * s); box(parent, 0.012, 0.012, 0.094, RED, xc + s * chord / 2, ym, 0); }
+      };
+      arch(mid, wc, c, 0.2); arch(g, wc - c, c, 0.2); arch(g, wc + c, c, 0.2); arch(g, wc - c * 1.5 - cs / 2, cs, 0.085); arch(g, wc + c * 1.5 + cs / 2, cs, 0.085);
+      for (const px of [-c * 1.5 - cs, -c * 1.5, -c / 2, c / 2, c * 1.5, c * 1.5 + cs]) box(g, 0.035, dk, 0.11, 0xbfbdb6, wc + px, dk / 2, 0);       // 橋墩
+      for (let px = x0 + 0.1; px < wc - span / 2 - 0.05; px += 0.13) box(g, 0.025, dk, 0.05, 0xbfbdb6, px, dk / 2, 0);
+      for (let px = x1 - 0.1; px > wc + span / 2 + 0.05; px -= 0.13) box(g, 0.025, dk, 0.05, 0xbfbdb6, px, dk / 2, 0);
+    } else {
+      const end = len * 0.3; box(g, end, 0.025, 0.1, 0xe8e6e0, -len / 2 + end / 2, y, 0); box(g, end, 0.025, 0.1, 0xe8e6e0, len / 2 - end / 2, y, 0); box(mid, len - end * 2, 0.025, 0.1, 0xe8e6e0, 0, y, 0);
+      for (let i = 1; i < 6; i++) box(i === 3 ? mid : g, 0.03, y, 0.06, 0xbfbdb6, -len / 2 + len * i / 6, y / 2, 0);
+    }
     if (l.id === 'tamkang') {
       const tx = -len * 0.12; box(mid, 0.05, 1.0, 0.05, 0xf4f2ee, tx, y + 0.5, 0);
       const pts = []; for (let i = 1; i <= 6; i++) { pts.push(tx, y + 1.0 - i * 0.07, 0, tx + i * len * 0.085, y + 0.02, 0); pts.push(tx, y + 1.0 - i * 0.07, 0, tx - i * len * 0.045, y + 0.02, 0); }
       const lg = new T.BufferGeometry(); lg.setAttribute('position', new T.Float32BufferAttribute(pts, 3)); mid.add(new T.LineSegments(lg, new T.LineBasicMaterial({ color: 0xffffff })));
-    } else {
-      for (let i = -1; i <= 1; i++) { const a = new T.Mesh(new T.TorusGeometry(len / 6.4, 0.014, 6, 14, Math.PI), LAM(0xc9302b)); a.position.set(i * len / 3.2, y, 0); a.castShadow = true; (i === 0 ? mid : g).add(a); }
     }
-    for (let i = -1; i <= 1; i++) { box(bar, 0.03, 0.06, 0.12, i ? 0xf0f0f0 : 0xff8a1f, i * 0.09, y + 0.045, 0); }
-    bar.visible = false; scene.add(g); bridges[l.id] = { mid, bar, g, len, y };
+    for (let i = -1; i <= 1; i++) { box(bar, 0.03, 0.06, 0.12, i ? 0xf0f0f0 : 0xff8a1f, off + i * 0.09, y + 0.045, 0); }
+    bar.visible = false; scene.add(g); bridges[l.id] = { mid, bar, g, len, y, off };
   }
   const fxHold = new Set();
   function setLinks(st) { for (const id of Object.keys(bridges)) { if (fxHold.has(id)) continue; const s = st[id] || {}; bridges[id].mid.visible = s.state !== 'blown'; bridges[id].bar.visible = s.state === 'blocked'; } render(); }
@@ -484,7 +534,7 @@ function make3D(el, MAP, cb) {
     return 5.2;
   }
   function fxBlast(f, t0) {
-    const b = bridges[f.link]; if (!b) return 0; fxHold.add(f.link); const ang = -b.g.rotation.y, cx0 = b.g.position.x, cz0 = b.g.position.z, at = s => [cx0 + Math.cos(ang) * s, cz0 + Math.sin(ang) * s];
+    const b = bridges[f.link]; if (!b) return 0; fxHold.add(f.link); const ang = -b.g.rotation.y, cx0 = b.g.position.x, cz0 = b.g.position.z, at = s => [cx0 + Math.cos(ang) * (s + (b.off || 0)), cz0 + Math.sin(ang) * (s + (b.off || 0))];
     fxAdd({ t0, start: () => { b.mid.visible = true; }, update: t => t < 0.05, end: () => {} });
     [-0.16, 0.1, 0, 0.18, -0.08].forEach((s, i) => { const [px, pz] = at(s * b.len); boom(px, pz, i === 2 ? 1.5 : 1.0, t0 - now() + 0.25 + i * 0.22); });
     const bits = []; for (let i = 0; i < 16; i++) { const m = new T.Mesh(BOX, LAM(i % 3 ? 0xe8e6e0 : 0x8d8f92)); m.scale.set(0.05 + Math.random() * 0.08, 0.02, 0.04 + Math.random() * 0.05); const [px, pz] = at((Math.random() - 0.5) * b.len * 0.4); bits.push({ m, x: px, z: pz, vx: (Math.random() - 0.5) * 1.6, vz: (Math.random() - 0.5) * 1.6, vy: 1.6 + Math.random() * 1.8, r: Math.random() * 8 }); }

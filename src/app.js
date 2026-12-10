@@ -322,6 +322,8 @@ function drawMap() {
     for (const l of Object.values(LINKS)) { const a = ctr(l.a), b = ctr(l.b), L = S.links[l.id];
       if (l.type === 'ford') lb.push({ text: '渡河點', x: (a[0] + b[0]) / 2, y: (a[1] + b[1]) / 2 - 40, color: '#0b4f86' });
       else lb.push({ text: l.name + (L.state === 'blocked' ? '（阻絕）' : L.state === 'blown' ? '（已炸毀）' : (L.primed ? '（已備爆破）' : '')), x: (a[0] + b[0]) / 2, y: (a[1] + b[1]) / 2 - 42 - (l.id === 'tamkang' ? 30 : 0), big: true, dark: true, color: L.state === 'blown' ? '#ff8a80' : (L.state === 'blocked' ? '#ffb347' : (L.primed ? '#ffd866' : '#ffffff')), up: l.id === 'tamkang' ? 1.25 : (l.type === 'bridge' ? 0.55 : 0.3) }); }
+    // 戰場外的地名（只是讓人認得出方位）
+    for (const [t, e, n] of [['台北市區', 302464, 2772524], ['士林', 302954, 2776181], ['天母', 303449, 2778620], ['社子島', 299419, 2777497], ['新莊', 295410, 2769840], ['板橋', 296730, 2767408], ['基隆河', 301100, 2775500], ['淡水河', 299900, 2773600]]) lb.push({ text: t, x: (e - MAP.geo.e0) / MAP.geo.mpp, y: (MAP.geo.n1 - n) / MAP.geo.mpp, color: /河$/.test(t) ? '#0b4f86' : '#3a4650' });
     V3.setLabels(lb); V3.resize();
     st.fxQueue = null; if (ph) phaseWatch();
   } else { svg.innerHTML = mapLayers(true); st.fxQueue = null; }
