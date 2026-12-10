@@ -211,10 +211,12 @@ function makeAI(G) {
       }
       put(u, null);
     }
-    // 剩下的火力打暴露、正在圍攻我方的紅軍
+    // 剩下的火力：優先打貼著我方或已經過河的紅軍，其次打擠在同一格的；火力每回合都有，不用白不用
     const left = t => S.sup.blue[t] - O.support.filter(s => s.type === t).length;
-    const tg = reds.filter(r => r.exposed && !O.support.some(s => s.target === r.k)).sort((a, b) => TYPES[b.type].atk - TYPES[a.type].atk);
     const useful = r => mine.some(m => G.dist(m.k, r.k) <= 1) || H[r.k].bank === 'B';
+    const worth = r => (useful(r) ? 20 : 0) + reds.filter(x => x.k === r.k).length * 6 + TYPES[r.type].atk * r.str / TYPES[r.type].str;
+    const tg = reds.filter(r => !r.off && !O.support.some(s => s.target === r.k)).sort((a, b) => worth(b) - worth(a));
+    if (tg.length && left('fire') > 0 && O.support.filter(s => s.type === 'fire').length < 1) O.support.push({ type: 'fire', target: tg[0].k });
     for (const r of tg) {
       if (!useful(r)) continue;
       if (left('fire') > 0 && O.support.filter(s => s.type === 'fire').length < 1) O.support.push({ type: 'fire', target: r.k });
