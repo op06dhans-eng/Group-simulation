@@ -157,7 +157,7 @@ function make3D(el, MAP, cb) {
   const clouds = [];
   { const CG = new T.SphereGeometry(1, 9, 7), CX0 = -6, CX1 = W + 8, CZ0 = -6, CZ1 = D + 8;
     const src = CG.toNonIndexed(), sp = src.attributes.position.array, sn = src.attributes.normal.array, m4 = new T.Matrix4(), v3 = new T.Vector3(), PRE = new T.MeshBasicMaterial({ colorWrite: false, transparent: true });
-    for (let i = 0; i < 13; i++) { const g = new T.Group(), mat = new T.MeshLambertMaterial({ color: 0xffffff, emissive: 0x7d848c, transparent: true, opacity: 0.6, depthWrite: false }), sz = rnd(0.55, 1.25), n = 4 + Math.floor(rnd(0, 5)), P = [], N = [];
+    for (let i = 0; i < 18; i++) { const g = new T.Group(), mat = new T.MeshLambertMaterial({ color: 0xffffff, emissive: 0x7d848c, transparent: true, opacity: 0.6, depthWrite: false }), sz = rnd(0.55, 1.25), n = 4 + Math.floor(rnd(0, 5)), P = [], N = [];
       for (let j = 0; j < n; j++) { const r = rnd(0.32, 0.62) * sz, sx = r * rnd(1.1, 1.7), sy = r * rnd(0.42, 0.62), szz = r * rnd(0.9, 1.3), ox = (j - (n - 1) / 2) * 0.42 * sz + rnd(-0.12, 0.12), oy = rnd(-0.06, 0.1) * sz, oz = rnd(-0.3, 0.3) * sz;
         for (let k = 0; k < sp.length; k += 3) { P.push(sp[k] * sx + ox, sp[k + 1] * sy + oy, sp[k + 2] * szz + oz); v3.set(sn[k] / sx, sn[k + 1] / sy, sn[k + 2] / szz).normalize(); N.push(v3.x, v3.y, v3.z); } }
       const geo = new T.BufferGeometry(); geo.setAttribute('position', new T.Float32BufferAttribute(P, 3)); geo.setAttribute('normal', new T.Float32BufferAttribute(N, 3));
@@ -169,7 +169,7 @@ function make3D(el, MAP, cb) {
       if (slow > 6 && (skipN = (skipN + 1) % 4)) return;       // 裝置跑不動時，自動降成每秒三、四格
       last = t;
       for (const c of clouds) { const p = c.g.position; p.x -= c.v * dt; p.z += c.v * 0.62 * dt; if (p.x < CX0) { p.x = CX1; p.z = rnd(CZ0, CZ1); } if (p.z > CZ1) { p.z = CZ0; p.x = rnd(CX0, CX1); }
-        const dc = p.distanceTo(camera.position), k = Math.max(0, Math.min(1, (dc - cam.dist * 0.65) / (cam.dist * 0.4))); c.mat.opacity = 0.1 + 0.6 * k * k * (3 - 2 * k); }       // 比鏡頭對準的地方還近的雲（會擋在棋盤前面）幾乎全透明，遠處的才看得清楚
+        const dc = p.distanceTo(camera.position), k = Math.max(0, Math.min(1, (dc - cam.dist * 0.65) / (cam.dist * 0.4))); c.mat.opacity = 0.17 + 0.53 * k * k * (3 - 2 * k); }       // 比鏡頭對準的地方還近的雲（會擋在棋盤前面）幾乎全透明，遠處的才看得清楚
       if (!need) { const t0 = performance.now(); need = true; requestAnimationFrame(() => { frame(); slow = performance.now() - t0 > 45 ? slow + 1 : Math.max(0, slow - 1); }); }
     }, 70);
   }
