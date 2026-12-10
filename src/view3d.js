@@ -641,9 +641,10 @@ function make3D(el, MAP, cb) {
   // ---------- 鏡頭 ----------
   const camera = new T.PerspectiveCamera(36, 1, 0.1, 400);
   const home = { az: 0.2, pol: 0.8, dist: 9.2, tx: W * 0.36, tz: D * 0.4 }, cam = Object.assign({}, home);       // 開場鏡頭拉近，對準灘頭、港口、淡江大橋這一帶
-  let need = false, shadowDirty = true;
+  let need = false, shadowDirty = true, camSeen = [null, null];
   function frame() {
     need = false; renderer.shadowMap.needsUpdate = shadowDirty; shadowDirty = false;
+    if (cb.onCam && (cam.tx !== camSeen[0] || cam.tz !== camSeen[1])) { camSeen = [cam.tx, cam.tz]; setTimeout(cb.onCam, 0); }       // 鏡頭移動了：通知小地圖更新準星
     cam.pol = Math.max(0.08, Math.min(1.42, cam.pol)); cam.dist = Math.max(1.8, Math.min(30, cam.dist)); cam.tx = Math.max(-1, Math.min(W + 4, cam.tx)); cam.tz = Math.max(-1, Math.min(D + 4.6, cam.tz));       // 可以把鏡頭移到戰場外的台北市區看地標
     const s = Math.sin(cam.pol), ty = heightAt(cam.tx, cam.tz);
     camera.position.set(cam.tx + cam.dist * s * Math.sin(cam.az), ty + cam.dist * Math.cos(cam.pol), cam.tz + cam.dist * s * Math.cos(cam.az)); camera.lookAt(cam.tx, ty, cam.tz);
@@ -692,7 +693,7 @@ function make3D(el, MAP, cb) {
   resize();
   function screenOf(k) { const [x, z] = hexXZ(k), v = new T.Vector3(x, heightAt(x, z), z).project(camera), r = renderer.domElement.getBoundingClientRect(); return [r.left + (v.x + 1) / 2 * r.width, r.top + (1 - v.y) / 2 * r.height]; }       // 某一格在畫面上的位置（測試用）
   return { setOverlay, setUnits, setGhosts, setLinks, setLabels, play, skip, phase, demo, screenOf, busy: () => fxList.length > 0, resize, render,
-    turn: d => { cam.az += d; render(); }, zoom: f => { cam.dist *= f; render(); }, tilt: d => { cam.pol += d; render(); }, reset: () => { Object.assign(cam, home); render(); }, view: o => { Object.assign(cam, o); render(); } };
+    turn: d => { cam.az += d; render(); }, zoom: f => { cam.dist *= f; render(); }, tilt: d => { cam.pol += d; render(); }, reset: () => { Object.assign(cam, home); render(); }, view: o => { Object.assign(cam, o); render(); }, getView: () => ({ tx: cam.tx, tz: cam.tz, dist: cam.dist }) };
 }
 root.make3D = make3D;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -150,6 +150,8 @@ function act(a, arg) {
   else if (a === 'demo') { runTurn(); return; }
   else if (a === 'sel') { st.sel = arg; st.pend = null; const u = S.units.find(x => x.id === arg); if (u && u.off && st.view === 'plan') st.pend = { kind: 'land', id: arg }; }       // 場外的空降單位：一選就亮出可以空降的格子
   else if (a === 'hold') { delete o.units[st.sel]; if (st.pend && st.pend.kind === 'land') { st.pend = null; st.sel = null; } }
+  else if (a === 'cancel') { delete o.units[arg]; if (st.pend && st.pend.kind === 'land' && st.pend.id === arg) { st.pend = null; st.sel = null; } }       // 清單上的「✕」：取消那個單位的命令
+  else if (a === 'cancelAll') { o.units = {}; st.pend = null; st.sel = null; }
   else if (a === 'atk') { setAttack(S.units.find(x => x.id === st.sel), arg); st.sel = null; }
   else if (a === 'join') { const u = S.units.find(x => x.id === st.sel), op = G.options(S, u); if (fullMsg(arg, u.id)) return; if (op.normal[arg]) o.units[u.id] = { type: 'move', path: op.normal[arg] }; else if (op.road[arg]) o.units[u.id] = { type: 'road', path: op.road[arg] }; st.sel = null; }
   else if (a === 'adv') { const x = o.units[arg]; if (x && x.type === 'attack') x.hold = !x.hold; }
@@ -160,6 +162,7 @@ function act(a, arg) {
   else if (a === 'unsup') { o.support.splice(+arg, 1); }
   else if (a === 'det') { const i = o.detonate.indexOf(arg); if (i >= 0) o.detonate.splice(i, 1); else o.detonate.push(arg); }
   else if (a === 'hi') { st.hi = st.events[+arg] ? st.events[+arg].hexes : []; drawMap(); return; }
+  else if (a === 'mini') { st.miniOff = !st.miniOff; drawMap(); return; }
   else if (a === 'help') { st.help = !st.help; }
   else if (a === 'fs') { st.fs = Math.max(14, Math.min(26, st.fs + (+arg))); safeSet('ts_fs', st.fs); }
   else if (a === 'review') { st.view = 'over'; }
@@ -207,7 +210,7 @@ function orderMarks(O, side, S, fromPos) {
     if (o.type === 'land') { const [x, y] = ctr(o.target); a = arrow([[x - 70, y - 120], [x, y]], 'ford', col) + '<text class="tag" x="' + (x - 70) + '" y="' + (y - 126) + '">空降</text>'; }
     if (['block', 'clear', 'prime'].includes(o.type) && from) { const [x, y] = ctr(from); a = '<text class="tag" x="' + x + '" y="' + (y + 46) + '">' + { block: '設阻絕', clear: '撤阻絕', prime: '備爆破' }[o.type] + '</text>'; }
     if (on) top += '<g class="rt on">' + a + '</g>';       // 選中的單位：路線加粗、畫在最上層
-    else s += '<g class="rt" opacity="' + (dim ? 0.25 : 0.85) + '">' + a + '</g>';
+    else s += '<g class="rt" opacity="' + (dim ? 0.22 : 0.6) + '">' + a + '</g>';
   });
   s += top;
   O.support.forEach(p => { const [x, y] = ctr(p.target); const c = { fire: ['火', '#ff7a1a'], air: ['空', '#b455e0'] }[p.type]; if (!c) return;
@@ -303,12 +306,30 @@ function mapLayers(flat) {
     s += '<g class="ghostu ' + g.side + (g.sel ? ' sel' : '') + '" transform="translate(' + x.toFixed(1) + ',' + (g.py + 30).toFixed(1) + ')"><rect x="-23" y="-17" width="46" height="34" rx="8" stroke="' + g.color + '"/><text y="8">' + g.text + '</text>' + (g.atk ? '<circle class="ga" cx="23" cy="-17" r="10"/><text class="gat" x="23" y="-12">攻</text>' : '') + '</g>'; }
   return s;
 }
+// 小地圖（立體地圖右上角）：整個戰場的俯視簡圖。紅藍圓點是部隊，空心圓是己方這回合的目的地，紅叉是攻擊目標；點小地圖可以把鏡頭移過去
+function miniMap(use3) {
+  const el = $('#minimap'), S = st.S; if (!use3 || !S) { el.style.display = 'none'; return; }
+  el.style.display = ''; el.classList.toggle('off', !!st.miniOff);
+  let s = '<image href="' + MAP.img + '" x="0" y="0" width="' + MAP.imgW + '" height="' + MAP.imgH + '" opacity=".92"/>';
+  for (const e of G.EXITS) s += '<polygon points="' + hexPts(e) + '" fill="#ff2a1f" fill-opacity=".45" stroke="#fff" stroke-width="8"/>';
+  for (const v of G.VP_SITE) { const [x, y] = ctr(v[0]), c = S.control[v[0]]; s += '<rect x="' + (x - 30) + '" y="' + (y - 30) + '" width="60" height="60" transform="rotate(45 ' + x + ' ' + y + ')" fill="' + (c === 'red' ? '#e23a33' : c === 'blue' ? '#2f78d6' : '#cfd6dc') + '" stroke="#fff" stroke-width="8"/>'; }
+  const plan = st.view === 'plan' && st.O, o = plan ? ord() : null, pos = {};
+  for (const u of unitSlots()) pos[u.id] = [u.px + (u.slot - (u.n - 1) / 2) * 46, u.py, u];
+  if (o) for (const g of ghostList()) { const p = pos[g.id], x = g.px + (g.slot - (g.n - 1) / 2) * 46, from = p || [x - 90, g.py - 150];
+    s += '<line x1="' + from[0] + '" y1="' + from[1] + '" x2="' + x + '" y2="' + g.py + '" stroke="#fff" stroke-width="' + (g.sel ? 13 : 7) + '" stroke-dasharray="20 12" opacity="' + (g.sel ? 1 : 0.8) + '"/><circle cx="' + x + '" cy="' + g.py + '" r="26" fill="none" stroke="' + (g.side === 'red' ? '#ff5a50' : '#5aa2ff') + '" stroke-width="11"/><circle cx="' + x + '" cy="' + g.py + '" r="31" fill="none" stroke="#fff" stroke-width="4"/>'; }
+  if (o) { const seen = {}; for (const id of Object.keys(o.units)) { const x = o.units[id]; if (x.type !== 'attack' || seen[x.target]) continue; seen[x.target] = 1; const [cx, cy] = ctr(x.target); s += '<path d="M' + (cx - 44) + ' ' + (cy - 44) + 'L' + (cx + 44) + ' ' + (cy + 44) + 'M' + (cx + 44) + ' ' + (cy - 44) + 'L' + (cx - 44) + ' ' + (cy + 44) + '" stroke="#fff" stroke-width="22" stroke-linecap="round"/><path d="M' + (cx - 44) + ' ' + (cy - 44) + 'L' + (cx + 44) + ' ' + (cy + 44) + 'M' + (cx + 44) + ' ' + (cy - 44) + 'L' + (cx - 44) + ' ' + (cy + 44) + '" stroke="#ff2a1f" stroke-width="12" stroke-linecap="round"/>'; }
+    for (const p of o.support) { const [cx, cy] = ctr(p.target); s += '<circle cx="' + cx + '" cy="' + cy + '" r="50" fill="none" stroke="' + (p.type === 'fire' ? '#ff9a1f' : '#c06cf0') + '" stroke-width="12" stroke-dasharray="16 10"/>'; } }
+  for (const id of Object.keys(pos)) { const [x, y, u] = pos[id]; s += '<circle cx="' + x + '" cy="' + y + '" r="' + (u.sel ? 34 : 27) + '" fill="' + (u.side === 'red' ? '#e23a33' : '#2f78d6') + '" stroke="' + (u.sel ? '#ffe14d' : '#fff') + '" stroke-width="' + (u.sel ? 13 : 7) + '"/>'; }
+  s += '<g id="minicam"><circle r="70" fill="none" stroke="#ffe14d" stroke-width="9"/><path d="M-100 0H-40M40 0H100M0 -100V-40M0 40V100" stroke="#ffe14d" stroke-width="9"/></g>';
+  $('#minisvg').innerHTML = s; miniCam();
+}
+function miniCam() { const m = $('#minicam'); if (!m || !V3 || !V3.getView) return; const c = V3.getView(); m.setAttribute('transform', 'translate(' + (c.tx * 100).toFixed(0) + ',' + (c.tz * 100).toFixed(0) + ')'); m.style.display = c.tx < -0.5 || c.tz < -0.5 || c.tx * 100 > MAP.imgW + 50 || c.tz * 100 > MAP.imgH + 50 ? 'none' : ''; }
 let V3 = null, v3tried = false;
 function drawMap() {
   const S = st.S, svg = $('#map'), wrap = $('#mapwrap');
-  if (!S) { svg.innerHTML = ''; return; }
-  if (st.v3d && !v3tried) { v3tried = true; try { V3 = window.make3D($('#gl'), MAP, { onPick: pick3, hexAt }); } catch (e) { V3 = null; } if (!V3) st.v3d = false; }
-  const use3 = st.v3d && !!V3; wrap.classList.toggle('m3d', use3);
+  if (!S) { svg.innerHTML = ''; $('#minimap').style.display = 'none'; return; }
+  if (st.v3d && !v3tried) { v3tried = true; try { V3 = window.make3D($('#gl'), MAP, { onPick: pick3, hexAt, onCam: miniCam }); } catch (e) { V3 = null; } if (!V3) st.v3d = false; }
+  const use3 = st.v3d && !!V3; wrap.classList.toggle('m3d', use3); miniMap(use3);
   $('#mapctl').innerHTML = (V3 ? btn('cam', 'mode', use3 ? '改成平面' : '改成立體') : '') + (use3 ? btn('cam', 'l', '⟲') + btn('cam', 'r', '⟳') + btn('cam', 'up', '俯') + btn('cam', 'down', '仰') + btn('cam', 'in', '＋') + btn('cam', 'out', '－') + btn('cam', 'reset', '回正') + btn('cam', 'skip', '略過動畫') : '');
   $('#maptip').textContent = use3 ? '拖曳：旋轉　滾輪或兩指：縮放　右鍵或兩指拖曳：平移' : '';
   $('#maptip').style.display = use3 ? '' : 'none';
@@ -389,6 +410,7 @@ function planPanel() {
     const T = TYPES[sel.type], op = G.options(S, sel);
     s += '<div class="box unit ' + side + '"><div class="un">' + esc(sel.label) + '</div><div class="ud">攻擊力 ' + T.atk + '　兵力 ' + sel.str + ' / ' + T.str + '　移動 ' + T.mp + '（大路 ' + T.road + ' 格）' + (sel.exposed ? '　<span class="warn">已暴露：' + esc(sel.why) + '</span>' : '') + '</div>';
     s += '<div class="cur">目前命令：' + orderText(S, sel, o.units[sel.id]) + '</div>';
+    if (o.units[sel.id]) s += btn('hold', null, '✕ 取消這個單位的命令', 'cancelb');
     if (!sel.off) {
       s += '<div class="legend"><span><i class="lg move"></i>利用地形（慢、不暴露）</span><span><i class="lg road"></i>走大路（快、會暴露）</span><span><i class="lg atk"></i>攻擊</span></div>';
       op.eng.forEach(e => { s += btn('eng', e.act + ':' + e.link, { block: '設置阻絕', clear: '撤除阻絕', prime: '準備爆破' }[e.act] + '：' + LINKS[e.link].name); });
@@ -399,12 +421,12 @@ function planPanel() {
       op.ford.forEach(f => { if (!op.attack.includes(f.to)) s += btn('fordgo', f.link, '渡河 → ' + G.hexName(f.to), 'fordb'); });
     }
     const cur = o.units[sel.id]; if (cur && cur.type === 'attack') s += btn('adv', sel.id, cur.hold ? '目前：打完留在原地（按一下改成前進占領）' : '目前：打贏就前進占領（按一下改成留在原地）', 'ghost');
-    s += btn('hold', null, '改回原地固守', 'ghost') + '</div>';
+    s += '</div>';
   } else s += '<div class="box hint">點自己的棋子，再點地圖上亮起來的格子下命令：紅色的對手可以直接下令攻擊（還沒貼上去的會先靠過去再打）。沒下命令的棋子會原地固守。一格可以站兩個單位。</div>';
   s += oddsBox();
   // 棋子清單
-  s += '<div class="ulist">';
-  for (const u of myUnits()) s += '<button style="box-shadow:inset .4rem 0 0 ' + ucolor(u) + '" class="ui ' + (st.sel === u.id ? 'on' : '') + (o.units[u.id] ? ' has' : '') + '" data-a="sel" data-arg="' + u.id + '"><b>' + TYPES[u.type].ch + '</b><span class="un">' + esc(u.label) + '<small class="' + (o.units[u.id] ? 'ms' : 'ms idle') + '">' + mission(S, u, o.units[u.id]) + '</small></span></button>';
+  s += '<div class="sec ulh"><span>部隊（已下命令的右邊有 ✕ 可以取消）</span>' + (Object.keys(o.units).length ? btn('cancelAll', null, '全部取消', 'x') : '') + '</div><div class="ulist">';
+  for (const u of myUnits()) s += '<div class="urow"><button style="box-shadow:inset .4rem 0 0 ' + ucolor(u) + '" class="ui ' + (st.sel === u.id ? 'on' : '') + (o.units[u.id] ? ' has' : '') + '" data-a="sel" data-arg="' + u.id + '"><b>' + TYPES[u.type].ch + '</b><span class="un">' + esc(u.label) + '<small class="' + (o.units[u.id] ? 'ms' : 'ms idle') + '">' + mission(S, u, o.units[u.id]) + '</small></span></button>' + (o.units[u.id] ? btn('cancel', u.id, '✕', 'ux') : '') + '</div>';
   s += '</div>';
   // 支援
   s += '<div class="sec">支援</div><div class="sups">';
@@ -495,6 +517,8 @@ function helpHtml() {
     + '<li>雙方下完命令後同時結算：引爆 → 火力 → 移動 → 交戰（含後撤與前進）→ 工兵作業。</li></ul></div>'
     + (window.MODEL_CREDITS ? '<div class="box help"><b>立體模型出處</b><div class="dim">' + window.MODEL_CREDITS.map(c => '「' + c[0] + '」，作者 ' + c[1] + '（' + c[2] + '）').join('；') + '。取自 Sketchfab，已縮減並改色。</div></div>' : '');
 }
+st.miniOff = window.innerWidth < 760;       // 小螢幕預設先收起小地圖
+document.getElementById('minisvg').addEventListener('click', e => { if (!V3) return; const r = e.currentTarget.getBoundingClientRect(); V3.view({ tx: (e.clientX - r.left) / r.width * MAP.imgW / 100, tz: (e.clientY - r.top) / r.height * MAP.imgH / 100 }); e.stopPropagation(); });
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-a]'); if (b && !b.disabled) { act(b.dataset.a, b.dataset.arg); return; }
   const u = e.target.closest('.u'); if (u) { onHex(u.dataset.k, u.dataset.u); return; }
