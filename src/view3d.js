@@ -422,8 +422,22 @@ function make3D(el, MAP, cb) {
   }
   const RING = new T.RingGeometry(0.33, 0.4, 28), ringMat = {}, RM = c => ringMat[c] || (ringMat[c] = new T.MeshBasicMaterial({ color: c, side: T.DoubleSide, transparent: true, opacity: 0.95, depthTest: false }));
   const units = new Map();
-  function setUnits(list, anim, delay, post) {
-    const seen = new Set();
+  // 行進：每種部隊有固定的速度（車輛比步兵快），起步和停下各有一小段加減速；出發前先原地轉向要走的方向，路上跟著路線轉彎
+  const SPD = t => /^(arm|heavy|mech|lav)$/.test(t) ? 2.3 : (t === 'eng' ? 1.9 : 1.5), TA = 0.28, TURN = 4.6;       // 速度（格／秒左右）、加減速時間、轉向速度（弧度／秒）
+  const legDur = (L, v) => L < v * TA ? 2 * Math.sqrt(L * TA / v) : L / v + TA;
+  const legDist = (t, L, v) => { if (L < v * TA) { const a = v / TA, th = Math.sqrt(L / a); return t >= 2 * th ? L : (t < th ? 0.5 * a * t * t : L - 0.5 * a * (2 * th - t) * (2 * th - t)); }
+    const Tt = L / v + TA; return t >= Tt ? L : (t < TA ? 0.5 * v / TA * t * t : (t > Tt - TA ? L - 0.5 * v / TA * (Tt - t) * (Tt - t) : v * (t - TA / 2))); };
+  const angd = (a, b) => { let d = (a - b) % (Math.PI * 2); if (d > Math.PI) d -= Math.PI * 2; if (d < -Math.PI) d += Math.PI * 2; return d; };
+  const headTo = (ax, az, bx, bz) => Math.atan2(-(bz - az), bx - ax);       // 從 a 看向 b 的朝向（模型的正前方是自己的 +x）
+  // 轉彎的地方修成圓弧：車子是順著弧線轉過去，不是到了格子中心才突然折向
+  const roundPath = pts => { if (pts.length < 3) return pts; const out = [pts[0]], R = 0.34;
+    for (let i = 1; i < pts.length - 1; i++) { const A = pts[i - 1], B = pts[i], C = pts[i + 1], la = Math.hypot(A[0] - B[0], A[1] - B[1]), lc = Math.hypot(C[0] - B[0], C[1] - B[1]); if (la < 1e-6 || lc < 1e-6) continue;
+      const ra = Math.min(R, la / 2), rc = Math.min(R, lc / 2), p1 = [B[0] + (A[0] - B[0]) / la * ra, B[1] + (A[1] - B[1]) / la * ra], p2 = [B[0] + (C[0] - B[0]) / lc * rc, B[1] + (C[1] - B[1]) / lc * rc];
+      for (let k = 0; k <= 8; k++) { const t = k / 8, u = 1 - t; out.push([u * u * p1[0] + 2 * u * t * B[0] + t * t * p2[0], u * u * p1[1] + 2 * u * t * B[1] + t * t * p2[1]]); } }
+    out.push(pts[pts.length - 1]); return out; };
+  const mkLeg = (raw, v, t0) => { const pts = roundPath(raw), len = []; let L = 0; for (let i = 1; i < pts.length; i++) { L += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]); len.push(L); } return { pts, len, L, v, t0, dur: legDur(L, v) }; };
+  function setUnits(list, anim, delay) {
+    const seen = new Set(); let moveEnd = 0;
     for (const u of list) {
       seen.add(u.id); let o = units.get(u.id);
       if (!o) {
@@ -433,18 +447,20 @@ function make3D(el, MAP, cb) {
       }
       o.tag.material.map = tagTex(u); o.tag.material.needsUpdate = true; o.tag.scale.set(u.sel ? 0.8 : 0.6, u.sel ? 0.85 : 0.6375, 1); o.tag.renderOrder = u.sel ? 11 : 10;       // 選中的單位牌子放大
       const rc = u.tgt ? 0xff2a1f : (u.sel ? 0 : (u.has ? 0x19c37d : 0)); o.ring.visible = !!rc; if (rc) o.ring.material = RM(rc);
-      const x = u.px / 100, z = u.py / 100, mid = anim && u.mid ? [u.mid[0] / 100, u.mid[1] / 100] : null, e1 = mid || [x, z];       // mid：開打前站的位置。先走到那裡，交戰演完再走第二段（後撤或前進）
-      o.type = u.type; o.side = u.side; o.mv2 = mid && o.d ? { from: mid, to: [x, z], t0: now() + (post || 0), dur: 0.75 } : null; if (o.mv2) fxAdd({ t0: now(), update: t => t < (post || 0) + 0.9 });
-      if (anim && o.d && (Math.abs(o.d.x - e1[0]) > 0.02 || Math.abs(o.d.z - e1[1]) > 0.02)) {       // 位置變了：沿著走過的路滑過去
-        const pts = [[o.d.x, o.d.z]].concat((u.via || []).map(p => [p[0] / 100, p[1] / 100])).concat([e1]), len = []; let L = 0;
-        for (let i = 1; i < pts.length; i++) { L += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]); len.push(L); }
-        const dur = Math.max(0.7, Math.min(2.4, L * 0.55)); o.mv = { pts, len, L, t0: now() + 0.35 + (delay || 0), dur }; fxAdd({ t0: now(), update: t => t < dur + 0.6 + (delay || 0) });
+      const x = u.px / 100, z = u.py / 100, mid = anim && u.mid ? [u.mid[0] / 100, u.mid[1] / 100] : null, e1 = mid || [x, z], v = SPD(u.type);       // mid：開打前站的位置。先走到那裡，交戰演完再走第二段（後撤或前進）
+      o.type = u.type; o.side = u.side;
+      if (o.h === undefined) { o.h = o.ht = u.aim ? headTo(x, z, u.aim[0] / 100, u.aim[1] / 100) : (u.side === 'red' ? 0.3 : Math.PI - 0.3); }       // 剛出現的部隊：面向最近的對手
+      if (anim) o.mv2 = mid && o.d ? mkLeg([mid, [x, z]], v, 1e9) : null;       // 第二段的出發時間等交戰排好才知道
+      else if (o.mv2 && (Math.abs(o.mv2.pts[o.mv2.pts.length - 1][0] - x) > 0.02 || Math.abs(o.mv2.pts[o.mv2.pts.length - 1][1] - z) > 0.02)) o.mv2 = null;       // 動畫播到一半畫面重畫：原本排好的第二段照舊，除非目的地變了
+      if (anim && o.d && (Math.abs(o.d.x - e1[0]) > 0.02 || Math.abs(o.d.z - e1[1]) > 0.02)) {       // 位置變了：沿著走過的路開過去
+        const m = mkLeg([[o.d.x, o.d.z]].concat((u.via || []).map(p => [p[0] / 100, p[1] / 100])).concat([e1]), v, now() + 0.2 + (delay || 0));
+        const df = Math.abs(angd(headTo(m.pts[0][0], m.pts[0][1], m.pts[1][0], m.pts[1][1]), o.h)); m.turn = df > 0.3 ? df / TURN : 0; o.mv = m; moveEnd = Math.max(moveEnd, 0.2 + (delay || 0) + m.turn + m.dur);
       }
       o.d = { id: u.id, k: u.k, x, z, y: heightAt(x, z) + 0.01, slot: u.slot, n: u.n };
     }
-    units.forEach((o, id) => { if (seen.has(id)) return; const kill = () => { scene.remove(o.g); if (units.get(id) === o) units.delete(id); };
-      if (anim && o.keepUntil && o.keepUntil > now()) fxAdd({ t0: o.keepUntil, update: () => false, end: kill }); else kill(); });       // 被打掉的單位，等輪到它那個階段的動畫播完才消失
-    render();
+    units.forEach((o, id) => { if (seen.has(id)) return; if (anim || o.dying) { o.dying = true; return; } scene.remove(o.g); units.delete(id); });       // 被打掉的單位：有動畫要播時先留著，等輪到它那一段演完才消失（由 playClash 安排）
+    if (moveEnd) fxAdd({ t0: now(), update: t => t < moveEnd + 0.1 });
+    render(); return Math.max(moveEnd, (delay || 0) + 0.2);
   }
 
   // ---------- 動畫：無人機偵察、遠程火力、空中支援、空降、炸橋 ----------
@@ -678,7 +694,7 @@ function make3D(el, MAP, cb) {
     fxAdd({ t0, start: () => { sp.position.set(x, y, z); scene.add(sp); }, update: t => { const k = t / dur; if (k >= 1) return false; sp.position.y = y + 0.35 * Math.min(1, k * 2.2); sp.material.opacity = k < 0.12 ? k / 0.12 : (k > 0.75 ? (1 - k) / 0.25 : 1); const pop = k < 0.15 ? 0.6 + 0.4 * (k / 0.15) : 1; sp.scale.set(w / 72 * size * pop, size * pop, 1); }, end: () => { scene.remove(sp); sp.material.map.dispose(); sp.material.dispose(); } });
   }
   // 交戰：攻方面向目標往前壓，戰車開砲（砲口火光、砲彈、彈著爆炸）、步兵連發曳光彈；守方同時還擊；最後浮出各單位的損失和交戰結果
-  const TRC = { red: 0xffb04a, blue: 0x9fe8ff }, ARMOR = /^(arm|heavy|lav|mech)$/, DUR = 2.5;
+  const TRC = { red: 0xffb04a, blue: 0x9fe8ff }, ARMOR = /^(arm|heavy|lav|mech)$/, DUR = 2.9, AIM = 0.5;       // AIM：開打前留給雙方轉向對手的時間
   function fxClash(f, t0) {
     const [tx, tz] = hexXZ(f.k), ty = heightAt(tx, tz);
     fxAdd({ t0, update: t => t < DUR, start: () => {
@@ -686,8 +702,8 @@ function make3D(el, MAP, cb) {
       const ap = A.map(o => o.g.position.clone()), dp = Dn.length ? Dn.map(o => o.g.position.clone()) : [new T.Vector3(tx, ty, tz)];
       if (!ap.length) { for (let i = 0; i < 4; i++) puff(tx + jit(0.3), ty + 0.1, tz + jit(0.3), i % 2 ? 0x8a8478 : 0xb8b0a0, 0.2, 0.9, 0.3, i * 0.12); return; }
       const cA = ap.reduce((v, p) => v.add(p), new T.Vector3()).multiplyScalar(1 / ap.length);       // 攻方的中心，守方朝這裡還擊
-      A.forEach((o, i) => { const dx = tx - ap[i].x, dz = tz - ap[i].z, L = Math.hypot(dx, dz) || 1; o.act = { t0: T0, t1: T0 + DUR - 0.5, dx: dx / L, dz: dz / L, lunge: true, ph: Math.random() * 6 }; });
-      Dn.forEach((o, i) => { const dx = cA.x - dp[i].x, dz = cA.z - dp[i].z, L = Math.hypot(dx, dz) || 1; o.act = { t0: T0, t1: T0 + DUR - 0.5, dx: dx / L, dz: dz / L, shake: true, ph: 0 }; });
+      A.forEach((o, i) => { const tg = dp[i % dp.length], dx = tg.x - ap[i].x, dz = tg.z - ap[i].z, L = Math.hypot(dx, dz) || 1; o.act = { t0: T0, t1: T0 + DUR, dx: dx / L, dz: dz / L }; });       // 攻方面向它瞄準的守軍
+      Dn.forEach((o, i) => { const dx = cA.x - dp[i].x, dz = cA.z - dp[i].z, L = Math.hypot(dx, dz) || 1; o.act = { t0: T0, t1: T0 + DUR, dx: dx / L, dz: dz / L }; });       // 守方面向攻方
       const volley = (o, from, to, col, t) => {       // 一個單位朝對方打一輪
         const sx = from.x, sy = from.y + 0.17, sz = from.z;
         if (ARMOR.test(o.type)) { const ix = to.x + jit(0.2), iz = to.z + jit(0.2), dx = ix - sx, dz = iz - sz, L = Math.hypot(dx, dz) || 1;
@@ -695,35 +711,39 @@ function make3D(el, MAP, cb) {
           tracer(sx + dx / L * 0.2, sy, sz + dz / L * 0.2, ix, to.y + 0.1, iz, 0xffd27a, T0 + t, 0.2, 0.034); boom(ix, iz, 0.55, t + 0.2); }
         else for (let b = 0; b < 5; b++) { const ix = to.x + jit(0.28), iz = to.z + jit(0.28); tracer(sx + jit(0.12), sy - 0.04, sz + jit(0.12), ix, to.y + 0.08, iz, col, T0 + t + b * 0.05, 0.19, 0.014); puff(ix, to.y + 0.07, iz, 0xfff0b0, 0.08, 0.2, 0.04, t + b * 0.05 + 0.19); if (b % 2 === 0) puff(ix, to.y + 0.05, iz, 0xa39c8e, 0.12, 0.7, 0.16, t + b * 0.05 + 0.2); }
       };
-      for (let v = 0; v < 5; v++) { const tv = 0.12 + v * 0.31;
-        A.forEach((o, i) => { if (!ARMOR.test(o.type) || v % 2 === 0) volley(o, ap[i], dp[(v + i) % dp.length], TRC[f.side], tv + i * 0.08); });
+      for (let v = 0; v < 5; v++) { const tv = AIM + v * 0.31;
+        A.forEach((o, i) => { if (!ARMOR.test(o.type) || v % 2 === 0) volley(o, ap[i], dp[i % dp.length], TRC[f.side], tv + i * 0.08); });       // 每個攻方單位固定打同一個目標，砲口才不用轉來轉去
         Dn.forEach((o, i) => { if (!ARMOR.test(o.type) || v % 2 === 1) volley(o, dp[i], ap[(v + i) % ap.length], TRC[f.side === 'red' ? 'blue' : 'red'], tv + 0.16 + i * 0.08); }); }
       for (let i = 0; i < 3; i++) puff(tx + jit(0.35), ty + 0.08, tz + jit(0.35), i % 2 ? 0x8a8478 : 0xb8b0a0, 0.2, 1.2, 0.35, 0.5 + i * 0.4);       // 目標格揚起的塵土
       { const ring = new T.Mesh(new T.RingGeometry(MAP.hexS / 100 * 0.84, MAP.hexS / 100 * 0.99, 6, 1), new T.MeshBasicMaterial({ color: 0xff5a1f, side: T.DoubleSide, transparent: true, opacity: 0.9, depthTest: false })); ring.rotation.x = -Math.PI / 2; ring.rotation.z = Math.PI / 6; ring.position.set(tx, ty + 0.05, tz); ring.renderOrder = 8;       // 交戰中的那一格：橘紅色的框一閃一閃
         fxAdd({ t0: T0, start: () => { scene.add(ring); }, update: t => { if (t >= DUR - 0.3) return false; ring.material.opacity = 0.35 + 0.6 * Math.abs(Math.sin(t * 9)); ring.scale.setScalar(1 + 0.04 * Math.sin(t * 9)); }, end: () => { scene.remove(ring); ring.material.dispose(); ring.geometry.dispose(); } }); }
-      floatText('交戰', tx, ty + 0.75, tz, '#ffffff', '#d4380d', T0 + 0.02, 1.3, 0.34);
+      floatText('交戰', tx, ty + 0.75, tz, '#ffffff', '#d4380d', T0 + 0.02, AIM + 1.3, 0.34);
       A.concat(Dn).forEach(o => { const id = [...units.entries()].find(e => e[1] === o); if (!id || !(f.loss || {})[id[0]]) return;       // 有損失的單位：牌子閃紅
-        fxAdd({ t0: T0 + 1.5, update: t => { if (t >= 0.9) { o.tag.material.color.set(0xffffff); return false; } o.tag.material.color.set(Math.sin(t * 21) > 0 ? 0xff7a6e : 0xffffff); } }); });
+        fxAdd({ t0: T0 + AIM + 1.45, update: t => { if (t >= 0.9) { o.tag.material.color.set(0xffffff); return false; } o.tag.material.color.set(Math.sin(t * 21) > 0 ? 0xff7a6e : 0xffffff); } }); });
       // 損失的點數浮在各單位頭上，結果浮在目標格上方
-      const loss = f.loss || {}; A.concat(Dn).forEach(o => { const id = [...units.entries()].find(e => e[1] === o); const n = id ? loss[id[0]] : 0; if (n) { const p = o.g.position; floatText('−' + n, p.x, p.y + 1.15, p.z, '#ff5a4d', null, T0 + 1.55, 1.25, 0.4); } });
-      if (f.name) floatText(f.name, tx, ty + 0.75, tz, f.r ? '#3a2a00' : '#ffffff', f.r ? '#ffd24d' : (f.name === '追擊' ? '#c0392b' : '#33475a'), T0 + 1.45, 1.35, 0.34);
+      const loss = f.loss || {}; A.concat(Dn).forEach(o => { const id = [...units.entries()].find(e => e[1] === o); const n = id ? loss[id[0]] : 0; if (n) { const p = o.g.position; floatText('−' + n, p.x, p.y + 1.15, p.z, '#ff5a4d', null, T0 + AIM + 1.5, 1.25, 0.4); } });
+      if (f.name) floatText(f.name, tx, ty + 0.75, tz, f.r ? '#3a2a00' : '#ffffff', f.r ? '#ffd24d' : (f.name === '追擊' ? '#c0392b' : '#33475a'), T0 + AIM + 1.4, 1.35, 0.34);
     } });
     return DUR;
   }
   // 一回合的動畫照結算順序分三段播：先是引爆、偵察、火力（這時候棋子還在原地），再是移動與空降，最後是交戰。回傳各段的時間，讓棋子知道什麼時候開始走
-  function play(list) {
-    const pre = { blast: fxBlast, drone: fxDrone, fire: fxFire, air: fxAir }, t0 = now() + 0.25; let t = t0, seenClash = false; const deadPre = [], deadPost = [];
-    for (const f of list) { if (f.t === 'clash') seenClash = true; else if (f.t === 'dead') (seenClash ? deadPost : deadPre).push(f.id); else if (pre[f.t]) t += pre[f.t](f, t) * 0.8; }
-    const fireEnd = t === t0 ? 0 : t - now() - 0.3, moveDur = 2.5;       // 沒有火力階段就不用等
+  let pend = null;
+  function play(list) {       // 第一段：引爆、火力、空中支援（棋子還在原地）；空降跟著移動一起開始
+    const pre = { blast: fxBlast, drone: fxDrone, fire: fxFire, air: fxAir }, t0 = now() + 0.25; let t = t0;
+    for (const f of list) if (pre[f.t]) t += pre[f.t](f, t) * 0.8;
+    const fireEnd = t === t0 ? 0 : t - now() - 0.3;       // 沒有火力階段就不用等
     let td = now() + fireEnd; for (const f of list) if (f.t === 'drop') { fxDrop(f, td); td += 0.5; }
-    const clashAt = now() + fireEnd + moveDur; let tc = clashAt; const done = {};
-    let ce = clashAt; for (const f of list) if (f.t === 'clash' && !done[f.k + '|' + f.side]) { done[f.k + '|' + f.side] = 1; ce = tc + fxClash(f, tc); tc += 1.25; }       // 每場交戰錯開一點播，不必等上一場演完
-    tc = ce;
-    deadPre.forEach(id => { const o = units.get(id); if (o) o.keepUntil = now() + Math.max(0, fireEnd - 0.2); });
-    deadPost.forEach(id => { const o = units.get(id); if (o) o.keepUntil = tc + 0.3; });
-    phaseT = { a: now(), b: now() + fireEnd, c: clashAt, d: tc + 1.0, clash: tc > clashAt };
+    pend = { list, a: now(), fireEnd }; phaseT = { a: now(), b: now() + fireEnd, c: 1e9, d: 1e9, clash: false };
+    return { fireEnd };
+  }
+  function playClash(moveEnd) {       // 第三段：等所有部隊都走到位（moveEnd 秒後）才開打；打完才後撤、前進
+    if (!pend) return; const list = pend.list, clashAt = now() + moveEnd + 0.25; let tc = clashAt, ce = clashAt, seenClash = false; const done = {}, deadPre = [], deadPost = [];
+    for (const f of list) { if (f.t === 'dead') (seenClash ? deadPost : deadPre).push(f.id); else if (f.t === 'clash') { seenClash = true; if (!done[f.k + '|' + f.side]) { done[f.k + '|' + f.side] = 1; ce = tc + fxClash(f, tc); tc += 1.4; } } }       // 每場交戰錯開一點播
+    let legs = 0; units.forEach((o, id) => { if (o.mv2) { o.mv2.t0 = ce + 0.1; legs = 1; }
+      if (o.dying) { const at = deadPre.includes(id) ? pend.a + Math.max(0, pend.fireEnd - 0.2) : (deadPost.includes(id) ? ce + 0.2 : clashAt); fxAdd({ t0: at, update: () => false, end: () => { scene.remove(o.g); if (units.get(id) === o) units.delete(id); } }); } });
+    phaseT = { a: pend.a, b: pend.a + pend.fireEnd, c: clashAt, d: ce + (legs ? 2.0 : 0.6), clash: ce > clashAt };
     fxAdd({ t0: now(), update: () => now() < phaseT.d });       // 讓「動畫播放中」一直維持到最後一段
-    return { fireEnd, moveDur, postAt: tc - now() + 0.1 };       // postAt：交戰全部演完的時間，後撤和前進從這時候才開始
+    pend = null;
   }
   // 現在播到哪一段：1 偵察與火力、2 移動、3 交戰、0 沒在播
   function phase() { if (!phaseT || !fxList.length) return 0; const t = now(); return t >= phaseT.d ? 0 : t < phaseT.b ? 1 : (t < phaseT.c || !phaseT.clash) ? 2 : 3; }
@@ -746,7 +766,7 @@ function make3D(el, MAP, cb) {
   // ---------- 鏡頭 ----------
   const camera = new T.PerspectiveCamera(36, 1, 0.1, 400);
   const home = { az: 0.2, pol: 0.8, dist: 9.2, tx: W * 0.36, tz: D * 0.4 }, cam = Object.assign({}, home);       // 開場鏡頭拉近，對準灘頭、港口、淡江大橋這一帶
-  let need = false, shadowDirty = true, camSeen = [null, null];
+  let need = false, shadowDirty = true, camSeen = [null, null], lastT = null;
   function frame() {
     need = false; renderer.shadowMap.needsUpdate = shadowDirty; shadowDirty = false; focusTick(); const idleT = performance.now() / 1000; waterU.t.value = idleT;
     if (cb.onCam && (cam.tx !== camSeen[0] || cam.tz !== camSeen[1])) { camSeen = [cam.tx, cam.tz]; setTimeout(cb.onCam, 0); }       // 鏡頭移動了：通知小地圖更新準星
@@ -754,16 +774,23 @@ function make3D(el, MAP, cb) {
     const s = Math.sin(cam.pol), ty = heightAt(cam.tx, cam.tz);
     camera.position.set(cam.tx + cam.dist * s * Math.sin(cam.az), ty + cam.dist * Math.cos(cam.pol), cam.tz + cam.dist * s * Math.cos(cam.az)); camera.lookAt(cam.tx, ty, cam.tz);
     const rx = Math.cos(cam.az), rz = -Math.sin(cam.az);      // 同一格兩個單位沿畫面左右排開
+    const tNow = now(), dt = Math.min(0.25, Math.max(0, tNow - (lastT === null ? tNow : lastT))); lastT = tNow;
     units.forEach(o => { const d = o.d, off = (d.slot - (d.n - 1) / 2) * 0.5; let x = d.x, z = d.z, y = d.y;
-      if (o.mv) { const m = o.mv, k = (now() - m.t0) / m.dur;
-        if (k >= 1) o.mv = null; else { const e = k <= 0 ? 0 : k * k * (3 - 2 * k), s = e * m.L; let i = 0; while (i < m.len.length - 1 && m.len[i] < s) i++; const s0 = i ? m.len[i - 1] : 0, f = m.len[i] - s0 > 1e-6 ? (s - s0) / (m.len[i] - s0) : 1; x = m.pts[i][0] + (m.pts[i + 1][0] - m.pts[i][0]) * f; z = m.pts[i][1] + (m.pts[i + 1][1] - m.pts[i][1]) * f; y = heightAt(x, z) + 0.01; } }
-      if (o.mv2) { const m2 = o.mv2, k2 = (now() - m2.t0) / m2.dur; if (k2 >= 1) o.mv2 = null; else if (!o.mv) { const e = k2 <= 0 ? 0 : k2 * k2 * (3 - 2 * k2); x = m2.from[0] + (m2.to[0] - m2.from[0]) * e; z = m2.from[1] + (m2.to[1] - m2.from[1]) * e; y = heightAt(x, z) + 0.01; } }
-      let face = null;
-      if (o.act) { const a = o.act, k = (now() - a.t0) / (a.t1 - a.t0); if (k >= 1) o.act = null; else if (k > 0) { face = Math.atan2(-a.dz, a.dx);       // 交戰中：面向對手；攻方往前壓、開火時後座；挨打的一方被震得發抖
-          if (a.lunge) { const e = Math.sin(Math.PI * Math.min(1, k * 1.1)), kick = Math.max(0, Math.sin(now() * 21 + a.ph)) * 0.018; x += a.dx * (0.14 * e - kick); z += a.dz * (0.14 * e - kick); }
-          if (a.shake) { x += (Math.random() - 0.5) * 0.022; z += (Math.random() - 0.5) * 0.022; } } }
+      const run = m => {       // 照一段路線算出現在的位置和朝向；回傳 false 表示這一段走完了
+        const t = tNow - m.t0, h0 = headTo(m.pts[0][0], m.pts[0][1], m.pts[1][0], m.pts[1][1]);
+        if (t < 0) { x = m.pts[0][0]; z = m.pts[0][1]; y = heightAt(x, z) + 0.01; return true; }       // 還沒輪到：停在起點
+        if (m.turn === undefined) { const df = Math.abs(angd(h0, o.h)); m.turn = df > 0.3 ? df / TURN : 0; }
+        const tm = t - m.turn; if (tm >= m.dur) return false;
+        if (tm <= 0) { x = m.pts[0][0]; z = m.pts[0][1]; o.ht = h0; }       // 先原地把車頭轉向要走的方向
+        else { const s = legDist(tm, m.L, m.v); let i = 0; while (i < m.len.length - 1 && m.len[i] < s) i++; const s0 = i ? m.len[i - 1] : 0, f = m.len[i] - s0 > 1e-6 ? (s - s0) / (m.len[i] - s0) : 1;
+          x = m.pts[i][0] + (m.pts[i + 1][0] - m.pts[i][0]) * f; z = m.pts[i][1] + (m.pts[i + 1][1] - m.pts[i][1]) * f; o.ht = headTo(m.pts[i][0], m.pts[i][1], m.pts[i + 1][0], m.pts[i + 1][1]); }       // 車頭永遠朝著正在走的那一段路
+        y = heightAt(x, z) + 0.01; return true; };
+      if (o.mv && !run(o.mv)) o.mv = null;
+      if (!o.mv && o.mv2 && !run(o.mv2)) o.mv2 = null;
+      if (o.act) { const a = o.act; if (tNow >= a.t1) o.act = null; else if (tNow >= a.t0 && !o.mv) o.ht = Math.atan2(-a.dz, a.dx); }       // 交戰中：轉向對手，位置不動
+      const df = angd(o.ht, o.h); o.h += Math.max(-TURN * dt, Math.min(TURN * dt, df));       // 朝向用固定的速度慢慢轉過去，不會瞬間跳
       o.g.position.set(x + rx * off, y, z + rz * off); o.g.scale.setScalar(d.n > 1 ? 0.82 : 1);
-      const ud = o.g.userData; if (ud.m) { ud.m.rotation.y = face !== null ? face : ud.ry + (o.mv ? 0 : 0.13 * Math.sin(idleT * 0.7 + ud.ph)); ud.m.position.y = -0.058 + (o.mv ? 0.012 * Math.abs(Math.sin(idleT * 9 + ud.ph)) : 0.005 * Math.sin(idleT * 1.6 + ud.ph)); } });       // 待命時左右張望、微微起伏；行進時上下顛簸
+      const ud = o.g.userData; if (ud.m) { ud.m.rotation.y = o.h; ud.m.position.y = -0.058; } });       // 沒有任務的部隊完全靜止
     { const fx = Math.sin(cam.az) * 0.24, fz = Math.cos(cam.az) * 0.24;       // 影子棋子排在那一格靠鏡頭的這一側，不擋住原本站在那裡的棋子
       ghosts.forEach(sp => { const d = sp.userData.d, off = (d.slot - (d.n - 1) / 2) * 0.52; sp.position.set(d.x + rx * off + fx, d.y + 0.03, d.z + rz * off + fz); }); }
     renderer.render(scene, camera);
@@ -803,7 +830,7 @@ function make3D(el, MAP, cb) {
   }
   resize();
   function screenOf(k) { const [x, z] = hexXZ(k), v = new T.Vector3(x, heightAt(x, z), z).project(camera), r = renderer.domElement.getBoundingClientRect(); return [r.left + (v.x + 1) / 2 * r.width, r.top + (1 - v.y) / 2 * r.height]; }       // 某一格在畫面上的位置（測試用）
-  return { setOverlay, setUnits, setGhosts, setFocus, setLinks, setLabels, play, skip, phase, demo, screenOf, busy: () => fxList.length > 0, resize, render,
+  return { dbg: () => [...units].map(([id, o]) => ({ id, h: o.h, x: o.g.position.x, z: o.g.position.z, y: o.g.userData.m ? o.g.userData.m.position.y : 0, ry: o.g.userData.m ? o.g.userData.m.rotation.y : 0 })), setOverlay, setUnits, setGhosts, setFocus, setLinks, setLabels, play, playClash, skip, phase, demo, screenOf, busy: () => fxList.length > 0, resize, render,
     turn: d => { cam.az += d; render(); }, zoom: f => { cam.dist *= f; render(); }, tilt: d => { cam.pol += d; render(); }, reset: () => { Object.assign(cam, home); render(); }, view: o => { Object.assign(cam, o); render(); }, getView: () => ({ tx: cam.tx, tz: cam.tz, dist: cam.dist }) };
 }
 root.make3D = make3D;
