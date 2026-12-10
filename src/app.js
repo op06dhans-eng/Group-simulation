@@ -39,7 +39,11 @@ const CARDS = {
 const Q = new URLSearchParams(location.search);
 const net = { role: Q.get('role'), room: (Q.get('room') || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8), be: null, status: '', pub: null, ord: { blue: null, red: null }, secs: 120, ai: '', phase: 'lobby', seq: 0, gid: 0, deadline: 0, sent: false, showQr: true, auto: false, hide: false, planS: null };
 const ONLINE = ['ref', 'blue', 'red'].includes(net.role) && !!net.room;
-const st = { view: ONLINE ? 'lobby' : 'menu', S: null, ctl: { blue: 'human', red: 'ai' }, side: 'blue', O: null, sel: null, pend: null, events: [], hi: [], seen: {}, newCards: [], lastO: null, help: false, v3d: safeGet('ts_3d') !== '0', fs: +(safeGet('ts_fs') || 18) };
+const st = { view: ONLINE ? 'lobby' : 'menu', S: null, ctl: { blue: 'human', red: 'ai' }, side: 'blue', O: null, sel: null, pend: null, events: [], hi: [], seen: {}, newCards: [], lastO: null, help: false, v3d: safeGet('ts_3d') !== '0', fs: +(safeGet('ts_fs') || 18), skin: safeGet('ts_skin') || '' };
+// 畫面風格：使用者選過就照選的；沒選過時，老師中控台和戰場重播用深色的戰術圖台，其他用電玩風格
+const skinNow = () => st.skin || ((st.view === 'host' && net.phase !== 'lobby') || st.view === 'replay' ? 'tac' : 'game');
+const TACCSS = '.hx{stroke:#59e0e0;stroke-opacity:.5;stroke-width:1.6}.hx.d3{stroke:#59e0e0;stroke-opacity:.7;stroke-width:1.8}.hxc{stroke-opacity:0}.hx.t-hill{fill:none}.hx.t-town{fill:#59e0e0;fill-opacity:.08;stroke:#59e0e0;stroke-opacity:.95;stroke-width:2.6}.hx.t-city{fill:#59e0e0;fill-opacity:.14;stroke:#59e0e0;stroke-opacity:1;stroke-width:3.2}.hx.t-port{fill:#3d8bff;fill-opacity:.2;stroke:#8fc0ff;stroke-opacity:1;stroke-width:3.2}.hx.d3.t-void,.hx.t-void{fill:#000;fill-opacity:.55;stroke:none}.rd{stroke:#ffb347;opacity:1;stroke-width:5}.rdc{stroke:#2a1a00;opacity:.9}.rdm,.rdn{stroke:#ffe9c4;opacity:.55}.rd.exp{stroke:#ffc766;stroke-width:8}.rdc.exp{stroke:#2a1a00}.lk-case{stroke:#000}.lk-open{stroke:#f2fffa}.fordl{stroke:#59c8ff}.exhx{fill:#ff2a3a;fill-opacity:.2;stroke:#ff6b75;stroke-width:6}.tun0{stroke:#000}.tun{stroke:#e8e8e8}';
+const tacCss = () => TACCSS + String(window.MAPCSS).split('\n').filter(l => /^\.hx\.(o-|hi)/.test(l)).join('');
 function safeGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
 function safeSet(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* 預覽環境可能沒有儲存空間 */ } }
 
@@ -372,12 +376,13 @@ function drawMap() {
   if (!S) { svg.innerHTML = ''; return; }
   if (st.v3d && !v3tried) { v3tried = true; try { V3 = window.make3D($('#gl'), MAP, { onPick: pick3, hexAt }); } catch (e) { V3 = null; } if (!V3) st.v3d = false; }
   const use3 = st.v3d && !!V3; wrap.classList.toggle('m3d', use3);
-  $('#mapctl').innerHTML = (V3 ? btn('cam', 'mode', use3 ? '改成平面' : '改成立體') : '') + (use3 ? btn('cam', 'l', '⟲') + btn('cam', 'r', '⟳') + btn('cam', 'up', '俯') + btn('cam', 'down', '仰') + btn('cam', 'in', '＋') + btn('cam', 'out', '－') + btn('cam', 'reset', '回正') + btn('cam', 'skip', '略過動畫') : '');
+  $('#mapctl').innerHTML = (V3 ? btn('cam', 'mode', use3 ? '改成平面' : '改成立體') : '') + (use3 ? btn('cam', 'l', '⟲') + btn('cam', 'r', '⟳') + btn('cam', 'up', '俯') + btn('cam', 'down', '仰') + btn('cam', 'in', '＋') + btn('cam', 'out', '－') + btn('cam', 'reset', '回正') + btn('cam', 'skip', '略過動畫') + btn('cam', 'skin', skinNow() === 'tac' ? '改成電玩風格' : '改成戰術圖台') : '');
   $('#maptip').textContent = use3 ? '拖曳：旋轉　滾輪或兩指：縮放　右鍵或兩指拖曳：平移' : '';
   $('#maptip').style.display = use3 ? '' : 'none';
   $('#maplegend').innerHTML = (use3 ? '' : '<span><i class="lt"></i>市區</span><span><i class="lc"></i>舊市區</span><span><i class="lp"></i>港區</span>') + '<span><i class="lr"></i>道路</span><span><i class="lu"></i>隧道</span><span><i class="lf"></i>渡河點</span>';
   if (use3) {
-    V3.setOverlay('<svg xmlns="http://www.w3.org/2000/svg" width="' + MAP.imgW + '" height="' + MAP.imgH + '" viewBox="0 0 ' + MAP.imgW + ' ' + MAP.imgH + '"><style>' + window.MAPCSS + '</style>' + mapLayers(false) + '</svg>');
+    V3.setSkin(skinNow()); wrap.classList.toggle('tac', skinNow() === 'tac');
+    V3.setOverlay('<svg xmlns="http://www.w3.org/2000/svg" width="' + MAP.imgW + '" height="' + MAP.imgH + '" viewBox="0 0 ' + MAP.imgW + ' ' + MAP.imgH + '"><style>' + window.MAPCSS + (skinNow() === 'tac' ? tacCss() : '') + '</style>' + mapLayers(false) + '</svg>');
     const ph = st.fxQueue ? V3.play(st.fxQueue) : null;       // 先排動畫（回傳火力階段多長），棋子等火力打完才開始移動
     const moveEnd = V3.setUnits(unitSlots(), !!st.fxQueue, ph ? ph.fireEnd : 0); if (ph) V3.playClash(moveEnd);       // 移動要多久就等多久，全部到位才開打
     V3.setGhosts(ghostList()); V3.setLinks(S.links);
@@ -399,6 +404,7 @@ function drawMap() {
   } else { svg.innerHTML = mapLayers(true); st.fxQueue = null; }
 }
 function camAct(a) {
+  if (a === 'skin') { st.skin = skinNow() === 'tac' ? 'game' : 'tac'; safeSet('ts_skin', st.skin); drawMap(); return; }
   if (a === 'mode') { st.v3d = !st.v3d; safeSet('ts_3d', st.v3d ? '1' : '0'); drawMap(); return; }
   if (!V3) return;
   if (a === 'l') V3.turn(-Math.PI / 6); else if (a === 'r') V3.turn(Math.PI / 6); else if (a === 'in') V3.zoom(0.8); else if (a === 'out') V3.zoom(1.25);
