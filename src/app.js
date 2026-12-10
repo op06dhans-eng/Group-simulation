@@ -11,7 +11,7 @@ const other = s => s === 'red' ? 'blue' : 'red';
 
 const CARDS = {
   exposed: ['火力對雙方一視同仁', '遠程火力每次固定讓那一格兵力最高的單位損失 1 點，空中支援 2 點，整格被壓制。不看有沒有掩蔽、是誰的部隊，雙方算法完全一樣。'],
-  suppress: ['壓制', '被火力命中的那一格，所有部隊這一回合都抬不起頭：攻擊和防禦的戰力都只剩一半、最多只能移動一格。火力最大的用處不是殺傷，而是讓對方還不了手。擠在同一格的部隊會一起被壓制。', '畢德爾《軍事力量》第三章：壓制火力；薩賓《模擬戰爭》第六章：密集的部隊更怕砲火'],
+  suppress: ['壓制', '被火力命中的那個單位，這一回合抬不起頭：攻擊和防禦的戰力都只剩一半、最多只能移動一格。火力最大的用處不是殺傷，而是讓對方還不了手。擠在同一格的部隊會一起被壓制。', '畢德爾《軍事力量》第三章：壓制火力；薩賓《模擬戰爭》第六章：密集的部隊更怕砲火'],
   assault: ['先壓制，再突擊', '這次攻擊打在被壓制的對手身上，守方戰力只剩一半，戰力比一下子翻倍。火力和突擊在同一回合配合，就是「兵種協同」。', '畢德爾《軍事力量》第三章：兵種協同'],
   odds: ['看戰力比，不是看誰先開槍', '打同一格的部隊會合併計算：攻方攻擊力加起來，除以守方兵力加起來。不到 1 比 1，攻方吃虧；1 比 1 互有損失；2 比 1 以上，守方被逼退；3 比 1 以上攻方不再有損失；4 比 1 以上，守方被擊潰。所以要集中兵力打一點，不要一個營一個營輪流上。', '薩賓《模擬戰爭》第六章、第十章：戰力比與戰鬥結果表'],
   disengage: ['脫離接觸的代價', '已經被對方貼上、又正要被攻擊的部隊，如果選擇這回合撤走，會在撤離途中被追擊：每個撤走的單位損失 1 點兵力，原本那一格也會被攻方占領。想走可以，但不是免費的；要撤就早點撤，別等對方打上門。', '薩賓《模擬戰爭》第五章：控制區與脫離接觸'],
@@ -42,7 +42,7 @@ const ONLINE = ['ref', 'blue', 'red'].includes(net.role) && !!net.room;
 const st = { view: ONLINE ? 'lobby' : 'menu', S: null, ctl: { blue: 'human', red: 'ai' }, side: 'blue', O: null, sel: null, pend: null, events: [], hi: [], seen: {}, newCards: [], lastO: null, help: false, v3d: safeGet('ts_3d') !== '0', fs: +(safeGet('ts_fs') || 18), skin: safeGet('ts_skin') || '' };
 // 畫面風格：使用者選過就照選的；沒選過時，老師中控台和戰場重播用深色的戰術圖台，其他用電玩風格
 const skinNow = () => st.skin || ((st.view === 'host' && net.phase !== 'lobby') || st.view === 'replay' ? 'tac' : 'game');
-const TACCSS = '.hx{stroke:#59e0e0;stroke-opacity:.5;stroke-width:1.6}.hx.d3{stroke:#59e0e0;stroke-opacity:.7;stroke-width:1.8}.hxc{stroke-opacity:0}.hx.t-hill{fill:none}.hx.t-town{fill:#59e0e0;fill-opacity:.08;stroke:#59e0e0;stroke-opacity:.95;stroke-width:2.6}.hx.t-city{fill:#59e0e0;fill-opacity:.14;stroke:#59e0e0;stroke-opacity:1;stroke-width:3.2}.hx.t-port{fill:#3d8bff;fill-opacity:.2;stroke:#8fc0ff;stroke-opacity:1;stroke-width:3.2}.hx.d3.t-void,.hx.t-void{fill:#000;fill-opacity:.55;stroke:none}.rd{stroke:#ffb347;opacity:1;stroke-width:5}.rdc{stroke:#2a1a00;opacity:.9}.rdm,.rdn{stroke:#ffe9c4;opacity:.55}.rd.exp{stroke:#ffc766;stroke-width:8}.rdc.exp{stroke:#2a1a00}.lk-case{stroke:#000}.lk-open{stroke:#f2fffa}.fordl{stroke:#59c8ff}.exhx{fill:#ff2a3a;fill-opacity:.2;stroke:#ff6b75;stroke-width:6}.tun0{stroke:#000}.tun{stroke:#e8e8e8}';
+const TACCSS = '.hx{stroke:#ffffff;stroke-opacity:.45;stroke-width:1.6}.hx.d3{stroke:#ffffff;stroke-opacity:.6;stroke-width:1.8}.hxc{stroke-opacity:0}.hx.t-hill{fill:none}.hx.t-town{fill:#ffb347;fill-opacity:.3;stroke:#ffc766;stroke-opacity:1;stroke-width:3}.hx.t-city{fill:#ff5aa0;fill-opacity:.3;stroke:#ff9cc6;stroke-opacity:1;stroke-width:3.4}.hx.t-port{fill:#3de0ff;fill-opacity:.32;stroke:#aef2ff;stroke-opacity:1;stroke-width:3.4}.hx.d3.t-void,.hx.t-void{fill:#000;fill-opacity:.4;stroke:none}.lk-case{stroke:#000}.lk-open{stroke:#fff}.fordl{stroke:#7fe0ff;stroke-width:7}.exhx{fill:#ff2a3a;fill-opacity:.3;stroke:#ffd0d4;stroke-width:6}.tun0{stroke:#000}.tun{stroke:#ffd91a}';
 const tacCss = () => TACCSS + String(window.MAPCSS).split('\n').filter(l => /^\.hx\.(o-|hi)/.test(l)).join('');
 function safeGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
 function safeSet(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* 預覽環境可能沒有儲存空間 */ } }
@@ -325,7 +325,7 @@ function mapLayers(flat) {
     const k = G.K(h.c, h.r); if (h.t === 'water') continue;
     let cls = flat ? 'hx t-' + h.t : 'hx d3' + (h.t === 'void' ? ' t-void' : ''), on = false;
     if (op && !sel.off && !st.pend) { if (op.attack.includes(k)) cls += ' o-atk'; else if (k !== sel.k && op.normal[k]) cls += ' o-move'; else if (k !== sel.k && op.road[k]) cls += ' o-road'; else if (op.ford.some(f => f.to === k)) cls += ' o-ford'; on = cls.includes(' o-'); }
-    if (landing && landing.includes(k)) { cls += ' o-ford'; on = true; }
+    if (landing && landing.includes(k)) { cls += ' o-land'; on = true; }
     if (sup && h.t !== 'void') {
       const es = G.unitsAt(S, k).filter(u => u.side !== st.side);
       if (es.length) { cls += ' o-tgt' + (sup === 'air' && G.inAD(S, G.other(st.side), k) ? ' o-ad' : ''); on = true; }
@@ -333,7 +333,7 @@ function mapLayers(flat) {
     if (st.hi.includes(k)) { cls += ' hi'; on = true; }
     const p = '<polygon class="' + cls + '" points="' + hexPts(k) + '"/>'; if (on) top += p; else s += p;
   }
-  for (const r of MAP.roadlines) { const pts = r.pts.map(p => p.join(',')).join(' '); s += r.cls === 'exp' ? '<polyline class="rdc exp" points="' + pts + '"/><polyline class="rd exp" points="' + pts + '"/><polyline class="rdm" points="' + pts + '"/>' : '<polyline class="rdc" points="' + pts + '"/><polyline class="rd" points="' + pts + '"/><polyline class="rdn" points="' + pts + '"/>'; }
+  if (flat) for (const r of MAP.roadlines) { const pts = r.pts.map(p => p.join(',')).join(' '); s += r.cls === 'exp' ? '<polyline class="rdc exp" points="' + pts + '"/><polyline class="rd exp" points="' + pts + '"/><polyline class="rdm" points="' + pts + '"/>' : '<polyline class="rdc" points="' + pts + '"/><polyline class="rd" points="' + pts + '"/><polyline class="rdn" points="' + pts + '"/>'; }
   { const t = MAP.tunnel; s += '<line class="tun0" x1="' + t.a[0] + '" y1="' + t.a[1] + '" x2="' + t.b[0] + '" y2="' + t.b[1] + '"/><line class="tun" x1="' + t.a[0] + '" y1="' + t.a[1] + '" x2="' + t.b[0] + '" y2="' + t.b[1] + '"/>'; }
   s += top;
   for (const l of Object.values(LINKS)) {
@@ -460,7 +460,7 @@ function planPanel() {
   let s = '<div class="who ' + side + '">' + SIDE[side] + '下令' + (st.ctl[other(side)] === 'human' ? '（請不要讓對方看到）' : '') + '</div>' + scoreBox();
   const sel = st.sel && S.units.find(x => x.id === st.sel);
   if (st.pend) {
-    s += '<div class="box hint">' + (st.pend.kind === 'land' ? '請在地圖上點選空降地點（藍色的格子）：任何陸地格都可以，只要那一格沒有對方部隊、還站得下；一回合最多空投 ' + G.DROP_MAX + ' 個單位。空降部隊站上突破口不算分。' : '請在地圖上點選「' + { fire: '遠程火力', air: '空中支援' }[st.pend.type] + '」的目標格。亮起來的格子都打得到：那一格兵力最高的單位損失 ' + (st.pend.type === 'fire' ? G.FIRE_DMG : G.AIR_DMG) + ' 點，整格被壓制。' + (st.pend.type === 'air' ? '紫色虛線框的格子在對方防空範圍內（' + (st.side === 'red' ? '淡水、關渡大橋東端' : '灘頭、紅軍占領的台北港') + ' 3 格內），有一半機率被攔截。' : '')) + '</div>';
+    s += '<div class="box hint">' + (st.pend.kind === 'land' ? '請在地圖上點選空降地點（紫色的格子，整張地圖都有）：任何陸地格都可以，只要那一格沒有對方部隊、還站得下；一回合最多空投 ' + G.DROP_MAX + ' 個單位。空降部隊站上突破口不算分。' : '請在地圖上點選「' + { fire: '遠程火力', air: '空中支援' }[st.pend.type] + '」的目標格。亮起來的格子都打得到：那一格兵力最高的單位損失 ' + (st.pend.type === 'fire' ? G.FIRE_DMG : G.AIR_DMG) + ' 點，整格被壓制。' + (st.pend.type === 'air' ? '紫色虛線框的格子在對方防空範圍內（' + (st.side === 'red' ? '淡水、關渡大橋東端' : '灘頭、紅軍占領的台北港') + ' 3 格內），有一半機率被攔截。' : '')) + '</div>';
     if (st.pend.kind === 'land') s += btn('hold', null, '取消空降，留在場外待命', 'ghost');
   } else if (sel) {
     const T = TYPES[sel.type], op = G.options(S, sel);
@@ -468,6 +468,11 @@ function planPanel() {
     s += '<div class="cur">目前命令：' + orderText(S, sel, o.units[sel.id]) + '</div>';
     if (o.units[sel.id]) s += btn('hold', null, '✕ 取消這個單位的命令', 'cancelb');
     if (!sel.off) {
+      { const hx = MAP.hexes.find(h => G.K(h.c, h.r) === sel.k), far = Math.max(0, ...Object.values(op.road).map(p => p.length)), N = [];
+        if (sel.suppressed) N.push('<b class="warn">被火力壓制</b>：這回合最多走一格，攻防減半。');
+        if (hx && !hx.road) N.push('它現在不在道路上：要先走到旁邊的道路格「上路」（這一步算兩格），再沿路前進。');
+        N.push('走大路這回合最遠 ' + far + ' 格（滿額 ' + T.road + ' 格）。走進緊鄰對方部隊的格子就必須停下，所以前面有對方時走不遠；舊市區一格算兩格。');
+        s += '<div class="dim why">' + N.join('<br>') + '</div>'; }
       s += '<div class="legend"><span><i class="lg move"></i>一般移動（慢，哪裡都能走）</span><span><i class="lg road"></i>走大路（快，只能沿道路）</span><span><i class="lg atk"></i>攻擊</span></div>';
       op.eng.forEach(e => { s += btn('eng', e.act + ':' + e.link, { block: '設置阻絕', clear: '撤除阻絕', prime: '準備爆破' }[e.act] + '：' + LINKS[e.link].name); });
       op.attack.forEach(k => { s += btn('atk', k, '攻擊 → ' + G.hexName(k) + '（' + G.unitsAt(S, k).map(e => e.label).join('、') + '）' + (op.atkPath[k].length ? '<small>先靠上去，同一回合就打</small>' : ''), 'atkb'); });
@@ -569,7 +574,7 @@ function helpHtml() {
     + '<li><b>集中兵力：</b>好幾個單位打同一格會合併計算。右邊的「這回合的攻擊預估」會告訴你戰力比夠不夠。</li>'
     + '<li><b>戰力比：</b>攻方攻擊力總和 ÷ 守方兵力總和。不到 1 比 1 攻方吃虧；1 比 1 互有損失；2 比 1 以上守方被逼退；3 比 1 以上攻方不再有損失；4 比 1 以上守方被擊潰。守軍被趕走後，攻方會直接前進占領。</li>'
     + '<li><b>會合：</b>一格可以站兩個單位。選了棋子之後，點另一個自己人所在、亮起來的格子，或按右邊的「會合 →」按鈕。兩個單位也可以同一回合走到同一個空格。</li>'
-    + '<li><b>火力：</b>遠程火力每回合都能用一次，空中支援整場次數有限，雙方都打得到全圖。只要那一格有對方部隊：兵力最高的單位損失 ' + G.FIRE_DMG + ' 點（空中支援 ' + G.AIR_DMG + ' 點），整格被壓制（攻防減半、最多走一格）。不看掩蔽，雙方算法相同。</li>'
+    + '<li><b>火力：</b>遠程火力每回合都能用一次，空中支援整場次數有限，雙方都打得到全圖。只要那一格有對方部隊：兵力最高的單位損失 ' + G.FIRE_DMG + ' 點（空中支援 ' + G.AIR_DMG + ' 點），被命中的那個單位這回合被壓制（攻防減半、最多走一格），同一格的其他單位不受影響。不看掩蔽，雙方算法相同。</li>'
     + '<li><b>攻擊力看兵力：</b>攻擊力＝兵種攻擊力 × 剩餘兵力 ÷ 滿編兵力。戰車營滿編是 4，剩 2 點兵力就只有 2。</li>'
     + '<li><b>工兵連：</b>在橋頭兩格內可以設阻絕、撤阻絕（藍軍還能準備炸橋）；站在渡河點任何一端時，己方的戰車等單位才能從那裡過河。橋被炸了，就靠工兵把戰車送過去。</li>'
     + '<li><b>掩蔽：</b>市區、舊市區、山地的守軍防禦加倍（港區沒有掩蔽）。</li>'
@@ -719,7 +724,7 @@ function tutSteps() {
     { t: '<b>先選一個單位。</b>點地圖上自己的棋子（' + my + '牌子），或點下面「我的單位」清單裡的任何一列。', done: () => !!st.sel || n() > 0 },
     { t: '<b>替它下命令。</b>地圖上亮起來的格子，就是它這回合能做的事：<span class="tg mv">綠色</span>是走過去，<span class="tg rd">黃色</span>是沿大路快速前進，<span class="tg at">紅色</span>是攻擊那一格的對手。點其中一格就下好了。<small>（沒有亮起來？再點一次棋子。）</small>', done: () => n() > 0 },
     { t: '<b>命令下好了。</b>地圖上多了箭頭和一個半透明的「影子棋子」，那是它這回合要去的地方；清單上也寫著它的任務，下錯了就按那一列右邊的 ✕。<br>現在再替<b>另外兩個單位</b>下命令。好幾個單位攻擊同一格，戰力會加在一起。', done: () => n() >= 3 },
-    { t: '<b>用火力。</b>按下面的「遠程火力」，再點一格有對方部隊的格子：那一格兵力最高的單位損失 1 點，而且整格被壓制（攻擊和防禦都減半）。先壓制、再進攻，是最基本的打法。', done: () => o().support.length > 0, hl: '.supb[data-arg=fire]' },
+    { t: '<b>用火力。</b>按下面的「遠程火力」，再點一格有對方部隊的格子：那一格兵力最高的單位損失 1 點，而且它這回合被壓制（攻擊和防禦都減半）。先壓制、再進攻，是最基本的打法。', done: () => o().support.length > 0, hl: '.supb[data-arg=fire]' },
     side === 'red'
       ? { t: '<b>空降。</b>在清單裡點一個「空降營」，再點任何一個陸地格，它這回合就會落在那裡，可以用來搶沒人守的橋頭。這一步可以先不做。', done: () => Object.values(o().units).some(x => x.type === 'land'), skip: '先不空降，下一步 ▸' }
       : { t: '<b>工兵連。</b>選工兵連之後，右邊會出現「設置阻絕」和「準備爆破」。橋要先花一回合準備，之後才能引爆。炸了橋擋得住對方，但自己的援軍也過不去，紅軍還會加分。這一步可以先不做。', done: () => Object.values(o().units).some(x => x.type === 'block' || x.type === 'prime'), skip: '知道了，下一步 ▸' },

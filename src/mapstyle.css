@@ -75,3 +75,5 @@ text{font-family:"Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif;po
 .selhex{fill:#ffe14d;fill-opacity:.2;stroke:#ffe14d;stroke-width:9;pointer-events:none;animation:selp 0.9s ease-in-out infinite alternate}
 @keyframes selp{from{stroke-opacity:1}to{stroke-opacity:.35}}
 .rdn{fill:none;stroke:#fff;stroke-width:1.1;stroke-dasharray:6 7;opacity:.8}
+
+.hx.o-land{fill:#c77dff;fill-opacity:.55;stroke:#5a189a;stroke-opacity:1;stroke-width:3}

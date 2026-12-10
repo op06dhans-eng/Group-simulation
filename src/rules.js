@@ -32,7 +32,7 @@ function makeGame(MAP) {
     { k: SITE.tkS, name: '淡江大橋南端' }, { k: SITE.gdW, name: '關渡大橋西端' }, { k: SITE.tamsui, name: '淡水市區' }, { k: SITE.guanyin, name: '觀音山' }];
   const PORT_TURNS = 4, TURNS = 10, RANGE = 6, ADR = 3, STACK = 2;
   // 戰果分數：每回合結束時，紅軍控制的據點各得幾分；另有突破、炸橋、殲滅的加減分。紅軍累積到 VP_GOAL 分就獲勝
-  const VP_GOAL = 36, VP_SITE = [[SITE.port, '台北港', 2], [SITE.tkS, '淡江大橋南端', 1], [SITE.tkN, '淡江大橋北端', 2], [SITE.gdE, '關渡大橋東端', 2]], VP_EXIT = 3, VP_BLOW = 2, VP_KILL = 1;
+  const VP_GOAL = 46, VP_SITE = [[SITE.port, '台北港', 2], [SITE.tkS, '淡江大橋南端', 1], [SITE.tkN, '淡江大橋北端', 2], [SITE.gdE, '關渡大橋東端', 2]], VP_EXIT = 3, VP_BLOW = 2, VP_KILL = 1;
   // mp：利用地形時的移動力；road：走大路最多幾格；armor：裝甲單位（攻擊開闊地加成、攻擊市區減半）
   const TYPES = {
     // soft：徒步或輕裝的部隊，在開闊地打裝甲單位時攻擊力減半
@@ -107,6 +107,7 @@ function makeGame(MAP) {
   }
   // 接敵：這一格緊鄰對方部隊（隔著河不算，橋通著才算）。走進接敵的格子就必須停下
   const contact = (S, k, side) => steps(S, k, 'normal').some(x => { const e = unitAt(S, x.to); return e && e.side !== side; });
+  const RAMP = 2;       // 不在道路上的單位先走到旁邊的道路格「上路」：這一步算兩格
   const roadCost = k => H[k].t === 'city' ? 2 : 1;      // 走大路穿過巷弄狹窄的舊市區，一格算兩格
   const enterCost = k => cover(k) ? 2 : 1;
   function canFord(S, u) {
@@ -139,8 +140,10 @@ function makeGame(MAP) {
       }
     }
     // 走大路：沿幹道步兵最多 4 格、車輛最多 6 格；同樣接敵就停
-    if (H[u.k].road) {
-      const seen = { [u.k]: 0 }, q2 = [[u.k, [], 0]];
+    {
+      const seen = { [u.k]: 0 }, q2 = [];
+      if (H[u.k].road) q2.push([u.k, [], 0]);
+      else for (const s of steps(S, u.k, 'normal')) { if (!H[s.to].road || enemyAt(s.to) || RAMP > T.road) continue; seen[s.to] = RAMP; o.road[s.to] = [s.to]; if (!contact(S, s.to, u.side)) q2.push([s.to, [s.to], RAMP]); }
       while (q2.length) {
         const [k, p, c] = q2.shift();
         for (const s of steps(S, k, 'road')) {
@@ -196,7 +199,8 @@ function makeGame(MAP) {
       A += T.atk * f * m; parts.push(uname(a.u) + ' ' + T.atk + '×' + a.u.str + '/' + T.str + (m !== 1 ? '×' + m : '') + '＝' + fmt1(T.atk * f * m));
     }
     const ds = unitsAt(S, t).filter(e => e.side !== side); let D = 0;
-    for (const e of ds) { const m = (e.suppressed || assumeSup) ? 0.5 : 1; D += e.str * m; dparts.push(uname(e) + ' ' + e.str + (m !== 1 ? '×0.5' : '')); }
+    const top = assumeSup ? ds.slice().sort((x, y) => y.str - x.str)[0] : null;
+    for (const e of ds) { const m = (e.suppressed || e === top) ? 0.5 : 1; D += e.str * m; dparts.push(uname(e) + ' ' + e.str + (m !== 1 ? '×0.5' : '')); }
     if (ds.some(e => e.suppressed) || assumeSup) add('守方被壓制');
     if (cover(t)) { D *= 2; add('守方有地形掩蔽'); }
     return { A, D: Math.max(D, 0.5), why, calc: '攻方：' + parts.join('；') + '。守方：' + dparts.join('＋') + (cover(t) ? '，有掩蔽 ×2' : '') + '＝' + fmt1(Math.max(D, 0.5)) };
@@ -248,10 +252,9 @@ function makeGame(MAP) {
     }
     pend.forEach(p => {       // 雙方的火力同時落地：先全部記好，再一起扣
       const live = p.all.filter(e => e.str > 0); if (!live.length) return;
-      live.forEach(e => { e.suppressed = true; });
-      const t = live.slice().sort((x, y) => y.str - x.str)[0], d = hurt(t, p.d);       // 打那一格兵力最高的單位；不看有沒有掩蔽、有沒有暴露，雙方算法完全一樣
-      log('fire', p.nm + '命中' + hexName(p.k) + '的' + uname(t) + '：損失 ' + d + ' 點兵力（剩 ' + t.str + '）。' + (live.length > 1 ? '同一格的 ' + live.length + ' 個單位這回合都被壓制（擠在一起更怕火力）。' : '這回合被壓制（攻防都減半、最多走一格）。'), [p.k], 'suppress', { t: p.type, side: p.side, k: p.k });
-      ev[ev.length - 1].calc = (p.type === 'fire' ? '遠程火力固定造成 ' + FIRE_DMG : '空中支援固定造成 ' + AIR_DMG) + ' 點損失，打該格兵力最高的單位；整格被壓制。'; died(t);
+      const t = live.slice().sort((x, y) => y.str - x.str)[0], d = hurt(t, p.d); t.suppressed = true;       // 只有被命中的那個單位被壓制（同一格的其他單位不受影響），雙方相同       // 打那一格兵力最高的單位；不看有沒有掩蔽、有沒有暴露，雙方算法完全一樣
+      log('fire', p.nm + '命中' + hexName(p.k) + '的' + uname(t) + '：損失 ' + d + ' 點兵力（剩 ' + t.str + '）。' + '這個單位這回合被壓制（攻防都減半、最多走一格）' + (live.length > 1 ? '，同一格的其他單位不受影響。' : '。'), [p.k], 'suppress', { t: p.type, side: p.side, k: p.k });
+      ev[ev.length - 1].calc = (p.type === 'fire' ? '遠程火力固定造成 ' + FIRE_DMG : '空中支援固定造成 ' + AIR_DMG) + ' 點損失，打該格兵力最高的單位；只有被命中的單位被壓制。'; died(t);
     });
 
     // 四、移動
@@ -280,10 +283,11 @@ function makeGame(MAP) {
               m.done = true; u.nx = '被擋在橋頭';
               log('stop', uname(u) + '被擋在' + br.name + (S.links[br.id].state === 'blown' ? '（橋已炸毀）' : '（橋上有阻絕）') + '，停在橋頭。', [u.k], 'block'); continue;
             }
-            const ok = steps(S, u.k, m.mode).some(s => s.to === nx);
+            const ramp = m.mode === 'road' && m.i === 0 && !H[u.k].road && H[nx] && H[nx].road && steps(S, u.k, 'normal').some(s => s.to === nx);
+            const ok = ramp || steps(S, u.k, m.mode).some(s => s.to === nx);
             if (!ok) { m.done = true; if (m.mode === 'road' && linkBetween(u.k, nx, 'tunnel')) { u.nx = '被擋在隧道口'; log('stop', uname(u) + '被擋在觀音山隧道口。', [u.k], 'block'); } continue; }
             if (m.mode === 'normal') { const c = enterCost(nx); if (m.i > 0 && c > m.mp) { m.done = true; continue; } m.mp -= c; }
-            if (m.mode === 'road') { const c = roadCost(nx); if (c > m.rc) { m.done = true; continue; } m.rc -= c; }
+            if (m.mode === 'road') { const c = ramp ? RAMP : roadCost(nx); if (c > m.rc) { m.done = true; continue; } m.rc -= c; }
           }
           const occ = unitsAt(S, nx);
           if (occ.length && occ[0].side !== u.side) { m.done = true; log('stop', uname(u) + '前進時遇到' + uname(occ[0]) + '，停在' + hexName(u.k) + '。', [u.k]); continue; }

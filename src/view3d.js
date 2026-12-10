@@ -53,7 +53,10 @@ function make3D(el, MAP, cb) {
   const terrain = new T.Mesh(geo, terrMat); terrain.receiveShadow = true; scene.add(terrain);
   // 水面：波光、明暗起伏和岸邊的浪花，只畫在有水的地方（用一張水域遮罩判斷）
   const waterU = { mask: { value: null }, t: { value: 0 } };
-  if (hm.wmask) { waterU.mask.value = new T.TextureLoader().load(hm.wmask, () => render());
+  if (hm.wmask) { waterU.mask.value = new T.TextureLoader().load(hm.wmask, tx => {       // 水域遮罩載入後，才知道道路哪一段在水上（橋的位置）要斷開
+      let wet = (x, z) => heightAt(x, z) <= 0.0005;
+      try { const N = 1024, c = document.createElement('canvas'); c.width = c.height = N; const g = c.getContext('2d'); g.drawImage(tx.image, 0, 0, N, N); const d = g.getImageData(0, 0, N, N).data; wet = (x, z) => { const i = Math.max(0, Math.min(N - 1, Math.round((x - X0) / SP * N))), j = Math.max(0, Math.min(N - 1, Math.round((z - Z0) / SP * N))); return d[(j * N + i) * 4] > 107; }; } catch (e) { /* 讀不到就用高度判斷 */ }
+      buildRoads(wet); render(); });
     const wm = new T.Mesh(new T.PlaneGeometry(SP, SP), new T.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: waterU,
       vertexShader: 'varying vec2 vUv; varying vec2 vW; void main(){ vUv = uv; vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xz; gl_Position = projectionMatrix * viewMatrix * w; }',
       fragmentShader: `uniform sampler2D mask; uniform float t; varying vec2 vUv; varying vec2 vW;
@@ -65,8 +68,11 @@ function make3D(el, MAP, cb) {
           float shore = smoothstep(0.42, 0.55, m) * (1.0 - smoothstep(0.58, 0.8, m));
           float foam = shore * (0.5 + 0.5 * sin(m * 55.0 - t * 1.8 + sin(p.x * 0.9) * 1.5));
           float e = min(min(vUv.x, 1.0 - vUv.x), min(vUv.y, 1.0 - vUv.y)), fade = clamp(e / 0.14, 0.0, 1.0);
-          float a = (glint * 0.42 + swell * 0.08 + foam * 0.6) * smoothstep(0.42, 0.52, m) * fade;
-          gl_FragColor = vec4(mix(vec3(0.72, 0.88, 1.0), vec3(1.0), max(glint, foam)), a); }` }));
+          float sw = 0.6 * sin(p.x * 0.85 + p.y * 0.3 + t * 0.9 + 1.4 * sin(p.y * 0.2 - t * 0.17)) + 0.4 * sin(p.x * -0.38 + p.y * 0.75 + t * 0.6);       // 一道一道往岸邊推的湧浪
+          float crest = smoothstep(0.5, 0.95, sw), trough = smoothstep(0.25, 0.95, -sw);
+          float k = smoothstep(0.42, 0.52, m) * fade, al = (glint * 0.42 + swell * 0.06 + crest * 0.3 + foam * 0.6) * k, ad = trough * 0.2 * k;
+          vec3 lit = mix(vec3(0.72, 0.88, 1.0), vec3(1.0), max(max(glint, foam), crest * 0.7));
+          gl_FragColor = vec4(mix(vec3(0.02, 0.14, 0.34), lit, al / max(al + ad, 0.001)), al + ad); }` }));
     wm.rotation.x = -Math.PI / 2; wm.position.set(X0 + SP / 2, 0.014, Z0 + SP / 2); wm.renderOrder = 2; wm.userData.sky = 1; scene.add(wm); }
   const OV = { x: -X0 / SP * TC, y: -Z0 / SP * TC, w: W / SP * TC, h: D / SP * TC };
 
@@ -190,7 +196,7 @@ function make3D(el, MAP, cb) {
       const x = rnd(-2, W + 3.5), z = rnd(-2.5, D + 3), y = heightAt(x, z); if (y < 0.07 || rnd(0, 1) > Math.min(1, y * 2.2) || townAt(x, z) || urbAt(x, z) > 0.3) continue;
       const k = rnd(0.7, 1.5); p.set(x, y + 0.055 * k, z); s.set(k, k, k); m4.compose(p, q, s); im.setMatrixAt(n++, m4);
     }
-    im.count = n; scene.add(im);
+    im.count = n; im.userData.tree = 1; scene.add(im);
   }
   // 雲：十幾朵大小不一的雲，順著冬天的東北季風慢慢往西南飄，飄出場外就從另一頭再進來。純裝飾：不擋點擊，飄到畫面中央時會變淡，免得遮住棋子
   const clouds = [];
@@ -269,6 +275,54 @@ function make3D(el, MAP, cb) {
       box(g, 0.25, 0.012, 0.14, 0x3a3a3a, -0.13 * dir, 0.02, 0); scene.add(g);
     }
   }
+  // 道路：沿著路線鋪一條貼著地面的路面（柏油、路肩、白色邊線、黃色分隔線），不再只是畫在地形貼圖上的一條色帶
+  const roadMeshes = [], roadTexC = {};
+  const roadTex = (tac, exp) => { const key = (tac ? 't' : 'g') + (exp ? 'e' : 'n'); if (roadTexC[key]) return roadTexC[key];
+    const c = document.createElement('canvas'); c.width = 64; c.height = 128; const g = c.getContext('2d');
+    if (tac) { g.fillStyle = '#0d0d12'; g.fillRect(0, 0, 64, 128); g.fillStyle = exp ? '#ff8a1f' : '#ffd91a'; g.fillRect(8, 0, 48, 128); g.fillStyle = '#0d0d12'; for (const y of [0, 64]) g.fillRect(30, y, 4, 36); }
+    else { g.fillStyle = '#d9d3c3'; g.fillRect(0, 0, 64, 128); g.fillStyle = exp ? '#3f454c' : '#50565c'; g.fillRect(5, 0, 54, 128);
+      let sd = 5; for (let i = 0; i < 300; i++) { sd = sd * 16807 % 2147483647; const x = 5 + sd % 54; sd = sd * 16807 % 2147483647; g.fillStyle = sd % 2 ? 'rgba(255,255,255,.05)' : 'rgba(0,0,0,.07)'; g.fillRect(x, sd % 128, 2, 3); }
+      g.fillStyle = '#f5f5f0'; g.fillRect(8, 0, 3, 128); g.fillRect(53, 0, 3, 128);
+      if (exp) { g.fillStyle = '#f2c230'; g.fillRect(29, 0, 2, 128); g.fillRect(33, 0, 2, 128); g.fillStyle = '#f5f5f0'; for (const y of [0, 64]) { g.fillRect(19, y, 2, 36); g.fillRect(43, y, 2, 36); } }
+      else { g.fillStyle = '#f2c230'; for (const y of [0, 64]) g.fillRect(31, y, 2, 38); } }
+    const t = new T.CanvasTexture(c); t.wrapT = T.RepeatWrapping; t.anisotropy = renderer.capabilities.getMaxAnisotropy(); return (roadTexC[key] = t); };
+  function buildRoads(wet) {
+    const tn = MAP.tunnel, inTunnel = (x, z) => tn && x * 100 > Math.min(tn.a[0], tn.b[0]) && x * 100 < Math.max(tn.a[0], tn.b[0]) && Math.abs(z * 100 - tn.a[1]) < 14;
+    for (const r of (MAP.roadlines || [])) {
+      const exp = r.cls === 'exp', wd = exp ? 0.115 : 0.08, P = r.pts.map(p => [p[0] / 100, p[1] / 100]), S = [];
+      for (let i = 0; i < P.length - 1; i++) { const [ax, az] = P[i], [bx, bz] = P[i + 1], n = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / 0.035)); for (let j = 0; j < n; j++) S.push([ax + (bx - ax) * j / n, az + (bz - az) * j / n]); }
+      S.push(P[P.length - 1]);
+      const runs = []; let cur = null;
+      S.forEach((p, i) => { const ok = !wet(p[0], p[1]) && !inTunnel(p[0], p[1]); if (ok) { if (!cur) runs.push(cur = []); cur.push(i); } else cur = null; });
+      const pos = [], uv = [], idx = []; let dist = 0;
+      for (const run of runs) { if (run.length < 3) continue; const base = pos.length / 3;
+        run.forEach((i, n) => { const a = S[Math.max(run[0], i - 1)], b = S[Math.min(run[run.length - 1], i + 1)], p = S[i]; let tx = b[0] - a[0], tz = b[1] - a[1]; const L = Math.hypot(tx, tz) || 1; tx /= L; tz /= L;
+          if (n) dist += Math.hypot(p[0] - S[i - 1][0], p[1] - S[i - 1][1]);
+          const lx = p[0] - tz * wd / 2, lz = p[1] + tx * wd / 2, rx = p[0] + tz * wd / 2, rz = p[1] - tx * wd / 2, y = Math.max(heightAt(lx, lz), heightAt(rx, rz), heightAt(p[0], p[1])) + 0.008;
+          pos.push(lx, y, lz, rx, y, rz); uv.push(0, dist / 0.26, 1, dist / 0.26);
+          if (n) { const k = base + n * 2; idx.push(k - 2, k, k - 1, k - 1, k, k + 1); } }); }
+      const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals();
+      const m = new T.Mesh(g, new T.MeshLambertMaterial({ map: roadTex(skin === 'tac', exp), emissive: skin === 'tac' ? 0x6a5a10 : 0x000000, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4, side: T.DoubleSide })); m.receiveShadow = true; m.userData.exp = exp; scene.add(m); roadMeshes.push(m);
+    }
+    shadowDirty = true; render();
+  }
+  if (!hm.wmask) buildRoads((x, z) => heightAt(x, z) <= 0.0005);
+  // 地圖外面：一張深色的圖桌（有細格線），圖的四周加一圈外框，旁邊印上圖名、指北針和比例尺，縮到最小時才不會一片空白
+  const tableTex = (() => { const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d'); g.fillStyle = '#2c3b4c'; g.fillRect(0, 0, 256, 256);
+    g.strokeStyle = 'rgba(255,255,255,.07)'; g.lineWidth = 1; for (let i = 0; i < 256; i += 51.2) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i, 256); g.moveTo(0, i); g.lineTo(256, i); g.stroke(); }
+    g.strokeStyle = 'rgba(255,255,255,.2)'; g.lineWidth = 2; g.strokeRect(0, 0, 256, 256); const t = new T.CanvasTexture(c); t.wrapS = t.wrapT = T.RepeatWrapping; t.repeat.set(120, 120); t.anisotropy = renderer.capabilities.getMaxAnisotropy(); return t; })();
+  scene.traverse(o => { if (o.userData.gnd) { o.material.map = tableTex; o.material.color.set(0xffffff); o.material.needsUpdate = true; } });
+  {
+    const FR = 0x18222c, th = 0.2, hh = 0.05, cx = X0 + SP / 2, cz = Z0 + SP / 2;
+    for (const [w, d, x, z] of [[SP + th * 2, th, cx, Z0 - th / 2], [SP + th * 2, th, cx, Z0 + SP + th / 2], [th, SP, X0 - th / 2, cz], [th, SP, X0 + SP + th / 2, cz]]) { const b = box(scene, w, hh, d, FR, x, hh / 2 - 0.02, z); b.castShadow = false; }
+    const c = document.createElement('canvas'); c.width = 2048; c.height = 320; const g = c.getContext('2d'), F = '"Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif';
+    g.fillStyle = '#e8eef3'; g.textBaseline = 'middle'; g.font = '900 150px ' + F; g.fillText('淡水河口：紅藍對抗', 30, 110); g.font = '600 58px ' + F; g.fillStyle = '#9fb3c4'; g.fillText('兵棋推演圖台｜教學用假想情境', 36, 250);
+    const kmU = 1000 / UM, pxU = 2048 / 20.48, bx = 1180, by = 250; g.fillStyle = '#e8eef3'; for (let i = 0; i < 5; i++) { g.fillStyle = i % 2 ? '#2c3b4c' : '#e8eef3'; g.fillRect(bx + i * kmU * pxU, by - 12, kmU * pxU, 24); } g.strokeStyle = '#e8eef3'; g.lineWidth = 4; g.strokeRect(bx, by - 12, 5 * kmU * pxU, 24);
+    g.fillStyle = '#e8eef3'; g.font = '700 50px ' + F; g.fillText('0', bx - 12, by - 52); g.fillText('5 公里', bx + 5 * kmU * pxU - 40, by - 52);
+    g.translate(1900, 150); g.beginPath(); g.moveTo(0, -120); g.lineTo(46, 60); g.lineTo(0, 24); g.lineTo(-46, 60); g.closePath(); g.fill(); g.font = '900 86px ' + F; g.textAlign = 'center'; g.fillText('北', 0, 112);
+    const m = new T.Mesh(new T.PlaneGeometry(20.48, 3.2), new T.MeshBasicMaterial({ map: new T.CanvasTexture(c), transparent: true, depthWrite: false })); m.rotation.x = -Math.PI / 2; m.position.set(cx, -0.012, Z0 + SP + th + 2.1); m.renderOrder = 1; scene.add(m);
+  }
+  const ships = [];
   // 外海的船（裝飾用，不是棋子）：兩艘船塢登陸艦靠近灘頭，四艘巡防艦在外圍警戒，幾艘登陸艇正往灘頭開。
   // 船身是「船形輪廓往上拉高」：尖艦艏、往外飄的舷側、內收的艦艉；上層結構用上窄下寬的梯形塊。每艘船最後合成一個物件，畫起來才快
   {
@@ -358,7 +412,7 @@ function make3D(el, MAP, cb) {
       for (const [x, c] of [[0.045, KH], [0.0, KH2]]) { b(0.034, 0.011, 0.02, c, x, 0.027, 0); t(0.014, 0.007, 0.013, c, x - 0.003, 0.036, 0, 0.8, 0.8); add(CYG, BK, x + 0.012, 0.037, 0, 0.0012, 0.02, 0.0012, 0, 0, -Math.PI / 2); }
       const g = new T.Group(); g.add(bake(K.P)); wake(g, 0.2, 0.1, -0.07, 0.55); return g;
     };
-    const put = (g, x, z, rot, k) => { g.position.set(x, 0.006, z); g.rotation.y = rot; g.scale.setScalar(k || 1); g.userData.ship = 1; scene.add(g); };
+    const put = (g, x, z, rot, k) => { g.position.set(x, 0.006, z); g.rotation.y = rot; g.scale.setScalar(k || 1); g.userData.ship = 1; scene.add(g); ships.push({ g, ph: ships.length * 1.7, k: (k || 1) > 1.1 ? 1.6 : 1 }); };
     const beach = hexXZ('1,7'), amph = [['0,5', 0.75, true], ['1,5', 0.6, false]];
     for (const [k, rot, h] of amph) { const [x, z] = hexXZ(k); put(lpd(h), x, z, rot, 1.05); }
     [['0,3', 0.5, true], ['2,2', 0.25, false], ['1,1', 0.1, true], ['4,1', -0.2, false]].forEach(([k, rot, h]) => { const [x, z] = hexXZ(k); put(frigate(h), x, z, rot, 1); });
@@ -852,6 +906,7 @@ function make3D(el, MAP, cb) {
   let need = false, shadowDirty = true, camSeen = [null, null], lastT = null;
   function frame() {
     need = false; renderer.shadowMap.needsUpdate = shadowDirty; shadowDirty = false; focusTick(); const idleT = performance.now() / 1000; waterU.t.value = idleT;
+    for (const s of ships) { s.g.position.y = 0.006 + 0.0032 * s.k * Math.sin(idleT * 1.15 / s.k + s.ph); s.g.rotation.z = 0.02 * Math.sin(idleT * 0.85 / s.k + s.ph * 1.7); s.g.rotation.x = 0.011 * Math.sin(idleT * 0.6 + s.ph); }
     if (cb.onCam && (cam.tx !== camSeen[0] || cam.tz !== camSeen[1])) { camSeen = [cam.tx, cam.tz]; setTimeout(cb.onCam, 0); }       // 鏡頭移動了：通知小地圖更新準星
     cam.pol = Math.max(0.08, Math.min(1.42, cam.pol)); cam.dist = Math.max(1.8, Math.min(30, cam.dist)); cam.tx = Math.max(-1, Math.min(W + 4, cam.tx)); cam.tz = Math.max(-1, Math.min(D + 4.6, cam.tz));       // 可以把鏡頭移到戰場外的台北市區看地標
     const s = Math.sin(cam.pol), ty = heightAt(cam.tx, cam.tz);
@@ -884,11 +939,11 @@ function make3D(el, MAP, cb) {
   // 貼圖：自然色地形 + 目前的格線、箭頭、標記
   const base = new Image(); let baseOk = false, ovImg = null, seq = 0;
   function paint() { if (skin === 'tac') { if (!tacCv) tacCv = tacBase(); cx.drawImage(tacCv, 0, 0, TC, TC); } else if (baseOk) cx.drawImage(base, 0, 0, TC, TC); if (ovImg) cx.drawImage(ovImg, OV.x, OV.y, OV.w, OV.h); tex.needsUpdate = true; render(); }
-  // ---------- 第二種畫面：數位戰術圖台（深色）。地形只留明暗和等高線，樓房變成發亮的線框，雲和水波收起來 ----------
+  // ---------- 第二種畫面：戰術圖台。靛藍色的陸地、寶藍色的海、黃色等高線、白色樓房與格線，顏色對比拉開，一眼分得出海、陸、城鎮、道路 ----------
   let skin = 'game', tacCv = null;
-  const TACBG = 0x060b0d, tacMat = new Map(), tacDark = new T.Color(0x0e2227);
-  const TACWIN = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'); g.fillStyle = '#0a0a0a'; g.fillRect(0, 0, 64, 64); g.fillStyle = '#ffffff';
-    for (let i = 0; i < 64; i += 16) { g.fillRect(i + 15, 0, 1, 64); g.fillRect(0, i + 15, 64, 1); } g.fillStyle = '#0a0a0a'; g.fillRect(0, 60, 3, 4);
+  const TACBG = 0x0c1436;
+  const TACWIN = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'); g.fillStyle = '#ffffff'; g.fillRect(0, 0, 64, 64); g.fillStyle = '#2b3470';
+    for (let i = 0; i < 64; i += 16) { g.fillRect(i + 14, 0, 2, 64); g.fillRect(0, i + 14, 64, 2); } g.fillStyle = '#ffffff'; g.fillRect(0, 58, 6, 6);
     const t = new T.CanvasTexture(c); t.wrapS = t.wrapT = T.RepeatWrapping; t.anisotropy = 4; return t; })();
   function tacBase() {
     const N = 1300, c = document.createElement('canvas'); c.width = c.height = N; const g = c.getContext('2d'), im = g.createImageData(N, N), d = im.data;
@@ -896,16 +951,17 @@ function make3D(el, MAP, cb) {
     const H = new Float32Array(N * N), fw = (hm.w - 1) / (N - 1), fh = (hm.h - 1) / (N - 1), raw = (i, j) => hb.charCodeAt(j * hm.w + i), mpp = hm.span / N;
     for (let y = 0; y < N; y++) { const fy = y * fh, j = Math.min(hm.h - 2, Math.floor(fy)), b = fy - j;
       for (let x = 0; x < N; x++) { const fx = x * fw, i = Math.min(hm.w - 2, Math.floor(fx)), a = fx - i; H[y * N + x] = ((raw(i, j) * (1 - a) + raw(i + 1, j) * a) * (1 - b) + (raw(i, j + 1) * (1 - a) + raw(i + 1, j + 1) * a) * b) / 255 * hm.max; } }
-    const wet = n => wm ? wm[n * 4] > 107 : H[n] < 1, GK = Math.round(2000 / mpp);
+    const wet = n => wm ? wm[n * 4] > 107 : H[n] < 1, GK = Math.round(2000 / mpp), LOW = [50, 60, 118], MID = [92, 84, 168], HIGH = [176, 150, 226];
     for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
-      const n = y * N + x, nr = x < N - 1 ? n + 1 : n, nd = y < N - 1 ? n + N : n, h = H[n], hr = H[nr], hd = H[nd], w = wet(n), edge = w !== wet(nr) || w !== wet(nd);
+      const n = y * N + x, nr = x < N - 1 ? n + 1 : n, nd = y < N - 1 ? n + N : n, h = H[n], hr = H[nr], hd = H[nd], w = wet(n), edge = w !== wet(nr) || w !== wet(nd) || (x > 0 && w !== wet(n - 1)) || (y > 0 && w !== wet(n - N));
       let r, gg, b;
-      if (w) { r = 7; gg = 28; b = 46; }
-      else { const t = Math.min(1, h / 600), sh = Math.max(0.5, Math.min(1.7, 0.85 + ((h - hr) + (h - hd)) / mpp * 1.5)); r = (22 + 46 * t) * sh; gg = (36 + 50 * t) * sh; b = (33 + 34 * t) * sh;
+      if (w) { r = 22; gg = 78; b = 190; }
+      else { const t = Math.min(1, h / 520), A = t < 0.4 ? LOW : MID, B = t < 0.4 ? MID : HIGH, f = t < 0.4 ? t / 0.4 : (t - 0.4) / 0.6, sh = Math.max(0.62, Math.min(1.55, 0.92 + ((h - hr) + (h - hd)) / mpp * 1.7));
+        r = (A[0] + (B[0] - A[0]) * f) * sh; gg = (A[1] + (B[1] - A[1]) * f) * sh; b = (A[2] + (B[2] - A[2]) * f) * sh;
         const l0 = Math.floor(h / 40), l1 = Math.max(Math.floor(hr / 40), Math.floor(hd / 40)), l2 = Math.min(Math.floor(hr / 40), Math.floor(hd / 40));
-        if (l0 !== l1 || l0 !== l2) { const top = Math.max(l0, l1); if (top % 5 === 0) { r = 150; gg = 235; b = 160; } else { r = r * 0.35 + 56; gg = gg * 0.35 + 110; b = b * 0.35 + 66; } } }
-      if (edge) { r = 80; gg = 185; b = 235; }
-      else if (x % GK === 0 || y % GK === 0) { const k = w ? 0.22 : 0.3; r += (90 - r) * k; gg += (225 - gg) * k; b += (225 - b) * k; }
+        if (l0 !== l1 || l0 !== l2) { const top = Math.max(l0, l1); if (top % 5 === 0) { r = 255; gg = 226; b = 110; } else { r = r * 0.45 + 140; gg = gg * 0.45 + 116; b = b * 0.45 + 40; } } }
+      if (edge) { r = 245; gg = 250; b = 255; }
+      else if (x % GK === 0 || y % GK === 0) { const k = 0.2; r += (255 - r) * k; gg += (255 - gg) * k; b += (255 - b) * k; }
       d[n * 4] = r; d[n * 4 + 1] = gg; d[n * 4 + 2] = b; d[n * 4 + 3] = 255; }
     g.putImageData(im, 0, 0); return c;
   }
@@ -913,18 +969,10 @@ function make3D(el, MAP, cb) {
     name = name === 'tac' ? 'tac' : 'game'; if (name === skin) return; skin = name; const tac = skin === 'tac';
     scene.background.set(tac ? TACBG : HAZE); scene.fog.color.set(tac ? TACBG : HAZE);
     clouds.forEach(c => { c.g.visible = !tac; });
-    for (const m of [VC, BGM[0]]) { if (!m) continue; m.vertexColors = tac ? false : m === VC; m.map = tac ? null : WIN; m.color.set(tac ? 0x122429 : 0xffffff); m.emissive.set(tac ? 0x35c4cc : 0x000000); m.emissiveMap = tac ? TACWIN : null; m.needsUpdate = true; }
-    if (BGM[1]) BGM[1].color.set(tac ? 0x122429 : 0xd8d4cc);
-    SHIPM.color.set(tac ? 0x5d8796 : 0xffffff); SHIPM.emissive.set(tac ? 0x08161a : 0x000000);
-    const keep = new Set(); for (const id of Object.keys(bridges)) bridges[id].g.traverse(x => keep.add(x));
-    const dim = m => { let k = tacMat.get(m); if (!k) { k = m.clone(); k.color.lerp(tacDark, 0.7); k.emissive.set(0x071417); tacMat.set(m, k); } return k; };
-    scene.traverse(o => {
-      if (o.userData.sky) o.visible = !tac; if (o.userData.gnd) o.material.color.set(tac ? TACBG : HAZE);
-      if (!o.isMesh || o.userData.uid !== undefined || keep.has(o)) return;
-      if (!tac) { if (o.userData.m0) { o.material = o.userData.m0; o.userData.m0 = null; } return; }
-      const m = o.material; if (Array.isArray(m) || !m.isMeshLambertMaterial || m.transparent || m === VC || m === SHIPM || m === terrMat || BGM.includes(m)) return;
-      o.userData.m0 = m; o.material = dim(m);
-    });
+    for (const m of [VC, BGM[0]]) { if (!m) continue; m.vertexColors = tac ? false : m === VC; m.map = tac ? TACWIN : WIN; m.color.set(tac ? 0xf4f6ff : 0xffffff); m.emissive.set(tac ? 0x4c5282 : 0x000000); m.needsUpdate = true; }
+    if (BGM[1]) { BGM[1].color.set(tac ? 0xf4f6ff : 0xd8d4cc); BGM[1].emissive.set(tac ? 0x4c5282 : 0x000000); }
+    for (const m of roadMeshes) { m.material.map = roadTex(tac, m.userData.exp); m.material.emissive.set(tac ? 0x6a5a10 : 0x000000); m.material.needsUpdate = true; }
+    scene.traverse(o => { if (o.userData.sky || o.userData.tree) o.visible = !tac; if (o.userData.gnd) o.material.color.set(tac ? 0x5f6bb0 : 0xffffff); });
     shadowDirty = true; paint();
   }
   base.onload = () => { baseOk = true; paint(); }; base.src = hm.img;
