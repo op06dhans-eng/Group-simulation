@@ -422,7 +422,7 @@ function make3D(el, MAP, cb) {
   }
   const RING = new T.RingGeometry(0.33, 0.4, 28), ringMat = {}, RM = c => ringMat[c] || (ringMat[c] = new T.MeshBasicMaterial({ color: c, side: T.DoubleSide, transparent: true, opacity: 0.95, depthTest: false }));
   const units = new Map();
-  function setUnits(list, anim, delay) {
+  function setUnits(list, anim, delay, post) {
     const seen = new Set();
     for (const u of list) {
       seen.add(u.id); let o = units.get(u.id);
@@ -433,9 +433,10 @@ function make3D(el, MAP, cb) {
       }
       o.tag.material.map = tagTex(u); o.tag.material.needsUpdate = true; o.tag.scale.set(u.sel ? 0.8 : 0.6, u.sel ? 0.85 : 0.6375, 1); o.tag.renderOrder = u.sel ? 11 : 10;       // 選中的單位牌子放大
       const rc = u.tgt ? 0xff2a1f : (u.sel ? 0 : (u.has ? 0x19c37d : 0)); o.ring.visible = !!rc; if (rc) o.ring.material = RM(rc);
-      const x = u.px / 100, z = u.py / 100;
-      if (anim && o.d && (Math.abs(o.d.x - x) > 0.02 || Math.abs(o.d.z - z) > 0.02)) {       // 位置變了：沿著走過的路滑過去
-        const pts = [[o.d.x, o.d.z]].concat((u.via || []).map(p => [p[0] / 100, p[1] / 100])).concat([[x, z]]), len = []; let L = 0;
+      const x = u.px / 100, z = u.py / 100, mid = anim && u.mid ? [u.mid[0] / 100, u.mid[1] / 100] : null, e1 = mid || [x, z];       // mid：開打前站的位置。先走到那裡，交戰演完再走第二段（後撤或前進）
+      o.type = u.type; o.side = u.side; o.mv2 = mid && o.d ? { from: mid, to: [x, z], t0: now() + (post || 0), dur: 0.75 } : null; if (o.mv2) fxAdd({ t0: now(), update: t => t < (post || 0) + 0.9 });
+      if (anim && o.d && (Math.abs(o.d.x - e1[0]) > 0.02 || Math.abs(o.d.z - e1[1]) > 0.02)) {       // 位置變了：沿著走過的路滑過去
+        const pts = [[o.d.x, o.d.z]].concat((u.via || []).map(p => [p[0] / 100, p[1] / 100])).concat([e1]), len = []; let L = 0;
         for (let i = 1; i < pts.length; i++) { L += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]); len.push(L); }
         const dur = Math.max(0.7, Math.min(2.4, L * 0.55)); o.mv = { pts, len, L, t0: now() + 0.35 + (delay || 0), dur }; fxAdd({ t0: now(), update: t => t < dur + 0.6 + (delay || 0) });
       }
@@ -659,24 +660,70 @@ function make3D(el, MAP, cb) {
   function demo(kind, k, alt, rot) { if (demoObj) { scene.remove(demoObj); demoObj = null; } const mk = { bomber: () => mkBomber(SIDE.red, 'red'), bomberB: () => mkBomber(SIDE.blue, 'blue'), heli: () => mkHeli(SIDE.blue), y8: mkTransport, drone: mkDrone }[kind]; if (!mk) { render(); return; } const [x, z] = hexXZ(k); demoObj = mk(); demoObj.position.set(x, heightAt(x, z) + (alt || 0.6), z); demoObj.rotation.y = rot || 0; scene.add(demoObj); render(); }       // 把一架飛機擺在某一格上空，拍照用
   function skip() { if (fxList.length) fxSkew += 60; }
   let phaseT = null;
-  function fxClash(f, t0) {       // 交戰：那一格冒出塵土和閃光
-    const [x, z] = hexXZ(f.k), y = heightAt(x, z);
-    for (let i = 0; i < 4; i++) { const a = Math.random() * 6.28, r = 0.12 + Math.random() * 0.14, d = t0 - now() + i * 0.12; puff(x + Math.cos(a) * r, y + 0.1, z + Math.sin(a) * r, 0xfff0b0, 0.13, 0.3, 0.05, d); puff(x + Math.cos(a) * r, y + 0.1, z + Math.sin(a) * r, i % 2 ? 0x8a8478 : 0xb8b0a0, 0.2, 0.9, 0.3, d + 0.06); }
-    return 0.9;
+  // 曳光彈：一小段發亮的線，從 a 飛到 b
+  const VX = new T.Vector3(1, 0, 0), vDir = new T.Vector3();
+  function tracer(ax, ay, az, bx, by, bz, color, t0, dur, thick) {
+    const m = new T.Mesh(BOX, new T.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 1, depthTest: false })), gl = new T.Mesh(BOX, new T.MeshBasicMaterial({ color, transparent: true, opacity: 0.55, depthTest: false }));
+    vDir.set(bx - ax, by - ay, bz - az); const d = vDir.length(), len = Math.min(0.34, d * 0.5); m.scale.set(len, thick, thick); gl.scale.set(len * 1.25, thick * 3.2, thick * 3.2); m.quaternion.setFromUnitVectors(VX, vDir.normalize()); gl.quaternion.copy(m.quaternion); m.renderOrder = 13; gl.renderOrder = 12;
+    fxAdd({ t0, start: () => { scene.add(gl, m); }, update: t => { const k = t / dur; if (k >= 1) return false; m.position.set(lerp(ax, bx, k), lerp(ay, by, k), lerp(az, bz, k)); gl.position.copy(m.position); }, end: () => { scene.remove(m, gl); m.material.dispose(); gl.material.dispose(); } });
+  }
+  // 浮起來的字：損失的點數、交戰結果
+  function floatText(text, x, y, z, fg, bg, t0, dur, size) {
+    const c = document.createElement('canvas'), g = c.getContext('2d'), fs = 46; g.font = '800 ' + fs + 'px "Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif'; const w = Math.ceil(g.measureText(text).width) + 44; c.width = w; c.height = 72;
+    g.font = '800 ' + fs + 'px "Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    if (bg) { g.fillStyle = bg; g.beginPath(); g.moveTo(34, 4); g.arcTo(w - 4, 4, w - 4, 68, 30); g.arcTo(w - 4, 68, 4, 68, 30); g.arcTo(4, 68, 4, 4, 30); g.arcTo(4, 4, w - 4, 4, 30); g.closePath(); g.fill(); g.lineWidth = 4; g.strokeStyle = '#fff'; g.stroke(); }
+    else { g.lineWidth = 9; g.strokeStyle = '#1a0f0f'; g.strokeText(text, w / 2, 38); }
+    g.fillStyle = fg; g.fillText(text, w / 2, 38);
+    const sp = new T.Sprite(new T.SpriteMaterial({ map: new T.CanvasTexture(c), depthTest: false, transparent: true, opacity: 0 })); sp.scale.set(w / 72 * size, size, 1); sp.renderOrder = 14;
+    fxAdd({ t0, start: () => { sp.position.set(x, y, z); scene.add(sp); }, update: t => { const k = t / dur; if (k >= 1) return false; sp.position.y = y + 0.35 * Math.min(1, k * 2.2); sp.material.opacity = k < 0.12 ? k / 0.12 : (k > 0.75 ? (1 - k) / 0.25 : 1); const pop = k < 0.15 ? 0.6 + 0.4 * (k / 0.15) : 1; sp.scale.set(w / 72 * size * pop, size * pop, 1); }, end: () => { scene.remove(sp); sp.material.map.dispose(); sp.material.dispose(); } });
+  }
+  // 交戰：攻方面向目標往前壓，戰車開砲（砲口火光、砲彈、彈著爆炸）、步兵連發曳光彈；守方同時還擊；最後浮出各單位的損失和交戰結果
+  const TRC = { red: 0xffb04a, blue: 0x9fe8ff }, ARMOR = /^(arm|heavy|lav|mech)$/, DUR = 2.5;
+  function fxClash(f, t0) {
+    const [tx, tz] = hexXZ(f.k), ty = heightAt(tx, tz);
+    fxAdd({ t0, update: t => t < DUR, start: () => {
+      const A = (f.as || []).map(id => units.get(id)).filter(Boolean), Dn = (f.ds || []).map(id => units.get(id)).filter(Boolean), jit = r => (Math.random() - 0.5) * r, T0 = now();
+      const ap = A.map(o => o.g.position.clone()), dp = Dn.length ? Dn.map(o => o.g.position.clone()) : [new T.Vector3(tx, ty, tz)];
+      if (!ap.length) { for (let i = 0; i < 4; i++) puff(tx + jit(0.3), ty + 0.1, tz + jit(0.3), i % 2 ? 0x8a8478 : 0xb8b0a0, 0.2, 0.9, 0.3, i * 0.12); return; }
+      const cA = ap.reduce((v, p) => v.add(p), new T.Vector3()).multiplyScalar(1 / ap.length);       // 攻方的中心，守方朝這裡還擊
+      A.forEach((o, i) => { const dx = tx - ap[i].x, dz = tz - ap[i].z, L = Math.hypot(dx, dz) || 1; o.act = { t0: T0, t1: T0 + DUR - 0.5, dx: dx / L, dz: dz / L, lunge: true, ph: Math.random() * 6 }; });
+      Dn.forEach((o, i) => { const dx = cA.x - dp[i].x, dz = cA.z - dp[i].z, L = Math.hypot(dx, dz) || 1; o.act = { t0: T0, t1: T0 + DUR - 0.5, dx: dx / L, dz: dz / L, shake: true, ph: 0 }; });
+      const volley = (o, from, to, col, t) => {       // 一個單位朝對方打一輪
+        const sx = from.x, sy = from.y + 0.17, sz = from.z;
+        if (ARMOR.test(o.type)) { const ix = to.x + jit(0.2), iz = to.z + jit(0.2), dx = ix - sx, dz = iz - sz, L = Math.hypot(dx, dz) || 1;
+          puff(sx + dx / L * 0.2, sy + 0.02, sz + dz / L * 0.2, 0xfff3c0, 0.13, 0.16, 0.02, t); puff(sx + dx / L * 0.22, sy + 0.03, sz + dz / L * 0.22, 0xb9b3a8, 0.12, 0.5, 0.12, t + 0.05);
+          tracer(sx + dx / L * 0.2, sy, sz + dz / L * 0.2, ix, to.y + 0.1, iz, 0xffd27a, T0 + t, 0.2, 0.034); boom(ix, iz, 0.55, t + 0.2); }
+        else for (let b = 0; b < 5; b++) { const ix = to.x + jit(0.28), iz = to.z + jit(0.28); tracer(sx + jit(0.12), sy - 0.04, sz + jit(0.12), ix, to.y + 0.08, iz, col, T0 + t + b * 0.05, 0.19, 0.014); puff(ix, to.y + 0.07, iz, 0xfff0b0, 0.08, 0.2, 0.04, t + b * 0.05 + 0.19); if (b % 2 === 0) puff(ix, to.y + 0.05, iz, 0xa39c8e, 0.12, 0.7, 0.16, t + b * 0.05 + 0.2); }
+      };
+      for (let v = 0; v < 5; v++) { const tv = 0.12 + v * 0.31;
+        A.forEach((o, i) => { if (!ARMOR.test(o.type) || v % 2 === 0) volley(o, ap[i], dp[(v + i) % dp.length], TRC[f.side], tv + i * 0.08); });
+        Dn.forEach((o, i) => { if (!ARMOR.test(o.type) || v % 2 === 1) volley(o, dp[i], ap[(v + i) % ap.length], TRC[f.side === 'red' ? 'blue' : 'red'], tv + 0.16 + i * 0.08); }); }
+      for (let i = 0; i < 3; i++) puff(tx + jit(0.35), ty + 0.08, tz + jit(0.35), i % 2 ? 0x8a8478 : 0xb8b0a0, 0.2, 1.2, 0.35, 0.5 + i * 0.4);       // 目標格揚起的塵土
+      { const ring = new T.Mesh(new T.RingGeometry(MAP.hexS / 100 * 0.84, MAP.hexS / 100 * 0.99, 6, 1), new T.MeshBasicMaterial({ color: 0xff5a1f, side: T.DoubleSide, transparent: true, opacity: 0.9, depthTest: false })); ring.rotation.x = -Math.PI / 2; ring.rotation.z = Math.PI / 6; ring.position.set(tx, ty + 0.05, tz); ring.renderOrder = 8;       // 交戰中的那一格：橘紅色的框一閃一閃
+        fxAdd({ t0: T0, start: () => { scene.add(ring); }, update: t => { if (t >= DUR - 0.3) return false; ring.material.opacity = 0.35 + 0.6 * Math.abs(Math.sin(t * 9)); ring.scale.setScalar(1 + 0.04 * Math.sin(t * 9)); }, end: () => { scene.remove(ring); ring.material.dispose(); ring.geometry.dispose(); } }); }
+      floatText('交戰', tx, ty + 0.75, tz, '#ffffff', '#d4380d', T0 + 0.02, 1.3, 0.34);
+      A.concat(Dn).forEach(o => { const id = [...units.entries()].find(e => e[1] === o); if (!id || !(f.loss || {})[id[0]]) return;       // 有損失的單位：牌子閃紅
+        fxAdd({ t0: T0 + 1.5, update: t => { if (t >= 0.9) { o.tag.material.color.set(0xffffff); return false; } o.tag.material.color.set(Math.sin(t * 21) > 0 ? 0xff7a6e : 0xffffff); } }); });
+      // 損失的點數浮在各單位頭上，結果浮在目標格上方
+      const loss = f.loss || {}; A.concat(Dn).forEach(o => { const id = [...units.entries()].find(e => e[1] === o); const n = id ? loss[id[0]] : 0; if (n) { const p = o.g.position; floatText('−' + n, p.x, p.y + 1.15, p.z, '#ff5a4d', null, T0 + 1.55, 1.25, 0.4); } });
+      if (f.name) floatText(f.name, tx, ty + 0.75, tz, f.r ? '#3a2a00' : '#ffffff', f.r ? '#ffd24d' : (f.name === '追擊' ? '#c0392b' : '#33475a'), T0 + 1.45, 1.35, 0.34);
+    } });
+    return DUR;
   }
   // 一回合的動畫照結算順序分三段播：先是引爆、偵察、火力（這時候棋子還在原地），再是移動與空降，最後是交戰。回傳各段的時間，讓棋子知道什麼時候開始走
   function play(list) {
     const pre = { blast: fxBlast, drone: fxDrone, fire: fxFire, air: fxAir }, t0 = now() + 0.25; let t = t0, seenClash = false; const deadPre = [], deadPost = [];
     for (const f of list) { if (f.t === 'clash') seenClash = true; else if (f.t === 'dead') (seenClash ? deadPost : deadPre).push(f.id); else if (pre[f.t]) t += pre[f.t](f, t) * 0.8; }
-    const fireEnd = t === t0 ? 0 : t - now() - 0.3, moveDur = 2.0;       // 沒有火力階段就不用等
+    const fireEnd = t === t0 ? 0 : t - now() - 0.3, moveDur = 2.5;       // 沒有火力階段就不用等
     let td = now() + fireEnd; for (const f of list) if (f.t === 'drop') { fxDrop(f, td); td += 0.5; }
     const clashAt = now() + fireEnd + moveDur; let tc = clashAt; const done = {};
-    for (const f of list) if (f.t === 'clash' && !done[f.k]) { done[f.k] = 1; fxClash(f, tc); tc += 0.35; }
+    let ce = clashAt; for (const f of list) if (f.t === 'clash' && !done[f.k + '|' + f.side]) { done[f.k + '|' + f.side] = 1; ce = tc + fxClash(f, tc); tc += 1.25; }       // 每場交戰錯開一點播，不必等上一場演完
+    tc = ce;
     deadPre.forEach(id => { const o = units.get(id); if (o) o.keepUntil = now() + Math.max(0, fireEnd - 0.2); });
     deadPost.forEach(id => { const o = units.get(id); if (o) o.keepUntil = tc + 0.3; });
-    phaseT = { a: now(), b: now() + fireEnd, c: clashAt, d: tc + 0.6, clash: tc > clashAt };
+    phaseT = { a: now(), b: now() + fireEnd, c: clashAt, d: tc + 1.0, clash: tc > clashAt };
     fxAdd({ t0: now(), update: () => now() < phaseT.d });       // 讓「動畫播放中」一直維持到最後一段
-    return { fireEnd, moveDur };
+    return { fireEnd, moveDur, postAt: tc - now() + 0.1 };       // postAt：交戰全部演完的時間，後撤和前進從這時候才開始
   }
   // 現在播到哪一段：1 偵察與火力、2 移動、3 交戰、0 沒在播
   function phase() { if (!phaseT || !fxList.length) return 0; const t = now(); return t >= phaseT.d ? 0 : t < phaseT.b ? 1 : (t < phaseT.c || !phaseT.clash) ? 2 : 3; }
@@ -710,8 +757,13 @@ function make3D(el, MAP, cb) {
     units.forEach(o => { const d = o.d, off = (d.slot - (d.n - 1) / 2) * 0.5; let x = d.x, z = d.z, y = d.y;
       if (o.mv) { const m = o.mv, k = (now() - m.t0) / m.dur;
         if (k >= 1) o.mv = null; else { const e = k <= 0 ? 0 : k * k * (3 - 2 * k), s = e * m.L; let i = 0; while (i < m.len.length - 1 && m.len[i] < s) i++; const s0 = i ? m.len[i - 1] : 0, f = m.len[i] - s0 > 1e-6 ? (s - s0) / (m.len[i] - s0) : 1; x = m.pts[i][0] + (m.pts[i + 1][0] - m.pts[i][0]) * f; z = m.pts[i][1] + (m.pts[i + 1][1] - m.pts[i][1]) * f; y = heightAt(x, z) + 0.01; } }
+      if (o.mv2) { const m2 = o.mv2, k2 = (now() - m2.t0) / m2.dur; if (k2 >= 1) o.mv2 = null; else if (!o.mv) { const e = k2 <= 0 ? 0 : k2 * k2 * (3 - 2 * k2); x = m2.from[0] + (m2.to[0] - m2.from[0]) * e; z = m2.from[1] + (m2.to[1] - m2.from[1]) * e; y = heightAt(x, z) + 0.01; } }
+      let face = null;
+      if (o.act) { const a = o.act, k = (now() - a.t0) / (a.t1 - a.t0); if (k >= 1) o.act = null; else if (k > 0) { face = Math.atan2(-a.dz, a.dx);       // 交戰中：面向對手；攻方往前壓、開火時後座；挨打的一方被震得發抖
+          if (a.lunge) { const e = Math.sin(Math.PI * Math.min(1, k * 1.1)), kick = Math.max(0, Math.sin(now() * 21 + a.ph)) * 0.018; x += a.dx * (0.14 * e - kick); z += a.dz * (0.14 * e - kick); }
+          if (a.shake) { x += (Math.random() - 0.5) * 0.022; z += (Math.random() - 0.5) * 0.022; } } }
       o.g.position.set(x + rx * off, y, z + rz * off); o.g.scale.setScalar(d.n > 1 ? 0.82 : 1);
-      const ud = o.g.userData; if (ud.m) { ud.m.rotation.y = ud.ry + (o.mv ? 0 : 0.13 * Math.sin(idleT * 0.7 + ud.ph)); ud.m.position.y = -0.058 + (o.mv ? 0.012 * Math.abs(Math.sin(idleT * 9 + ud.ph)) : 0.005 * Math.sin(idleT * 1.6 + ud.ph)); } });       // 待命時左右張望、微微起伏；行進時上下顛簸
+      const ud = o.g.userData; if (ud.m) { ud.m.rotation.y = face !== null ? face : ud.ry + (o.mv ? 0 : 0.13 * Math.sin(idleT * 0.7 + ud.ph)); ud.m.position.y = -0.058 + (o.mv ? 0.012 * Math.abs(Math.sin(idleT * 9 + ud.ph)) : 0.005 * Math.sin(idleT * 1.6 + ud.ph)); } });       // 待命時左右張望、微微起伏；行進時上下顛簸
     { const fx = Math.sin(cam.az) * 0.24, fz = Math.cos(cam.az) * 0.24;       // 影子棋子排在那一格靠鏡頭的這一側，不擋住原本站在那裡的棋子
       ghosts.forEach(sp => { const d = sp.userData.d, off = (d.slot - (d.n - 1) / 2) * 0.52; sp.position.set(d.x + rx * off + fx, d.y + 0.03, d.z + rz * off + fz); }); }
     renderer.render(scene, camera);

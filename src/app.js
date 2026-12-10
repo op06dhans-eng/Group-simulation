@@ -209,7 +209,7 @@ function act(a, arg) {
 // 動畫播放時，畫面上方顯示現在播到哪一段，讓人看得出「火力先打、部隊後動、最後才交戰」
 let phaseI = null;
 function phaseWatch() {
-  const el = $('#phase'), txt = ['', '① 火力與空中支援：這時候雙方部隊都還在原地', '② 移動與空降：雙方部隊同時行動', '③ 交戰：靠上去的部隊開打'];
+  const el = $('#phase'), txt = ['', '① 火力與空中支援：這時候雙方部隊都還在原地', '② 移動與空降：雙方部隊同時行動', '③ 交戰：雙方互相射擊，打完才後撤或前進'];
   clearInterval(phaseI);
   const tick = () => { const p = V3 ? V3.phase() : 0; el.textContent = txt[p]; el.className = p ? 'on p' + p : ''; if (!p) clearInterval(phaseI); };
   tick(); phaseI = setInterval(tick, 120);
@@ -278,9 +278,10 @@ function unitSlots() {
   const atkN = {}; if (plan && st.O) Object.values(ord().units).forEach(x => { if (x.type === 'attack') atkN[x.target] = (atkN[x.target] || 0) + 1; });       // 每一格這回合被幾個己方單位攻擊
   // 剛結算完的那一次重畫：附上這回合走過的路，讓立體地圖上的棋子沿路移動過去，而不是瞬間換位置
   const moving = !!st.fxQueue && st.lastO, was = {}; (st.before || []).forEach(b => { was[b.id] = b.k; });
-  const via = u => { if (!moving || !was[u.id] || was[u.id] === u.k) return null; const o = (st.lastO[u.side] || { units: {} }).units[u.id], p = o && o.path ? o.path : []; const i = p.indexOf(u.k); return (i >= 0 ? p.slice(0, i) : []).map(ctr); };
+  const via = u => { if (!moving || !was[u.id] || was[u.id] === u.k) return null; const o = (st.lastO[u.side] || { units: {} }).units[u.id], p = o && o.path ? o.path : [], m = (S.mid || {})[u.id] || u.k; const i = p.indexOf(m); return (i >= 0 ? p.slice(0, i) : []).map(ctr); };
+  const mid = u => moving && S.mid && S.mid[u.id] && S.mid[u.id] !== u.k ? ctr(S.mid[u.id]) : null;       // 開打前站的那一格（和現在不同，表示打完後撤或前進了）
   for (const k of Object.keys(by)) by[k].forEach((u, i) => { const c = ctr(k), T = TYPES[u.type];
-    out.push({ via: via(u), id: u.id, k, side: u.side, type: u.type, ch: T.ch, str: u.str, max: T.str, exposed: u.exposed, sel: st.sel === u.id, has: !!(plan && u.side === st.side && ord().units[u.id]), slot: i, n: by[k].length, px: c[0], py: c[1], tgt: u.side !== st.side && tg.includes(k), atkN: u.side !== st.side ? (atkN[k] || 0) : 0 }); });
+    out.push({ via: via(u), mid: mid(u), id: u.id, k, side: u.side, type: u.type, ch: T.ch, str: u.str, max: T.str, exposed: u.exposed, sel: st.sel === u.id, has: !!(plan && u.side === st.side && ord().units[u.id]), slot: i, n: by[k].length, px: c[0], py: c[1], tgt: u.side !== st.side && tg.includes(k), atkN: u.side !== st.side ? (atkN[k] || 0) : 0 }); });
   return out;
 }
 // 地圖各圖層。平面模式全部畫；立體模式只拿格子、道路、箭頭這些貼到地形上
@@ -357,7 +358,7 @@ function drawMap() {
   if (use3) {
     V3.setOverlay('<svg xmlns="http://www.w3.org/2000/svg" width="' + MAP.imgW + '" height="' + MAP.imgH + '" viewBox="0 0 ' + MAP.imgW + ' ' + MAP.imgH + '"><style>' + window.MAPCSS + '</style>' + mapLayers(false) + '</svg>');
     const ph = st.fxQueue ? V3.play(st.fxQueue) : null;       // 先排動畫（回傳火力階段多長），棋子等火力打完才開始移動
-    V3.setUnits(unitSlots(), !!st.fxQueue, ph ? ph.fireEnd : 0); V3.setGhosts(ghostList()); V3.setLinks(S.links);
+    V3.setUnits(unitSlots(), !!st.fxQueue, ph ? ph.fireEnd : 0, ph ? ph.postAt : 0); V3.setGhosts(ghostList()); V3.setLinks(S.links);
     { let fc = null;       // 選中的單位：把它本身、目的地、攻擊目標交給立體畫面特別標出來
       if (st.sel && st.view === 'plan' && st.O) { const u = S.units.find(x => x.id === st.sel), g = ghostList().find(x => x.id === st.sel), x = ord().units[st.sel];
         if (u) fc = { id: u.off ? null : u.id, to: g ? [g.px / 100, g.py / 100] : null, atk: x && x.type === 'attack' ? ctr(x.target).map(v => v / 100) : null }; }
