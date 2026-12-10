@@ -830,7 +830,7 @@ function make3D(el, MAP, cb) {
   }
   resize();
   function screenOf(k) { const [x, z] = hexXZ(k), v = new T.Vector3(x, heightAt(x, z), z).project(camera), r = renderer.domElement.getBoundingClientRect(); return [r.left + (v.x + 1) / 2 * r.width, r.top + (1 - v.y) / 2 * r.height]; }       // 某一格在畫面上的位置（測試用）
-  return { dbg: () => [...units].map(([id, o]) => ({ id, h: o.h, x: o.g.position.x, z: o.g.position.z, y: o.g.userData.m ? o.g.userData.m.position.y : 0, ry: o.g.userData.m ? o.g.userData.m.rotation.y : 0 })), setOverlay, setUnits, setGhosts, setFocus, setLinks, setLabels, play, playClash, skip, phase, demo, screenOf, busy: () => fxList.length > 0, resize, render,
+  return { dbg: () => [...units].map(([id, o]) => ({ id, h: o.h, x: o.g.position.x, z: o.g.position.z, y: o.g.userData.m ? o.g.userData.m.position.y : 0, ry: o.g.userData.m ? o.g.userData.m.rotation.y : 0 })), setOverlay, setUnits, setGhosts, setFocus, setLinks, setLabels, play, playClash, skip, phase, demo, screenOf, busy: () => fxList.length > 0, shot: () => { renderer.render(scene, camera); return renderer.domElement; }, resize, render,
     turn: d => { cam.az += d; render(); }, zoom: f => { cam.dist *= f; render(); }, tilt: d => { cam.pol += d; render(); }, reset: () => { Object.assign(cam, home); render(); }, view: o => { Object.assign(cam, o); render(); }, getView: () => ({ tx: cam.tx, tz: cam.tz, dist: cam.dist }) };
 }
 root.make3D = make3D;

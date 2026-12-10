@@ -436,7 +436,7 @@ function makeGame(MAP) {
     log('vp', '本回合紅軍戰果 ' + (got >= 0 ? '+' : '') + got + ' 分' + (parts.length ? '（' + parts.map(p => p[0] + ' ' + (p[1] > 0 ? '+' : '') + p[1]).join('、') + '）' : '') + '，累計 ' + S.vp + ' / ' + S.vpGoal + ' 分。', [], 'vp');
     S.stats.hist.push({ turn: S.turn, port: S.portHeld, keys: score(S), vp: S.vp, lossR: S.stats.loss.red, lossB: S.stats.loss.blue });
     const pct = S.vp / S.vpGoal;
-    if (S.vp >= S.vpGoal) S.over = { winner: 'red', how: 'vp', level: S.turn <= 7 ? '大勝' : '勝', why: '紅軍在第 ' + S.turn + ' 回合累積到 ' + S.vp + ' 分戰果：登陸場站穩、通往台北的路打開，藍軍已經無法逆轉。', turn: S.turn };
+    if (S.vp >= S.vpGoal) S.over = { winner: 'red', how: 'vp', level: S.turn <= 7 ? '大勝' : '勝', why: '紅軍在第 ' + S.turn + ' 回合累積到 ' + S.vp + ' 分戰果，達到這一局設定的獲勝門檻（' + S.vpGoal + ' 分）。', turn: S.turn };
     else if (!S.units.some(u => u.side === 'red' && u.str > 0 && !u.out)) S.over = { winner: 'blue', how: 'wipe', level: '大勝', why: '紅軍已無可用兵力。', turn: S.turn };
     else if (S.turn >= TURNS) S.over = { winner: 'blue', how: 'time', level: pct < 0.5 ? '大勝' : (pct < 0.8 ? '勝' : '險勝'), why: '藍軍撐過 ' + TURNS + ' 回合，紅軍只累積到 ' + S.vp + ' / ' + S.vpGoal + ' 分戰果。', turn: S.turn };
     if (S.over) log('over', (S.over.winner === 'red' ? '紅軍' : '藍軍') + (S.over.level || '') + (S.over.level && S.over.level.endsWith('勝') ? '：' : '獲勝：') + S.over.why, []);

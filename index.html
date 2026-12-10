@@ -175,6 +175,27 @@ button.cancelb{width:100%;margin:.35rem 0;background:#3a1a1c;color:#ffb3ab;borde
 .ev small.calc{display:block;margin-top:.2rem;color:#9fb3c4;font-size:.8rem;line-height:1.4}
 
 #gl::after{content:'';position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse at 50% 46%,transparent 58%,rgba(8,18,28,.34) 100%)}
+/* 戰後：重播與戰報卡 */
+.afterb{display:flex;gap:.5rem;margin:.5rem 0 .7rem}
+button.big{flex:1;text-align:left;padding:.7rem .8rem;font-weight:700;font-size:1.05rem;background:#3a4a16;border-color:#b9d65a}
+button.big+button.big{background:#4d3f10;border-color:#ffd866}
+button.big small{display:block;font-weight:400;font-size:.8rem;color:#d5dfe6;margin-top:.2rem}
+.cardbox{text-align:center}.cardimg{display:block;width:100%;border-radius:.6rem;border:1px solid #3a5266}
+a.dl{display:inline-block;margin:.6rem 0 .2rem;padding:.5rem 1.2rem;border-radius:.6rem;background:#2e7d4f;border:1px solid #5fc48a;color:#fff;font-weight:700;text-decoration:none}
+.rpn{display:flex;flex-wrap:wrap;gap:.3rem;align-items:center;margin:.2rem 0 .6rem}.rpn span{color:#93a8b8;font-size:.85rem;margin-right:.2rem}
+.rpn button{min-width:2.3rem;padding:.3rem .4rem}.rpn button.on,.rpb button.on{background:#5a4a12;outline:2px solid #ffd866}
+.rpb{display:flex;flex-wrap:wrap;gap:.4rem;margin-top:.7rem}.rpb button{flex:1 1 auto}
+ul.ol{margin:.3rem 0 0;padding:0;list-style:none}ul.ol li{padding:.22rem 0;border-top:1px solid #ffffff14;font-size:.95rem}ul.ol li b{display:inline-block;min-width:5.6em;margin-right:.4rem}ul.ol li.sp b{color:#ffb347}
+/* 第一回合引導 */
+.tut{position:sticky;top:-.7rem;z-index:6;background:#4a3d0c;border:2px solid #ffd866;border-radius:.7rem;padding:.6rem .75rem;margin-bottom:.6rem;box-shadow:0 6px 18px #0009}
+.tut .th{display:flex;justify-content:space-between;color:#ffd866;font-size:.9rem;margin-bottom:.25rem}
+.tut .tt{font-size:1.02rem;line-height:1.55}.tut .tt b{color:#fff3c4}.tut .tt small{display:block;color:#e2d6a6;margin-top:.2rem}
+.tut .tb{display:flex;gap:.4rem;justify-content:flex-end;margin-top:.45rem}.tut .tb button{background:#6a5a1c;border-color:#ffd866}.tut .tb button.ghost{background:transparent;border-color:#8a7a3a}
+.tg{font-weight:700;padding:0 .3rem;border-radius:.3rem}.tg.mv{background:#19c37d;color:#04200f}.tg.rd{background:#f2c230;color:#2a2000}.tg.at{background:#e5484d;color:#fff}
+@keyframes tuthl{0%,100%{box-shadow:0 0 0 0 #ffd866cc}50%{box-shadow:0 0 0 .5rem #ffd86600}}
+.tuthl{animation:tuthl 1.2s infinite;outline:3px solid #ffd866!important}
+.box.first{margin-top:.6rem}.box.first button{margin-left:.6rem}
+details.rules summary{cursor:pointer;font-weight:700;color:#ffd866;padding:.3rem 0}
 
 .hx{fill:transparent;stroke:#1b2a37;stroke-opacity:.55;stroke-width:1.6}
 .hx.d3{stroke:#fff;stroke-opacity:.8;stroke-width:2}
@@ -705,7 +726,7 @@ function makeGame(MAP) {
     log('vp', '本回合紅軍戰果 ' + (got >= 0 ? '+' : '') + got + ' 分' + (parts.length ? '（' + parts.map(p => p[0] + ' ' + (p[1] > 0 ? '+' : '') + p[1]).join('、') + '）' : '') + '，累計 ' + S.vp + ' / ' + S.vpGoal + ' 分。', [], 'vp');
     S.stats.hist.push({ turn: S.turn, port: S.portHeld, keys: score(S), vp: S.vp, lossR: S.stats.loss.red, lossB: S.stats.loss.blue });
     const pct = S.vp / S.vpGoal;
-    if (S.vp >= S.vpGoal) S.over = { winner: 'red', how: 'vp', level: S.turn <= 7 ? '大勝' : '勝', why: '紅軍在第 ' + S.turn + ' 回合累積到 ' + S.vp + ' 分戰果：登陸場站穩、通往台北的路打開，藍軍已經無法逆轉。', turn: S.turn };
+    if (S.vp >= S.vpGoal) S.over = { winner: 'red', how: 'vp', level: S.turn <= 7 ? '大勝' : '勝', why: '紅軍在第 ' + S.turn + ' 回合累積到 ' + S.vp + ' 分戰果，達到這一局設定的獲勝門檻（' + S.vpGoal + ' 分）。', turn: S.turn };
     else if (!S.units.some(u => u.side === 'red' && u.str > 0 && !u.out)) S.over = { winner: 'blue', how: 'wipe', level: '大勝', why: '紅軍已無可用兵力。', turn: S.turn };
     else if (S.turn >= TURNS) S.over = { winner: 'blue', how: 'time', level: pct < 0.5 ? '大勝' : (pct < 0.8 ? '勝' : '險勝'), why: '藍軍撐過 ' + TURNS + ' 回合，紅軍只累積到 ' + S.vp + ' / ' + S.vpGoal + ' 分戰果。', turn: S.turn };
     if (S.over) log('over', (S.over.winner === 'red' ? '紅軍' : '藍軍') + (S.over.level || '') + (S.over.level && S.over.level.endsWith('勝') ? '：' : '獲勝：') + S.over.why, []);
@@ -1804,7 +1825,7 @@ function make3D(el, MAP, cb) {
   }
   resize();
   function screenOf(k) { const [x, z] = hexXZ(k), v = new T.Vector3(x, heightAt(x, z), z).project(camera), r = renderer.domElement.getBoundingClientRect(); return [r.left + (v.x + 1) / 2 * r.width, r.top + (1 - v.y) / 2 * r.height]; }       // 某一格在畫面上的位置（測試用）
-  return { dbg: () => [...units].map(([id, o]) => ({ id, h: o.h, x: o.g.position.x, z: o.g.position.z, y: o.g.userData.m ? o.g.userData.m.position.y : 0, ry: o.g.userData.m ? o.g.userData.m.rotation.y : 0 })), setOverlay, setUnits, setGhosts, setFocus, setLinks, setLabels, play, playClash, skip, phase, demo, screenOf, busy: () => fxList.length > 0, resize, render,
+  return { dbg: () => [...units].map(([id, o]) => ({ id, h: o.h, x: o.g.position.x, z: o.g.position.z, y: o.g.userData.m ? o.g.userData.m.position.y : 0, ry: o.g.userData.m ? o.g.userData.m.rotation.y : 0 })), setOverlay, setUnits, setGhosts, setFocus, setLinks, setLabels, play, playClash, skip, phase, demo, screenOf, busy: () => fxList.length > 0, shot: () => { renderer.render(scene, camera); return renderer.domElement; }, resize, render,
     turn: d => { cam.az += d; render(); }, zoom: f => { cam.dist *= f; render(); }, tilt: d => { cam.pol += d; render(); }, reset: () => { Object.assign(cam, home); render(); }, view: o => { Object.assign(cam, o); render(); }, getView: () => ({ tx: cam.tx, tz: cam.tz, dist: cam.dist }) };
 }
 root.make3D = make3D;
@@ -1851,14 +1872,15 @@ const CARDS = {
 };
 
 const Q = new URLSearchParams(location.search);
-const net = { role: Q.get('role'), room: (Q.get('room') || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8), be: null, status: '', pub: null, ord: { blue: null, red: null }, secs: 120, ai: '', phase: 'lobby', seq: 0, gid: 0, deadline: 0, sent: false, showQr: true };
+const net = { role: Q.get('role'), room: (Q.get('room') || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8), be: null, status: '', pub: null, ord: { blue: null, red: null }, secs: 120, ai: '', phase: 'lobby', seq: 0, gid: 0, deadline: 0, sent: false, showQr: true, auto: false, hide: false, planS: null };
 const ONLINE = ['ref', 'blue', 'red'].includes(net.role) && !!net.room;
 const st = { view: ONLINE ? 'lobby' : 'menu', S: null, ctl: { blue: 'human', red: 'ai' }, side: 'blue', O: null, sel: null, pend: null, events: [], hi: [], seen: {}, newCards: [], lastO: null, help: false, v3d: safeGet('ts_3d') !== '0', fs: +(safeGet('ts_fs') || 18) };
 function safeGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
 function safeSet(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* 預覽環境可能沒有儲存空間 */ } }
 
 function start(ctl) {
-  st.ctl = ctl; st.S = G.newState((Math.random() * 1e9) | 0); st.seen = {}; st.events = []; st.lastO = null; st.hist = [];
+  st.ctl = ctl; st.S = G.newState((Math.random() * 1e9) | 0); st.seen = {}; st.events = []; st.lastO = null; st.hist = []; st.rec = []; st.rp = null; st.cardUrl = null;
+  st.tut = tutOn() && Object.values(ctl).includes('human') ? { n: 0 } : null;
   beginTurn();
 }
 function beginTurn() {
@@ -1873,7 +1895,7 @@ function submit() {
   runTurn();
 }
 // ---------- 遊戲歷程紀錄：每回合記下開始時的部隊、雙方命令、結算過程（含算式）和得分，可以複製或下載 ----------
-st.hist = [];
+st.hist = []; st.rec = []; st.rp = null; st.tut = null; st.cardUrl = null;
 function histUnits(S) { return ['red', 'blue'].map(sd => SIDE[sd] + '：' + S.units.filter(u => u.side === sd && u.str > 0 && !u.out).map(u => u.label + ' 兵力' + u.str + '/' + TYPES[u.type].str + '＠' + (u.off ? '場外' : G.hexName(u.k))).join('；')).join('\n'); }
 function histOrders(S, O, sd) {
   const o = O[sd] || { units: {}, support: [], detonate: [] }, L = [];
@@ -1908,11 +1930,12 @@ function histCopy() { const t = histText(), done = () => toast('已複製，可�
 function histSave() { try { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([histText()], { type: 'text/plain;charset=utf-8' })); a.download = '淡水河口紅藍對抗_歷程紀錄_' + new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-') + '.txt'; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500); toast('如果沒有開始下載，請改用「複製全部」。'); } catch (e) { toast('這個環境不能下載，請改用「複製全部」。'); } }
 function runTurn() {
   ['blue', 'red'].forEach(s => { if (st.ctl[s] === 'ai') st.O[s] = AI.plan(st.S, s); });
-  const pre = histPre(st.O);
+  const pre = histPre(st.O), S0 = JSON.stringify(Object.assign({}, st.S, { ai: {} }));
   st.before = st.S.units.filter(u => u.str > 0 && !u.off).map(u => ({ id: u.id, k: u.k }));
   st.lastO = st.O; st.lastTurn = st.S.turn;
   st.events = G.resolve(st.S, st.O); st.fxQueue = st.events.filter(e => e.fx).map(e => e.fx);
   histPost(pre);
+  recPush({ turn: st.lastTurn, S0, O: JSON.parse(JSON.stringify(st.O)), before: st.before, events: st.events, S1: JSON.stringify(Object.assign({}, st.S, { ai: {} })) });
   st.newCards = []; st.events.forEach(e => { if (e.card && !st.seen[e.card]) { st.seen[e.card] = 1; st.newCards.push(e.card); } });
   st.view = st.S.over ? 'over' : 'result'; st.sel = null; st.pend = null; st.hi = [];
   if (ONLINE) return;
@@ -1990,12 +2013,12 @@ function pick3(hits, hexK) {
 }
 function act(a, arg) {
   const S = st.S, o = st.O && st.O[st.side];
-  if (a === 'menu') { if (ONLINE) { location.href = location.pathname; return; } st.view = 'menu'; }
+  if (a === 'menu') { if (ONLINE) { location.href = location.pathname; return; } clearTimeout(rpT); st.rp = null; st.tut = null; st.view = 'menu'; }
   else if (a.startsWith('h_') || a === 'unsend') { netAct(a, arg); return; }
   else if (a === 'start') { start({ pvb: { blue: 'human', red: 'ai' }, pvr: { blue: 'ai', red: 'human' }, hot: { blue: 'human', red: 'human' }, demo: { blue: 'ai', red: 'ai' } }[arg]); return; }
   else if (a === 'submit') { submit(); return; }
-  else if (a === 'passok') { st.side = 'red'; st.view = 'plan'; }
-  else if (a === 'next') { if (ONLINE) { netAct('h_next'); return; } if (st.S.over) st.view = 'over'; else { beginTurn(); return; } }
+  else if (a === 'passok') { st.side = 'red'; st.view = 'plan'; if (st.tut) st.tut = { n: 0 }; }
+  else if (a === 'next') { st.tut = null; if (ONLINE) { netAct('h_next'); return; } if (st.S.over) st.view = 'over'; else { beginTurn(); return; } }
   else if (a === 'demo') { runTurn(); return; }
   else if (a === 'sel') { st.sel = arg; st.pend = null; const u = S.units.find(x => x.id === arg); if (u && u.off && st.view === 'plan') st.pend = { kind: 'land', id: arg }; }       // 場外的空降單位：一選就亮出可以空降的格子
   else if (a === 'hold') { delete o.units[st.sel]; if (st.pend && st.pend.kind === 'land') { st.pend = null; st.sel = null; } }
@@ -2018,6 +2041,16 @@ function act(a, arg) {
   else if (a === 'fs') { st.fs = Math.max(14, Math.min(26, st.fs + (+arg))); safeSet('ts_fs', st.fs); }
   else if (a === 'review') { st.view = 'over'; }
   else if (a === 'cam') { camAct(arg); return; }
+  else if (a === 'rp_start') { rpStart(); return; }
+  else if (a === 'rp_end') { rpEnd(); return; }
+  else if (a === 'rp_next') { st.rp.auto = false; rpStep(1); return; }
+  else if (a === 'rp_prev') { st.rp.auto = false; rpStep(-1); return; }
+  else if (a === 'rp_go') { st.rp.auto = false; st.rp.i = +arg; st.rp.step = 0; rpApply(); return; }
+  else if (a === 'rp_auto') { st.rp.auto = !st.rp.auto; if (st.rp.auto) rpAuto(); else clearTimeout(rpT); }
+  else if (a === 'card') { st.cardUrl = st.cardUrl ? null : makeCard(); }
+  else if (a === 'tut_ok') { if (st.tut) { const T = tutSteps(); if (T[st.tut.n].end || st.tut.n >= T.length - 1) st.tut = null; else st.tut.n++; } }
+  else if (a === 'tut_off') { st.tut = null; }
+  else if (a === 'tut_set') { safeSet('ts_tut', tutOn() ? 'off' : 'on'); }
   render();
 }
 // 動畫播放時，畫面上方顯示現在播到哪一段，讓人看得出「火力先打、部隊後動、最後才交戰」
@@ -2074,15 +2107,22 @@ function hexAt(px, py) {
   return best;
 }
 // 預定位置：照目前的命令，會換位置的己方單位這回合結束時站在哪一格。地圖上在那一格畫一個半透明的「影子棋子」
+// 要同時畫出雙方命令的時候（老師中控台的下令階段、重播的「命令」這一步），回傳雙方的命令
+function bothOrders() {
+  if (st.view === 'replay' && st.rp && st.rp.step === 0 && st.rec[st.rp.i]) { const O = st.rec[st.rp.i].O; return { blue: cleanOrders(O.blue), red: cleanOrders(O.red) }; }
+  if (st.view === 'host' && net.phase === 'plan' && !net.hide) return { blue: cleanOrders(net.ord.blue && net.ord.blue.O), red: cleanOrders(net.ord.red && net.ord.red.O) };
+  return null;
+}
 function ghostList() {
-  if (st.view !== 'plan' || !st.O) return [];
-  const S = st.S, o = ord(), by = {}, out = [];
-  for (const u of S.units) { const x = o.units[u.id]; if (!x || u.side !== st.side || u.str <= 0 || u.out) continue;
+  const both = bothOrders(); let src;
+  if (both) src = [['blue', both.blue], ['red', both.red]]; else if (st.view === 'plan' && st.O) src = [[st.side, ord()]]; else return [];
+  const S = st.S, by = {}, out = [];
+  for (const [sd, o] of src) for (const u of S.units) { const x = o.units[u.id]; if (!x || u.side !== sd || u.str <= 0 || u.out) continue;
     let end = null;
     if (['move', 'road', 'attack'].includes(x.type) && x.path && x.path.length) end = x.path[x.path.length - 1];
-    else if (x.type === 'ford') { const l = LINKS[x.link]; end = l.a === u.k ? l.b : l.a; } else if (x.type === 'land') end = x.target;
+    else if (x.type === 'ford') { const l = LINKS[x.link]; end = l && (l.a === u.k ? l.b : l.a); } else if (x.type === 'land') end = x.target;
     if (end && end !== u.k) (by[end] = by[end] || []).push({ u, atk: x.type === 'attack' }); }
-  for (const k of Object.keys(by)) by[k].forEach((g, i) => { const c = ctr(k); out.push({ id: g.u.id, k, side: g.u.side, text: ushort(g.u), color: ucolor(g.u), atk: g.atk, sel: st.sel === g.u.id, slot: i, n: by[k].length, px: c[0], py: c[1] }); });
+  for (const k of Object.keys(by)) by[k].forEach((g, i) => { const c = ctr(k); out.push({ id: g.u.id, k, side: g.u.side, text: ushort(g.u), color: ucolor(g.u), atk: g.atk, sel: !both && st.sel === g.u.id, slot: i, n: by[k].length, px: c[0], py: c[1] }); });
   return out;
 }
 function unitSlots() {
@@ -2141,7 +2181,8 @@ function mapLayers(flat) {
   if (flat) for (const h of MAP.hexes) { if (!h.name || h.t === 'water') continue; const [x, y] = ctr(G.K(h.c, h.r)); s += '<text class="pn" x="' + x + '" y="' + (y + 49) + '">' + esc(h.name) + '</text>'; }
   for (const e of G.EXITS) { const [x, y] = ctr(e); s += '<polygon class="exhx" points="' + hexPts(e) + '"/><polygon class="exhx2" points="' + hexPts(e) + '"/>' + (flat ? '<text class="pn exit" x="' + x + '" y="' + (y - 34) + '">突破口 ➜ 往台北</text>' : '<text class="exw" x="' + x + '" y="' + (y + 46) + '">突破口</text>'); }       // 突破口：紅軍單位走到這一格就算往台北突破
   if (plan) s += orderMarks(ord(), st.side, S);
-  if ((st.view === 'result' || st.view === 'over' || st.view === 'host') && st.lastO && !(st.view === 'host' && net.phase === 'plan')) { const fp = {}; (st.before || []).forEach(b => { fp[b.id] = b.k; }); s += '<g class="past">' + orderMarks(st.lastO.blue, 'blue', S, fp) + orderMarks(st.lastO.red, 'red', S, fp) + '</g>'; }
+  { const both = bothOrders(); if (both) { try { s += orderMarks(both.blue, 'blue', S) + orderMarks(both.red, 'red', S); } catch (e) { /* 命令格式不完整就先不畫 */ } } }
+  if ((st.view === 'result' || st.view === 'over' || st.view === 'host' || (st.view === 'replay' && st.rp && st.rp.step === 1)) && st.lastO && !(st.view === 'host' && net.phase === 'plan')) { const fp = {}; (st.before || []).forEach(b => { fp[b.id] = b.k; }); s += '<g class="past">' + orderMarks(st.lastO.blue, 'blue', S, fp) + orderMarks(st.lastO.red, 'red', S, fp) + '</g>'; }
   if (!flat) return s;
   for (const h of MAP.hexes) { if (h.t === 'water' || h.t === 'void') continue; const k = G.K(h.c, h.r); s += '<polygon class="hit" data-k="' + k + '" points="' + hexPts(k) + '"/>'; }
   for (const u of unitSlots()) {
@@ -2173,7 +2214,8 @@ function drawMap() {
   if (use3) {
     V3.setOverlay('<svg xmlns="http://www.w3.org/2000/svg" width="' + MAP.imgW + '" height="' + MAP.imgH + '" viewBox="0 0 ' + MAP.imgW + ' ' + MAP.imgH + '"><style>' + window.MAPCSS + '</style>' + mapLayers(false) + '</svg>');
     const ph = st.fxQueue ? V3.play(st.fxQueue) : null;       // 先排動畫（回傳火力階段多長），棋子等火力打完才開始移動
-    const moveEnd = V3.setUnits(unitSlots(), !!st.fxQueue, ph ? ph.fireEnd : 0); if (ph) V3.playClash(moveEnd);       // 移動要多久就等多久，全部到位才開打 V3.setGhosts(ghostList()); V3.setLinks(S.links);
+    const moveEnd = V3.setUnits(unitSlots(), !!st.fxQueue, ph ? ph.fireEnd : 0); if (ph) V3.playClash(moveEnd);       // 移動要多久就等多久，全部到位才開打
+    V3.setGhosts(ghostList()); V3.setLinks(S.links);
     { let fc = null;       // 選中的單位：把它本身、目的地、攻擊目標交給立體畫面特別標出來
       if (st.sel && st.view === 'plan' && st.O) { const u = S.units.find(x => x.id === st.sel), g = ghostList().find(x => x.id === st.sel), x = ord().units[st.sel];
         if (u) fc = { id: u.off ? null : u.id, to: g ? [g.px / 100, g.py / 100] : null, atk: x && x.type === 'attack' ? ctr(x.target).map(v => v / 100) : null }; }
@@ -2282,13 +2324,16 @@ function planPanel() {
   return s;
 }
 function cardHtml(key) { const c = CARDS[key]; return '<div class="card"><div class="ct">概念卡｜' + c[0] + '</div><div>' + c[1] + '</div>' + (c[2] ? '<div class="src">' + c[2] + '</div>' : '') + '</div>'; }
+function evList() {
+  let s = '<div class="evs">';
+  if (!st.events.some(e => e.k !== 'moved')) s += '<div class="ev">這回合雙方都沒有接觸。</div>';
+  st.events.forEach((e, i) => { if (e.k === 'moved') return; s += '<div class="ev k-' + e.k + '" data-a="hi" data-arg="' + i + '">' + esc(e.text) + (e.calc ? '<small class="calc">算式：' + esc(e.calc) + '</small>' : '') + '</div>'; });
+  return s + '</div><div class="dim">點一則紀錄，地圖上會標出位置。</div>';
+}
 function resultPanel() {
   const S = st.S; let s = '<div class="who res">第 ' + st.lastTurn + ' 回合結算</div>' + scoreBox();
   st.newCards.forEach(k => { s += cardHtml(k); });
-  s += '<div class="evs">';
-  if (!st.events.length) s += '<div class="ev">這回合雙方都沒有接觸。</div>';
-  st.events.forEach((e, i) => { if (e.k === 'moved') return; s += '<div class="ev k-' + e.k + '" data-a="hi" data-arg="' + i + '">' + esc(e.text) + (e.calc ? '<small class="calc">算式：' + esc(e.calc) + '</small>' : '') + '</div>'; });
-  s += '</div><div class="dim">點一則紀錄，地圖上會標出位置。</div>';
+  s += evList();
   if (ONLINE && net.role !== 'ref') s += '<div class="box hint">等待老師進入下一回合。</div>';
   else s += btn('next', null, S.over ? '看戰後檢討' : '下一回合', 'primary');
   return s;
@@ -2296,6 +2341,8 @@ function resultPanel() {
 function reviewPanel() {
   const S = st.S, R = S.stats, w = S.over.winner;
   let s = '<div class="who ' + w + '">' + SIDE[w] + (S.over.level || '獲勝') + '</div><div class="box">' + esc(S.over.why) + '</div>';
+  s += '<div class="afterb">' + (st.rec.length ? btn('rp_start', null, '▶ 戰場重播<small>從第 ' + st.rec[0].turn + ' 回合起，逐回合看雙方的命令與交戰</small>', 'big') : '') + btn('card', null, (st.cardUrl ? '收起戰報卡' : '★ 戰報卡') + '<small>一張圖總結這一局，可以存下來分享</small>', 'big') + '</div>';
+  if (st.cardUrl) s += '<div class="box cardbox"><img class="cardimg" src="' + st.cardUrl + '" alt="戰報卡"><a class="dl" href="' + st.cardUrl + '" download="淡水河口紅藍對抗_戰報卡.jpg">下載圖片</a><div class="dim">手機或平板：長按圖片就能儲存或分享。圖上的地圖是你現在看到的視角，想換角度可以先轉好地圖再重新產生。</div></div>';
   s += '<div class="sec">戰果是怎麼累積的</div><table class="vpt"><tr><th>回合</th><th>這回合</th><th>累計</th><th>來源</th></tr>' + S.vpHist.map(h => '<tr><td>' + h.turn + '</td><td>' + (h.got >= 0 ? '+' : '') + h.got + '</td><td>' + h.vp + '</td><td>' + h.parts.map(p => esc(p[0]) + ' ' + (p[1] > 0 ? '+' : '') + p[1]).join('、') + '</td></tr>').join('') + '</table>';
   s += '<div class="sec">戰後檢討：四個面向</div>';
   const held = OBJ.filter(o => S.control[o.k] === 'red');
@@ -2316,9 +2363,10 @@ function menuHtml() {
     + '<div class="mrow">' + btn('start', 'pvb', '<b>一個人玩：我當藍軍</b><small>守方｜電腦當紅軍</small>', 'm blue') + btn('start', 'pvr', '<b>一個人玩：我當紅軍</b><small>攻方｜電腦當藍軍</small>', 'm red') + '</div>'
     + '<div class="mrow">' + btn('start', 'hot', '<b>兩組對抗（同一台裝置輪流）</b><small>藍軍先下令，再換紅軍，同時結算</small>', 'm') + btn('start', 'demo', '<b>看電腦示範一局</b><small>雙方都由電腦下令</small>', 'm') + '</div>'
     + '<div class="mrow">' + (window.FIREBASE_CONFIG || Q.get('be') === 'local' ? btn('h_open', null, '<b>連線對抗：老師開房間</b><small>紅藍兩組各用一台裝置，掃 QR 碼加入</small>', 'm host') : '<div class="dim">連線對抗（兩組各用一台裝置）要從正式網址開啟才能使用。</div>') + '</div>'
-    + '<div class="rules"><h3>三條規則</h3><ol><li><b>先壓制，再集中兵力突擊。</b>打同一格的部隊合併計算戰力比；被火力壓制的守軍戰力減半，2 比 1 以上就能把守軍逼退並占領。</li><li><b>兵力就是攻擊力。</b>單位損失多少兵力，攻擊力就等比例下降；殘破的部隊留在後面守據點，換完整的上去打。</li><li><b>地形是守方的朋友。</b>市區、舊市區、山地的守軍防禦加倍，裝甲攻進市區攻擊力減半；能繞就繞，不能繞就先壓制再打。</li></ol>'
+    + '<div class="box hint first"><b>第一次玩？</b>直接選上面任何一種開始。第一回合畫面右邊會一步一步帶你下命令，不用先讀規則。' + btn('tut_set', null, '第一回合引導：' + (tutOn() ? '開' : '關'), 'sm') + '</div>'
+    + '<details class="rules"><summary>想先看規則（三條規則、怎麼分勝負、為什麼是這裡）</summary><h3>三條規則</h3><ol><li><b>先壓制，再集中兵力突擊。</b>打同一格的部隊合併計算戰力比；被火力壓制的守軍戰力減半，2 比 1 以上就能把守軍逼退並占領。</li><li><b>兵力就是攻擊力。</b>單位損失多少兵力，攻擊力就等比例下降；殘破的部隊留在後面守據點，換完整的上去打。</li><li><b>地形是守方的朋友。</b>市區、舊市區、山地的守軍防禦加倍，裝甲攻進市區攻擊力減半；能繞就繞，不能繞就先壓制再打。</li></ol>'
     + '<h3>怎麼分勝負</h3><p>看<b>紅軍的戰果分數</b>。紅軍在 10 回合內累積到 ' + G.VP_GOAL + ' 分就獲勝；沒有達到，藍軍獲勝（分數越低，藍軍贏得越漂亮）。</p><ol><li><b>據點：</b>每回合結束時，紅軍控制台北港得 2 分、淡江大橋南端 1 分、淡江大橋北端 2 分、關渡大橋東端 2 分。</li><li><b>突破：</b>紅軍每有一個單位從「往台北」的出口離開，得 ' + G.VP_EXIT + ' 分。</li><li><b>炸橋的代價：</b>藍軍每炸一座橋，紅軍得 ' + G.VP_BLOW + ' 分。</li><li><b>殲滅：</b>每消滅對方一個單位，對自己有利 ' + G.VP_KILL + ' 分。</li></ol><p>所以紅軍光占著港口不動不會贏，藍軍光靠炸橋或放棄部隊也守不住。</p>'
-    + '<h3>為什麼是這裡</h3><p>以前從河口南岸進台北，要穿過五股、新莊、三重的密集市區才到得了橋，一路被城鎮拖住。淡江大橋接通之後，拿下台北港的一方可以沿台61線直接過河，從淡水、關渡這條城鎮少得多的路往台北去。所以港口、台61線和淡江大橋，是這一局雙方都要搶的三樣東西；守方什麼時候設阻絕、什麼時候炸橋，是最難的決定。</p></div>'
+    + '<h3>為什麼是這裡</h3><p>以前從河口南岸進台北，要穿過五股、新莊、三重的密集市區才到得了橋，一路被城鎮拖住。淡江大橋接通之後，拿下台北港的一方可以沿台61線直接過河，從淡水、關渡這條城鎮少得多的路往台北去。所以港口、台61線和淡江大橋，是這一局雙方都要搶的三樣東西；守方什麼時候設阻絕、什麼時候炸橋，是最難的決定。</p></details>'
     + '<p class="dim">這是為教學設計的假想情境，雙方是不具名的紅軍與藍軍。</p></div>';
 }
 function render() {
@@ -2326,16 +2374,21 @@ function render() {
   const app = $('#app'); app.className = 'v-' + st.view + (st.view === 'host' && net.phase === 'lobby' ? ' v-lobbybig' : '');
   $('#menu').innerHTML = st.view === 'menu' ? menuHtml() : '';
   $('#pass').innerHTML = st.view === 'pass' ? '<div class="passbox"><h2>藍軍已經下完命令</h2><p>請把裝置交給紅軍。</p>' + btn('passok', null, '我是紅軍，開始下令', 'primary red') + '</div>' : '';
+  tutCheck();
   let p = '';
   if (st.view === 'plan') p = planPanel();
   else if (st.view === 'result') p = resultPanel();
   else if (st.view === 'over') p = reviewPanel() + (st.events.length ? btn('next', null, '', 'hidden') : '');
   else if (st.view === 'demo') p = '<div class="who res">電腦示範</div>' + scoreBox() + '<div class="box hint">雙方都由電腦下令。按下面的按鈕看下一回合。</div>' + btn('demo', null, '結算這一回合', 'primary');
   if (st.view === 'pass') p = '<div class="who red">等待紅軍</div>';
+  if (st.view === 'replay') p = replayPanel();
   if (st.view === 'host') p = hostPanel();
   if (st.view === 'lobby') p = '<div class="who ' + net.role + '">' + SIDE[net.role] + '｜房間 ' + net.room + '</div><div class="box hint">已經加入，等待老師開始。</div>';
   if (st.view === 'wait') p = '<div class="who ' + net.role + '">' + SIDE[net.role] + '命令已送出</div>' + scoreBox() + '<div class="box hint">等待對方下完命令，老師那邊會一起結算。</div>' + (net.deadline ? '<div class="cd">剩下 <b id="cd">' + fmt(remain()) + '</b></div>' : '') + btn('unsend', null, '還想修改命令', 'ghost');
-  $('#panel').innerHTML = (st.view === 'menu' ? '' : '<div class="top">' + (ONLINE ? '<span class="room">' + (net.role === 'ref' ? '老師' : SIDE[net.role]) + '｜' + net.room + '</span>' : btn('menu', null, '主選單', 'ghost sm')) + btn('help', null, '怎麼玩', 'ghost sm') + btn('hist', null, '歷程紀錄', 'ghost sm') + '<span class="fsb">字 ' + btn('fs', -2, '－', 'ghost sm') + btn('fs', 2, '＋', 'ghost sm') + '</span></div>') + (st.help ? helpHtml() : '') + (st.histOpen ? histHtml() : '') + p;
+  $('#panel').innerHTML = (st.view === 'menu' ? '' : '<div class="top">' + (ONLINE ? '<span class="room">' + (net.role === 'ref' ? '老師' : SIDE[net.role]) + '｜' + net.room + '</span>' : btn('menu', null, '主選單', 'ghost sm')) + btn('help', null, '怎麼玩', 'ghost sm') + btn('hist', null, '歷程紀錄', 'ghost sm') + '<span class="fsb">字 ' + btn('fs', -2, '－', 'ghost sm') + btn('fs', 2, '＋', 'ghost sm') + '</span></div>') + (st.help ? helpHtml() : '') + (st.histOpen ? histHtml() : '') + tutHtml() + p;
+  tutMark();
+  { const key = st.view + (st.rp ? ':' + st.rp.i + ':' + st.rp.step : ''); if (st.pkey !== key) { st.pkey = key; $('#panel').scrollTop = 0; } }       // 換畫面時，右邊面板捲回最上面
+  if (ONLINE && net.role !== 'ref' && st.view === 'plan' && !net.sent) draftSync();
   if (st.view !== 'menu') drawMap();
 }
 function helpHtml() {
@@ -2367,6 +2420,169 @@ document.addEventListener('click', e => {
   const u = e.target.closest('.u'); if (u) { onHex(u.dataset.k, u.dataset.u); return; }
   const h = e.target.closest('.hit'); if (h) onHex(h.dataset.k);
 });
+
+// ---------- 戰場重播：每回合存下「結算前的局面、雙方命令、結算過程、結算後的局面」，打完可以從頭一回合一回合重看 ----------
+function recPush(x) {
+  st.rec = st.rec.filter(r => r.turn < x.turn); st.rec.push(x);
+  if (ONLINE && net.role === 'ref') safeSet('ts_rec_' + net.room, JSON.stringify({ gid: net.gid, rec: st.rec }));
+}
+let rpT = null;
+function rpApply(anim) {
+  const rp = st.rp, r = st.rec[rp.i]; clearTimeout(rpT); rp.seen = false;
+  if (V3) V3.skip();
+  st.sel = null; st.pend = null; st.hi = []; st.newCards = [];
+  if (rp.step === 0) { st.S = JSON.parse(r.S0); st.events = []; st.fxQueue = null; }
+  else { st.S = JSON.parse(r.S1); st.events = r.events; st.before = r.before; st.lastO = r.O; st.lastTurn = r.turn; st.fxQueue = anim ? r.events.filter(e => e.fx).map(e => e.fx) : null; }
+  render();
+  if (rp.auto) rpAuto();
+}
+function rpStep(d) {
+  const rp = st.rp; if (!rp) return;
+  if (d > 0) { if (rp.step === 0) { rp.step = 1; rpApply(true); } else if (rp.i < st.rec.length - 1) { rp.i++; rp.step = 0; rpApply(); } else { rp.auto = false; render(); } }
+  else if (rp.step === 1) { rp.step = 0; rpApply(); } else if (rp.i > 0) { rp.i--; rp.step = 0; rpApply(); }
+}
+// 自動播放：命令停 4 秒；結算等動畫播完再停 2.5 秒，然後往下一步
+function rpAuto() {
+  clearTimeout(rpT);
+  const tick = () => {
+    const rp = st.rp; if (!rp || !rp.auto || st.view !== 'replay') return;
+    if (rp.step === 1 && V3 && st.v3d && (V3.busy() || V3.phase())) { rpT = setTimeout(tick, 400); return; }
+    if (rp.step === 1 && !rp.seen) { rp.seen = true; rpT = setTimeout(tick, 2500); return; }
+    if (rp.step === 1 && rp.i >= st.rec.length - 1) { rp.auto = false; render(); return; }
+    rpStep(1);
+  };
+  rpT = setTimeout(tick, st.rp.step === 0 ? 4000 : 900);
+}
+function rpStart() {
+  if (!st.rec.length) { toast('這一局沒有可以重播的紀錄。'); return; }
+  st.rp = { i: 0, step: 0, auto: false, keep: { view: st.view, S: st.S, events: st.events, before: st.before, lastO: st.lastO, lastTurn: st.lastTurn } };
+  st.view = 'replay'; st.help = false; st.histOpen = false; st.cardUrl = null; rpApply();
+}
+function rpEnd() {
+  if (!st.rp) return; const k = st.rp.keep; clearTimeout(rpT); if (V3) V3.skip();
+  st.view = k.view; st.S = k.S; st.events = k.events; st.before = k.before; st.lastO = k.lastO; st.lastTurn = k.lastTurn;
+  st.rp = null; st.fxQueue = null; st.hi = []; render();
+}
+// 某一方這回合的命令，列成清單（重播與老師中控台共用）
+function rpOrders(S, o, sd) {
+  o = o || G.emptyOrders(); const L = [];
+  for (const u of S.units) { if (u.side !== sd || u.str <= 0 || u.out) continue; const x = (o.units || {})[u.id]; if (!x) continue;
+    let t = ''; try { t = mission(S, u, x); } catch (e) { t = '（命令不完整）'; } L.push('<li><b>' + esc(u.label) + '</b>' + esc(t) + '</li>'); }
+  (o.support || []).forEach(p => L.push('<li class="sp"><b>' + ({ fire: '遠程火力', air: '空中支援' }[p.type] || '火力') + '</b>打 ' + esc(G.hexName(p.target)) + '</li>'));
+  (o.detonate || []).forEach(id => { if (LINKS[id]) L.push('<li class="sp"><b>引爆</b>' + LINKS[id].name + '</li>'); });
+  return (L.length ? '<ul class="ol">' + L.join('') + '</ul>' : '') + '<div class="dim">' + (L.length ? '其他單位原地固守。' : '還沒有下任何命令（沒下命令的單位會原地固守）。') + '</div>';
+}
+function replayPanel() {
+  const rp = st.rp, r = st.rec[rp.i], S = st.S, lastOne = rp.i >= st.rec.length - 1;
+  let s = '<div class="who res">戰場重播｜第 ' + r.turn + ' 回合' + (rp.step ? '：結算' : '：雙方的命令') + '</div>';
+  s += '<div class="rpn"><span>跳到第幾回合</span>' + st.rec.map((x, i) => btn('rp_go', i, x.turn, i === rp.i ? 'on' : '')).join('') + '</div>';
+  if (rp.step === 0) {
+    s += '<div class="box hint">地圖上的箭頭和半透明棋子，是雙方這一回合下的命令。雙方是同時下令的，當時互相看不到。</div>';
+    ['red', 'blue'].forEach(sd => { s += '<div class="box unit ' + sd + '"><div class="un">' + SIDE[sd] + '的命令</div>' + rpOrders(S, r.O[sd], sd) + '</div>'; });
+    s += btn('rp_next', null, '看這一回合的結算 ▶', 'primary');
+  } else {
+    const h = S.vpHist.find(x => x.turn === r.turn);
+    s += '<div class="box"><b>第 ' + r.turn + ' 回合結束：紅軍戰果 ' + (h ? h.vp : S.vp) + ' / ' + S.vpGoal + ' 分</b>' + (h ? '<div class="dim">這回合 ' + (h.got >= 0 ? '+' : '') + h.got + ' 分（' + (h.parts.map(p => esc(p[0]) + ' ' + (p[1] > 0 ? '+' : '') + p[1]).join('、') || '沒有得分') + '）</div>' : '') + '</div>';
+    s += evList();
+    s += lastOne ? (S.over ? '<div class="box hint">重播到這裡結束：' + SIDE[S.over.winner] + (S.over.level || '獲勝') + '。</div>' : '') + btn('rp_end', null, '重播結束，回到剛才的畫面', 'primary') : btn('rp_next', null, '下一回合的命令 ▶', 'primary');
+  }
+  s += '<div class="rpb">' + btn('rp_prev', null, '◀ 上一步', 'ghost', rp.i === 0 && rp.step === 0) + btn('rp_auto', null, rp.auto ? '⏸ 停止自動播放' : '▶ 自動播放整局', rp.auto ? 'on' : 'ghost') + btn('rp_end', null, '結束重播', 'ghost') + '</div>';
+  return s;
+}
+
+// ---------- 戰報卡：把這一局畫成一張圖 ----------
+function badges(S) {
+  const R = S.stats, w = S.over.winner, pct = S.vp / S.vpGoal, B = [], pt = R.objTurn[SITE.port];
+  if (w === 'red') {
+    if (S.over.turn <= 7) B.push(['速戰速決', '第 ' + S.over.turn + ' 回合就達標']);
+    if (pt && pt <= 2) B.push(['閃電奪港', '第 ' + pt + ' 回合拿下台北港']);
+    if (S.exited >= 1) B.push(['兵臨城下', S.exited + ' 個單位往台北突破']);
+    if (R.loss.red * 2 <= R.loss.blue) B.push(['以小搏大', '損失不到對方的一半']);
+    if (!B.length) B.push(['步步為營', '靠據點一回合一回合累積']);
+  } else {
+    if (pct < 0.5) B.push(['銅牆鐵壁', '紅軍連一半的分數都沒拿到']);
+    if (!R.blown.length) B.push(['留橋不炸', '兩座橋都保住了']); else B.push(['壯士斷腕', '炸了 ' + R.blown.length + ' 座橋換時間']);
+    if (S.control[SITE.port] !== 'red') B.push(['港口還在', '終局時台北港不在紅軍手上']);
+    if (pct >= 0.8) B.push(['驚險守住', '紅軍只差 ' + (S.vpGoal - S.vp) + ' 分']);
+  }
+  return B.slice(0, 3);
+}
+function makeCard() {
+  const S = st.S; if (!S || !S.over) return null;
+  const R = S.stats, w = S.over.winner, W = 1080, H = 1350, cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+  const c = cv.getContext('2d'), F = (px, wt) => (wt || 700) + ' ' + px + 'px "Noto Sans TC","Noto Sans CJK TC","PingFang TC","Microsoft JhengHei","Heiti TC",sans-serif';
+  const col = w === 'red' ? '#ef5350' : '#4d9bff', MH = 500;
+  const wrap = (t, x, y, mw, lh, max) => { let line = '', n = 0; for (const ch of t) { if (c.measureText(line + ch).width > mw) { c.fillText(line, x, y); y += lh; line = ch; if (++n >= max) return y; } else line += ch; } if (line) { c.fillText(line, x, y); y += lh; } return y; };
+  const rr = (x, y, w2, h2, r) => { c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w2, y, x + w2, y + h2, r); c.arcTo(x + w2, y + h2, x, y + h2, r); c.arcTo(x, y + h2, x, y, r); c.arcTo(x, y, x + w2, y, r); c.closePath(); };
+  const g = c.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#0f1c27'); g.addColorStop(1, '#17293a'); c.fillStyle = g; c.fillRect(0, 0, W, H);
+  let mapOK = false;
+  try { if (st.v3d && V3 && V3.shot) { const im = V3.shot(); let sw = im.width, sh = im.height, sx = 0, sy = 0; if (sw / sh > W / MH) { sw = sh * W / MH; sx = (im.width - sw) / 2; } else { sh = sw * MH / W; sy = (im.height - sh) / 2; } c.drawImage(im, sx, sy, sw, sh, 0, 0, W, MH); mapOK = true; } } catch (e) { mapOK = false; }
+  if (!mapOK) { c.fillStyle = '#1d3345'; c.fillRect(0, 0, W, MH); c.strokeStyle = 'rgba(255,255,255,.07)'; c.lineWidth = 2; for (let i = -MH; i < W; i += 46) { c.beginPath(); c.moveTo(i, MH); c.lineTo(i + MH, 0); c.stroke(); } }
+  const fade = c.createLinearGradient(0, MH - 170, 0, MH); fade.addColorStop(0, 'rgba(15,28,39,0)'); fade.addColorStop(1, 'rgba(15,28,39,1)'); c.fillStyle = fade; c.fillRect(0, MH - 170, W, 172);
+  c.fillStyle = 'rgba(8,14,20,.74)'; c.fillRect(0, 0, W, 78); c.textBaseline = 'middle';
+  c.fillStyle = '#fff'; c.font = F(36); c.fillText('淡水河口：紅藍對抗', 40, 41);
+  c.textAlign = 'right'; c.font = F(26, 500); c.fillStyle = '#c8d6e0'; c.fillText('兵棋推演戰報', W - 40, 41); c.textAlign = 'left';
+  let y = MH + 62;
+  c.fillStyle = col; c.fillRect(40, y - 50, 14, 100); c.fillStyle = '#fff'; c.font = F(100, 900); c.fillText(SIDE[w] + (S.over.level || '獲勝'), 78, y + 4);
+  y += 92; c.font = F(29, 500); c.fillStyle = '#c8d6e0'; y = wrap(S.over.why, 40, y, W - 80, 42, 3);
+  y += 20; c.font = F(28); c.fillStyle = '#fff'; c.fillText('紅軍戰果', 40, y); c.textAlign = 'right'; c.fillText(S.vp + ' / ' + S.vpGoal + ' 分', W - 40, y); c.textAlign = 'left';
+  y += 30; rr(40, y, W - 80, 26, 13); c.fillStyle = '#0b141c'; c.fill(); const fw = Math.max(26, (W - 80) * Math.max(0, Math.min(1, S.vp / S.vpGoal))); rr(40, y, fw, 26, 13); c.fillStyle = '#ef5350'; c.fill();
+  y += 58; const ST = [['回合', S.over.turn + ' / ' + G.TURNS], ['紅軍損失', R.loss.red + ' 點'], ['藍軍損失', R.loss.blue + ' 點'], ['炸橋', R.blown.length + ' 座'], ['突破', (S.exited || 0) + ' 個']], bw = (W - 80 - 4 * 14) / 5;
+  ST.forEach((a, i) => { const x = 40 + i * (bw + 14); rr(x, y, bw, 118, 16); c.fillStyle = '#22384b'; c.fill(); c.textAlign = 'center'; c.fillStyle = '#93a8b8'; c.font = F(24, 500); c.fillText(a[0], x + bw / 2, y + 32); c.fillStyle = '#fff'; c.font = F(40, 800); c.fillText(a[1], x + bw / 2, y + 80); c.textAlign = 'left'; });
+  y += 150; const B = badges(S), pw = (W - 80 - (B.length - 1) * 16) / Math.max(1, B.length);
+  B.forEach((a, i) => { const x = 40 + i * (pw + 16); rr(x, y, pw, 128, 18); c.fillStyle = 'rgba(255,216,102,.10)'; c.fill(); c.strokeStyle = '#ffd866'; c.lineWidth = 3; c.stroke(); c.textAlign = 'center'; c.fillStyle = '#ffd866'; c.font = F(B.length > 2 ? 40 : 46, 900); c.fillText('★ ' + a[0], x + pw / 2, y + 46); c.fillStyle = '#e8eef3'; c.font = F(B.length > 2 ? 22 : 25, 500); c.fillText(a[1], x + pw / 2, y + 96); c.textAlign = 'left'; });
+  y += 172; c.font = F(26, 500); c.fillStyle = '#c8d6e0';
+  const who = ONLINE ? '連線對抗｜房間 ' + net.room : (st.ctl.red === 'human' && st.ctl.blue === 'human' ? '兩組對抗' : st.ctl.red === 'human' ? '玩家擔任紅軍（攻方），對手是電腦' : st.ctl.blue === 'human' ? '玩家擔任藍軍（守方），對手是電腦' : '電腦示範');
+  c.fillText(who, 40, y); c.textAlign = 'right'; c.fillText(new Date().toLocaleDateString('zh-TW'), W - 40, y); c.textAlign = 'left';
+  c.fillStyle = 'rgba(255,255,255,.16)'; c.fillRect(40, H - 122, W - 80, 2);
+  c.fillStyle = '#fff'; c.font = F(32); c.fillText(window.CARD_FOOTER || '淡江大學國際事務與戰略研究所', 40, H - 78);
+  c.fillStyle = '#93a8b8'; c.font = F(22, 500); c.fillText('教學用的假想情境，雙方是不具名的紅軍與藍軍。', 40, H - 36);
+  try { return cv.toDataURL('image/jpeg', 0.9); } catch (e) { toast('這個瀏覽器沒辦法產生圖片。'); return null; }
+}
+
+// ---------- 第一回合引導：一步一步帶著下第一回合的命令 ----------
+const tutOn = () => safeGet('ts_tut') !== 'off';
+function tutSteps() {
+  const side = st.side, o = () => (st.O && st.O[side]) || G.emptyOrders(), n = () => Object.keys(o().units).length, my = side === 'red' ? '紅色' : '藍色';
+  return [
+    { t: '<b>先選一個單位。</b>點地圖上自己的棋子（' + my + '牌子），或點下面「我的單位」清單裡的任何一列。', done: () => !!st.sel || n() > 0 },
+    { t: '<b>替它下命令。</b>地圖上亮起來的格子，就是它這回合能做的事：<span class="tg mv">綠色</span>是走過去，<span class="tg rd">黃色</span>是沿大路快速前進，<span class="tg at">紅色</span>是攻擊那一格的對手。點其中一格就下好了。<small>（沒有亮起來？再點一次棋子。）</small>', done: () => n() > 0 },
+    { t: '<b>命令下好了。</b>地圖上多了箭頭和一個半透明的「影子棋子」，那是它這回合要去的地方；清單上也寫著它的任務，下錯了就按那一列右邊的 ✕。<br>現在再替<b>另外兩個單位</b>下命令。好幾個單位攻擊同一格，戰力會加在一起。', done: () => n() >= 3 },
+    { t: '<b>用火力。</b>按下面的「遠程火力」，再點一格有對方部隊的格子：那一格兵力最高的單位損失 1 點，而且整格被壓制（攻擊和防禦都減半）。先壓制、再進攻，是最基本的打法。', done: () => o().support.length > 0, hl: '.supb[data-arg=fire]' },
+    side === 'red'
+      ? { t: '<b>空降。</b>在清單裡點一個「空降營」，再點任何一個陸地格，它這回合就會落在那裡，可以用來搶沒人守的橋頭。這一步可以先不做。', done: () => Object.values(o().units).some(x => x.type === 'land'), skip: '先不空降，下一步 ▸' }
+      : { t: '<b>工兵連。</b>選工兵連之後，右邊會出現「設置阻絕」和「準備爆破」。橋要先花一回合準備，之後才能引爆。炸了橋擋得住對方，但自己的援軍也過不去，紅軍還會加分。這一步可以先不做。', done: () => Object.values(o().units).some(x => x.type === 'block' || x.type === 'prime'), skip: '知道了，下一步 ▸' },
+    { t: '<b>送出命令。</b>沒有下命令的單位會原地固守。都安排好了，就按最下面的「命令下完了，送出」，雙方的命令會同時結算。', done: () => false, hl: 'button.primary[data-a=submit]', nobtn: true },
+    { t: '<b>看結算。</b>動畫固定照「① 火力 → ② 移動 → ③ 交戰」的順序播。右邊每一則紀錄都可以點，地圖會標出位置；交戰紀錄底下有算式。看完按「下一回合」。<br>引導到這裡結束，右上角的「怎麼玩」隨時可以查規則。', done: () => false, end: true, skip: '知道了' },
+  ];
+}
+function tutCheck() {
+  if (!st.tut) return;
+  if (!st.S || ['menu', 'over', 'demo', 'host', 'replay', 'lobby'].includes(st.view) || (st.view === 'plan' && st.S.turn > 1)) { st.tut = null; return; }
+  const T = tutSteps(), last = T.length - 1;
+  if (st.view === 'result') st.tut.n = last;
+  else if (st.view === 'plan') { if (st.tut.n >= last) st.tut.n = last - 1; while (st.tut.n < last - 1 && T[st.tut.n].done()) st.tut.n++; }
+}
+function tutHtml() {
+  if (!st.tut || (st.view !== 'plan' && st.view !== 'result')) return '';
+  const T = tutSteps(), x = T[st.tut.n];
+  return '<div class="tut"><div class="th"><b>第一回合引導</b><span>' + (st.tut.n + 1) + ' / ' + T.length + '</span></div><div class="tt">' + x.t + '</div><div class="tb">' + (x.nobtn ? '' : btn('tut_ok', null, x.skip || '跳過這一步 ▸', 'sm')) + (x.end ? '' : btn('tut_off', null, '關閉引導', 'ghost sm')) + '</div></div>';
+}
+function tutMark() {
+  if (!st.tut || st.view !== 'plan') return; const x = tutSteps()[st.tut.n];
+  if (x && x.hl) document.querySelectorAll('#panel ' + x.hl).forEach(e => e.classList.add('tuthl'));
+}
+
+// ---------- 連線時，學生每改一次命令就把草稿傳給老師的中控台 ----------
+let draftT = null, draftLast = '';
+function draftSync() {
+  clearTimeout(draftT);
+  draftT = setTimeout(() => {
+    if (st.view !== 'plan' || net.sent || !net.pub || !st.S || !net.be) return;
+    const j = st.S.turn + JSON.stringify(st.O[net.role]); if (j === draftLast) return; draftLast = j;
+    net.be.set('ord/' + net.role, { gid: net.pub.gid, turn: st.S.turn, done: false, O: st.O[net.role] });
+  }, 700);
+}
 
 // ---------- 連線對抗 ----------
 function fmt(sec) { sec = Math.max(0, Math.ceil(sec)); return Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0'); }
@@ -2404,7 +2620,7 @@ function cleanOrders(o) {
 function hostPublish() {
   net.seq++;
   const plan = net.phase === 'plan';
-  net.be.set('pub', { seq: net.seq, gid: net.gid, phase: net.phase, secs: net.secs, ai: net.ai, remain: plan && net.deadline ? Math.max(0, Math.round(remain())) : 0,
+  net.be.set('pub', { seq: net.seq, gid: net.gid, phase: net.phase, secs: net.secs, ai: net.ai, auto: net.auto, remain: plan && net.deadline ? Math.max(0, Math.round(remain())) : 0,
     S: net.phase === 'lobby' ? null : Object.assign({}, st.S, { ai: {} }), events: plan ? [] : st.events, lastO: plan ? null : st.lastO, before: st.before || [], lastTurn: st.lastTurn || 0 });
 }
 function hostPlan() {
@@ -2420,7 +2636,7 @@ function hostResolve() {
   net.phase = st.S.over ? 'over' : 'result'; net.deadline = 0; st.view = 'host'; hostPublish(); render();
 }
 function hostCheck() {
-  if (net.phase !== 'plan') return;
+  if (net.phase !== 'plan' || !net.auto) return;       // 預設由老師按「結算」；選了自動結算才會兩組送出就結算
   const need = ['blue', 'red'].filter(x => x !== net.ai);
   if (need.every(x => net.ord[x] && net.ord[x].done)) hostResolve();
 }
@@ -2433,11 +2649,13 @@ function netAct(a, arg) {
   if (a === 'unsend') { netSubmit(false); return; }
   if (net.role !== 'ref') return;
   if (a === 'h_secs') { net.secs = +arg; }
+  else if (a === 'h_auto') { net.auto = arg === '1'; }
+  else if (a === 'h_hide') { net.hide = !net.hide; }
   else if (a === 'h_ai') { net.ai = arg; }
-  else if (a === 'h_start') { st.S = G.newState((Math.random() * 1e9) | 0); net.gid = Date.now(); st.hist = []; st.events = []; st.lastO = null; st.before = []; st.seen = {}; net.showQr = false; hostPlan(); return; }
+  else if (a === 'h_start') { st.S = G.newState((Math.random() * 1e9) | 0); net.gid = Date.now(); st.hist = []; st.rec = []; st.rp = null; st.cardUrl = null; st.events = []; st.lastO = null; st.before = []; st.seen = {}; net.showQr = false; net.hide = false; hostPlan(); return; }
   else if (a === 'h_now') { hostResolve(); return; }
   else if (a === 'h_next') { if (net.phase === 'result') hostPlan(); return; }
-  else if (a === 'h_lobby') { net.phase = 'lobby'; st.S = G.newState(1); st.events = []; st.lastO = null; hostPublish(); }
+  else if (a === 'h_lobby') { net.phase = 'lobby'; st.S = G.newState(1); st.events = []; st.lastO = null; st.cardUrl = null; hostPublish(); }
   else if (a === 'h_qr') { net.showQr = !net.showQr; }
   render();
 }
@@ -2450,12 +2668,20 @@ function hostPanel() {
   if (net.phase === 'lobby') {
     s += qr() + '<div class="sec">每回合下令時間</div><div class="opts">' + [[0, '不限時'], [90, '90 秒'], [120, '2 分鐘'], [180, '3 分鐘']].map(([v, n]) => btn('h_secs', v, n, net.secs === v ? 'on' : '')).join('') + '</div>';
     s += '<div class="sec">誰來下令</div><div class="opts">' + [['', '兩組學生對抗'], ['red', '電腦當紅軍'], ['blue', '電腦當藍軍']].map(([v, n]) => btn('h_ai', v, n, net.ai === v ? 'on' : '')).join('') + '</div>';
+    s += '<div class="sec">什麼時候結算</div><div class="opts">' + [['0', '老師按「結算」才結算'], ['1', '兩組都送出就自動結算']].map(([v, n]) => btn('h_auto', v, n, (net.auto ? '1' : '0') === v ? 'on' : '')).join('') + '</div>';
+    s += '<div class="box hint">開始之後，這一頁會同時顯示紅藍兩軍正在排的命令，只給老師看，請不要投影出去。</div>';
     return s + btn('h_start', null, '兩組都準備好了，開始', 'primary');
   }
   if (net.phase === 'plan') {
-    s += scoreBox() + (net.deadline ? '<div class="cd big">剩下 <b id="cd">' + fmt(remain()) + '</b></div>' : '');
-    s += '<div class="stat">' + ['blue', 'red'].map(r => '<div class="sd ' + r + '">' + SIDE[r] + '<b>' + (net.ai === r ? '電腦' : (net.ord[r] && net.ord[r].done ? '已送出 ✔' : '下令中…')) + '</b></div>').join('') + '</div>';
-    s += '<div class="box hint">兩組都送出後會自動結算；時間到也會結算（沒下命令的棋子原地固守）。</div>' + btn('h_now', null, '不等了，現在結算', 'primary');
+    s += (net.deadline ? '<div class="cd big">剩下 <b id="cd">' + fmt(remain()) + '</b></div>' : '');
+    const done = r => net.ai === r || !!(net.ord[r] && net.ord[r].done), all = done('blue') && done('red');
+    s += '<div class="stat">' + ['blue', 'red'].map(r => '<div class="sd ' + r + '">' + SIDE[r] + '<b>' + (net.ai === r ? '電腦' : (done(r) ? '已送出 ✔' : '下令中…')) + '</b></div>').join('') + '</div>';
+    s += btn('h_now', null, all ? '兩組都送出了：結算這一回合' : '不等了，現在就結算這一回合', 'primary' + (all ? ' tuthl' : ''));
+    s += '<div class="dim">' + (net.auto ? '兩組都送出後會自動結算；時間到也會結算。' : '學生送出後不會自動結算，由你按上面的按鈕。') + '沒下命令的單位原地固守。</div>';
+    if (net.hide) s += '<div class="box hint">雙方的命令已經隱藏，這時候可以投影。</div>';
+    else ['red', 'blue'].forEach(r => { s += '<div class="box unit ' + r + '"><div class="un">' + SIDE[r] + '目前的命令' + (net.ai === r ? '' : (done(r) ? '（已送出）' : '（還在改）')) + '</div>' + (net.ai === r ? '<div class="dim">由電腦下令，結算時才決定。</div>' : rpOrders(S, net.ord[r] && net.ord[r].O, r)) + '</div>'; });
+    s += btn('h_hide', null, net.hide ? '顯示雙方的命令（只給老師看）' : '隱藏雙方的命令（要投影時用）', 'ghost');
+    s += scoreBox();
     s += btn('h_qr', null, net.showQr ? '收起 QR 碼' : '顯示 QR 碼（有人要重新加入）', 'ghost') + (net.showQr ? qr() : '');
     return s;
   }
@@ -2469,7 +2695,8 @@ async function netInit() {
     net.be.on('pub', v => {
       if (!first) return; first = false;
       if (v && v.S && v.phase !== 'lobby') {       // 重新整理頁面後，接回進行中的那一局
-        st.S = v.S; net.gid = v.gid; net.seq = v.seq; net.phase = v.phase; net.secs = v.secs; net.ai = v.ai || '';
+        st.S = v.S; net.gid = v.gid; net.seq = v.seq; net.phase = v.phase; net.secs = v.secs; net.ai = v.ai || ''; net.auto = !!v.auto;
+        try { const r = JSON.parse(safeGet('ts_rec_' + net.room) || 'null'); if (r && r.gid === net.gid && Array.isArray(r.rec)) st.rec = r.rec; } catch (e) { /* 沒有就算了 */ }
         st.events = v.events || []; st.lastO = v.lastO; st.before = v.before || []; st.lastTurn = v.lastTurn; if (st.lastO && st.events.length && st.S) { if (st.lastTurn <= 1) st.hist = st.hist.filter(h => h.turn < 1); histPost({ turn: st.lastTurn, units: '（連線端沒有這一段）', red: histOrders(st.S, st.lastO, 'red'), blue: histOrders(st.S, st.lastO, 'blue') }); } net.showQr = false;
         net.deadline = v.phase === 'plan' && v.secs ? Date.now() + Math.max(15, v.remain) * 1000 : 0;
       }
@@ -2481,12 +2708,14 @@ async function netInit() {
     net.be.on('pub', v => {
       if (!v || !v.S) { net.pub = null; st.S = null; st.view = 'lobby'; render(); return; }
       const fresh = !net.pub || net.pub.gid !== v.gid || net.pub.S.turn !== v.S.turn || net.pub.phase !== v.phase;
-      if (!net.pub || net.pub.gid !== v.gid) st.seen = {};
+      if (st.rp) { clearTimeout(rpT); st.rp = null; }
+      if (!net.pub || net.pub.gid !== v.gid) { st.seen = {}; st.rec = []; st.cardUrl = null; net.planS = null; st.tut = v.phase === 'plan' && v.S.turn === 1 && tutOn() ? { n: 0 } : null; }
       net.pub = v; st.S = v.S; net.secs = v.secs;
       if (v.phase === 'plan') {
-        if (fresh) { st.O = { blue: G.emptyOrders(), red: G.emptyOrders() }; st.side = net.role; st.sel = null; st.pend = null; st.hi = []; net.sent = false; st.view = 'plan'; net.deadline = v.secs ? Date.now() + v.remain * 1000 : 0; }
+        if (fresh) { st.O = { blue: G.emptyOrders(), red: G.emptyOrders() }; st.side = net.role; st.sel = null; st.pend = null; st.hi = []; net.sent = false; st.view = 'plan'; net.deadline = v.secs ? Date.now() + v.remain * 1000 : 0; net.planS = { turn: v.S.turn, s: JSON.stringify(v.S) }; }
       } else {
         st.events = v.events || []; st.lastO = v.lastO; st.before = v.before || []; st.lastTurn = v.lastTurn; if (st.lastO && st.events.length && st.S) { if (st.lastTurn <= 1) st.hist = st.hist.filter(h => h.turn < 1); histPost({ turn: st.lastTurn, units: '（連線端沒有這一段）', red: histOrders(st.S, st.lastO, 'red'), blue: histOrders(st.S, st.lastO, 'blue') }); } st.side = net.role;
+        if (fresh && net.planS && net.planS.turn === v.lastTurn && v.lastO) recPush({ turn: v.lastTurn, S0: net.planS.s, O: v.lastO, before: v.before || [], events: v.events || [], S1: JSON.stringify(v.S) });
         if (fresh) { st.newCards = []; st.events.forEach(e => { if (e.card && !st.seen[e.card]) { st.seen[e.card] = 1; st.newCards.push(e.card); } }); st.hi = []; st.fxQueue = st.events.filter(e => e.fx).map(e => e.fx); }
         st.view = v.phase === 'over' ? 'over' : 'result'; net.deadline = 0;
       }
@@ -2499,7 +2728,7 @@ async function netInit() {
     n++; const e = $('#cd'); if (e) { const r = remain(); e.textContent = fmt(r); e.parentNode.classList.toggle('low', r < 20); }
     if (net.role === 'ref' && net.phase === 'plan' && net.deadline) {
       if (n % 5 === 0) net.be.set('clock', { seq: net.seq, remain: Math.max(0, Math.round(remain())) });
-      if (Date.now() > net.deadline + 2500) hostResolve();
+      if (net.auto && Date.now() > net.deadline + 2500) hostResolve();
     }
     if (net.role !== 'ref' && st.view === 'plan' && net.deadline && Date.now() > net.deadline) { toast('時間到，命令已自動送出。'); netSubmit(true); }
   }, 1000);
