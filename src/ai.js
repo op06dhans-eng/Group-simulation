@@ -137,6 +137,12 @@ function makeAI(G) {
       put(u, advance(S, u, path, S.turn >= 5 || nearestEnemy(S, u) > 4, load));
     }
     prune(S, 'red', O, S.turn >= 8 ? 0.75 : 1);
+    // 還沒用掉的遠程火力：打這回合要攻擊的目標，其次打貼著我方、兵力最多的藍軍（火力每回合都有，不用白不用）
+    { const fl = () => S.sup.red.fire - O.support.filter(s => s.type === 'fire').length, mine = G.alive(S, 'red').filter(u => !u.off);
+      const atkT = Object.values(O.units).filter(x => x.type === 'attack').map(x => x.target);
+      const cand = G.alive(S, 'blue').filter(e => !O.support.some(s => s.type === 'fire' && s.target === e.k))
+        .map(e => ({ k: e.k, v: (atkT.includes(e.k) ? 30 : 0) + (mine.some(m => G.dist(m.k, e.k) <= 1) ? 10 : 0) + G.unitsAt(S, e.k).length * 4 + e.str })).sort((x, y) => y.v - x.v);
+      for (const c of cand) { if (fl() <= 0) break; if (!O.support.some(s => s.type === 'fire' && s.target === c.k)) O.support.push({ type: 'fire', target: c.k }); } }
     return O;
   }
 

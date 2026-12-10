@@ -32,7 +32,7 @@ function makeGame(MAP) {
     { k: SITE.tkS, name: '淡江大橋南端' }, { k: SITE.gdW, name: '關渡大橋西端' }, { k: SITE.tamsui, name: '淡水市區' }, { k: SITE.guanyin, name: '觀音山' }];
   const PORT_TURNS = 4, TURNS = 10, RANGE = 6, ADR = 3, STACK = 2;
   // 戰果分數：每回合結束時，紅軍控制的據點各得幾分；另有突破、炸橋、殲滅的加減分。紅軍累積到 VP_GOAL 分就獲勝
-  const VP_GOAL = 30, VP_SITE = [[SITE.port, '台北港', 2], [SITE.tkS, '淡江大橋南端', 1], [SITE.tkN, '淡江大橋北端', 2], [SITE.gdE, '關渡大橋東端', 2]], VP_EXIT = 3, VP_BLOW = 2, VP_KILL = 1;
+  const VP_GOAL = 36, VP_SITE = [[SITE.port, '台北港', 2], [SITE.tkS, '淡江大橋南端', 1], [SITE.tkN, '淡江大橋北端', 2], [SITE.gdE, '關渡大橋東端', 2]], VP_EXIT = 3, VP_BLOW = 2, VP_KILL = 1;
   // mp：利用地形時的移動力；road：走大路最多幾格；armor：裝甲單位（攻擊開闊地加成、攻擊市區減半）
   const TYPES = {
     // soft：徒步或輕裝的部隊，在開闊地打裝甲單位時攻擊力減半
@@ -169,7 +169,7 @@ function makeGame(MAP) {
   // 空降場：要是開闊地、不在藍軍防空涵蓋內、沒有對方部隊、還站得下
   const FIRE_DMG = 1, AIR_DMG = 2;       // 遠程火力、空中支援各造成幾點損失（雙方相同）
   const FIRE_TURN = { red: 1, blue: 1 };       // 每回合可以呼叫幾次遠程火力
-  const DROP_MAX = 2, dropZone = (S, k) => land(k) && H[k].t === 'open' && !inAD(S, 'blue', k) && room(S, k, 'red');
+  const DROP_MAX = 2, dropZone = (S, k) => land(k) && !EXITS.includes(k) && room(S, k, 'red');       // 空降：任何陸地格都可以，只要那一格沒有對方部隊、還站得下，而且不是突破口
   const emptyOrders = () => ({ units: {}, support: [], detonate: [] });
   // ---- 交戰用的共用計算（結算和下令時的預估都用同一套） ----
   // 戰力比落在哪一欄，以及每一欄的結果：d 守方損失、a 攻方損失、r 守方是否被迫後撤
@@ -401,7 +401,7 @@ function makeGame(MAP) {
       }
     }
     for (const u of alive(S, 'red')) {
-      if (!EXITS.includes(u.k)) continue;
+      if (!EXITS.includes(u.k) || TYPES[u.type].drop) continue;       // 空降部隊站上突破口不算突破：突破指的是地面部隊打通一條路
       u.out = true; S.exited++; log('exit', uname(u) + '從' + hexName(u.k) + '突破，往台北市區前進。', [u.k], 'exit');
     }
     // 港口要「能用」才算數：紅軍占著，而且緊鄰港口的格子沒有藍軍（對方貼在旁邊，船就卸不了貨）

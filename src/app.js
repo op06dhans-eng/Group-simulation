@@ -19,7 +19,7 @@ const CARDS = {
   advance: ['乘勝前進', '守軍被趕走或被擊潰後，攻擊力最強的攻方單位會直接占領那一格，不用再等一回合。想留在原地（例如守著港口不離開），下令時可以改成「打完留在原地」。', '薩賓《模擬戰爭》第六章：戰鬥後前進'],
   contest: ['占住，不等於能用', '港口要能卸貨，周圍必須安全。只要港口 2 格內還有藍軍，紅軍占著港口也不計入回合數。紅軍得把周邊的藍軍趕走；藍軍則要想辦法留在港口附近牽制，躲在八里市區這類有掩蔽的地方最耐打。'],
   vp: ['戰果分數', '勝負不是看最後一刻誰站在哪裡，而是看整場下來累積了多少。紅軍每回合結束時，手上的據點各自得分：台北港 2 分、淡江大橋南端 1 分、兩座橋的北岸橋頭各 2 分；往台北突破、殲滅對方也有分。光守著港口不動，分數不夠；藍軍什麼都不做或只會炸橋，也擋不住分數累積。', '薩賓《模擬戰爭》第八章：以逐回合累計的勝利分數取代「最後占領某地」的單一條件'],
-  drop: ['空降', '空降部隊可以越過河和防線，直接落在對方後方，但限制很多：只能落在開闊地、不能進對方的防空範圍、一回合最多空投 2 個單位，落地當回合不能攻擊。空降營是輕裝步兵，在開闊地打不動裝甲；空降輕裝甲營可以，但兵力薄。空降是用來搶時間、斷後路的，不是用來硬碰硬的。'],
+  drop: ['空降', '空降部隊可以越過河和防線，落在任何沒有對方部隊的陸地格（突破口除外），一回合最多空投 2 個單位，落地當回合不能攻擊。空降營是輕裝步兵，在開闊地打不動裝甲；空降輕裝甲營可以，但兵力薄。空降適合搶沒人守的據點、斷後路；站上突破口不算突破分，突破要靠地面部隊打通。'],
   armor: ['裝甲與步兵', '戰車和重裝營打開闊地的目標，攻擊力是一倍半；打市區只剩一半。反過來，步兵、空降、守備營和工兵在開闊地打裝甲單位，攻擊力只剩一半；但在市區、山地裡，步兵打裝甲不打折。所以裝甲要走開闊地和大路集中突擊，步兵要把裝甲拖進城鎮打。', '畢德爾《軍事力量》第三章：兵種協同；薩賓《模擬戰爭》第十章「地獄之門」：戰車在開闊地戰力加倍'],
   reserve: ['增援到了', '藍軍後方的預備隊在第 2 回合抵達關渡大橋東端一帶。守方的任務不是一開始就打贏，而是撐到預備隊趕到，再回頭反擊或牽制。', '畢德爾《軍事力量》第三章：縱深與預備隊'],
   cover: ['地形是守方的朋友', '躲在市區、舊市區或山地的部隊，防禦戰力加倍。硬攻不划算，要先用火力壓制，或集中好幾個營一起打。', '畢德爾《軍事力量》第三章'],
@@ -139,7 +139,7 @@ function onHex(k, uid) {
   if (st.pend && st.pend.kind === 'sup') { supTarget(k); return; }
   if (st.pend && st.pend.kind === 'land') {
     const u = S.units.find(x => x.id === st.pend.id);
-    if (!G.options(S, u).land.includes(k)) { toast('這裡不能空降：要是開闊地、在藍軍防空範圍外，而且沒有對方部隊、還站得下。'); return; }
+    if (!G.options(S, u).land.includes(k)) { toast('這裡不能空降：那一格有對方部隊、已經站滿，或是突破口。'); return; }
     if (Object.keys(o.units).filter(id => id !== u.id && o.units[id].type === 'land').length >= G.DROP_MAX) { toast('一回合最多空投 ' + G.DROP_MAX + ' 個單位，這回合的運輸機已經排滿了。'); return; }
     if (fullMsg(k, u.id)) return;
     o.units[u.id] = { type: 'land', target: k }; st.pend = null; st.sel = null; render(); return;
@@ -197,7 +197,6 @@ function act(a, arg) {
   else if (a === 'unsup') { o.support.splice(+arg, 1); }
   else if (a === 'det') { const i = o.detonate.indexOf(arg); if (i >= 0) o.detonate.splice(i, 1); else o.detonate.push(arg); }
   else if (a === 'hi') { st.hi = st.events[+arg] ? st.events[+arg].hexes : []; drawMap(); return; }
-  else if (a === 'mini') { st.miniOff = !st.miniOff; drawMap(); return; }
   else if (a === 'help') { st.help = !st.help; st.histOpen = false; }
   else if (a === 'hist') { st.histOpen = !st.histOpen; st.help = false; }
   else if (a === 'histcopy') { histCopy(); return; }
@@ -345,30 +344,12 @@ function mapLayers(flat) {
     s += '<g class="ghostu ' + g.side + (g.sel ? ' sel' : '') + '" transform="translate(' + x.toFixed(1) + ',' + (g.py + 30).toFixed(1) + ')"><rect x="-23" y="-17" width="46" height="34" rx="8" stroke="' + g.color + '"/><text y="8">' + g.text + '</text>' + (g.atk ? '<circle class="ga" cx="23" cy="-17" r="10"/><text class="gat" x="23" y="-12">攻</text>' : '') + '</g>'; }
   return s;
 }
-// 小地圖（立體地圖右上角）：整個戰場的俯視簡圖。紅藍圓點是部隊，空心圓是己方這回合的目的地，紅叉是攻擊目標；點小地圖可以把鏡頭移過去
-function miniMap(use3) {
-  const el = $('#minimap'), S = st.S; if (!use3 || !S) { el.style.display = 'none'; return; }
-  el.style.display = ''; el.classList.toggle('off', !!st.miniOff);
-  let s = '<image href="' + MAP.img + '" x="0" y="0" width="' + MAP.imgW + '" height="' + MAP.imgH + '" opacity=".92"/>';
-  for (const e of G.EXITS) s += '<polygon points="' + hexPts(e) + '" fill="#ff2a1f" fill-opacity=".45" stroke="#fff" stroke-width="8"/>';
-  for (const v of G.VP_SITE) { const [x, y] = ctr(v[0]), c = S.control[v[0]]; s += '<rect x="' + (x - 30) + '" y="' + (y - 30) + '" width="60" height="60" transform="rotate(45 ' + x + ' ' + y + ')" fill="' + (c === 'red' ? '#e23a33' : c === 'blue' ? '#2f78d6' : '#cfd6dc') + '" stroke="#fff" stroke-width="8"/>'; }
-  const plan = st.view === 'plan' && st.O, o = plan ? ord() : null, pos = {};
-  for (const u of unitSlots()) pos[u.id] = [u.px + (u.slot - (u.n - 1) / 2) * 46, u.py, u];
-  if (o) for (const g of ghostList()) { const p = pos[g.id], x = g.px + (g.slot - (g.n - 1) / 2) * 46, from = p || [x - 90, g.py - 150];
-    s += '<line x1="' + from[0] + '" y1="' + from[1] + '" x2="' + x + '" y2="' + g.py + '" stroke="#fff" stroke-width="' + (g.sel ? 13 : 7) + '" stroke-dasharray="20 12" opacity="' + (g.sel ? 1 : 0.8) + '"/><circle cx="' + x + '" cy="' + g.py + '" r="26" fill="none" stroke="' + (g.side === 'red' ? '#ff5a50' : '#5aa2ff') + '" stroke-width="11"/><circle cx="' + x + '" cy="' + g.py + '" r="31" fill="none" stroke="#fff" stroke-width="4"/>'; }
-  if (o) { const seen = {}; for (const id of Object.keys(o.units)) { const x = o.units[id]; if (x.type !== 'attack' || seen[x.target]) continue; seen[x.target] = 1; const [cx, cy] = ctr(x.target); s += '<path d="M' + (cx - 44) + ' ' + (cy - 44) + 'L' + (cx + 44) + ' ' + (cy + 44) + 'M' + (cx + 44) + ' ' + (cy - 44) + 'L' + (cx - 44) + ' ' + (cy + 44) + '" stroke="#fff" stroke-width="22" stroke-linecap="round"/><path d="M' + (cx - 44) + ' ' + (cy - 44) + 'L' + (cx + 44) + ' ' + (cy + 44) + 'M' + (cx + 44) + ' ' + (cy - 44) + 'L' + (cx - 44) + ' ' + (cy + 44) + '" stroke="#ff2a1f" stroke-width="12" stroke-linecap="round"/>'; }
-    for (const p of o.support) { const [cx, cy] = ctr(p.target); s += '<circle cx="' + cx + '" cy="' + cy + '" r="50" fill="none" stroke="' + (p.type === 'fire' ? '#ff9a1f' : '#c06cf0') + '" stroke-width="12" stroke-dasharray="16 10"/>'; } }
-  for (const id of Object.keys(pos)) { const [x, y, u] = pos[id]; s += '<circle cx="' + x + '" cy="' + y + '" r="' + (u.sel ? 34 : 27) + '" fill="' + (u.side === 'red' ? '#e23a33' : '#2f78d6') + '" stroke="' + (u.sel ? '#ffe14d' : '#fff') + '" stroke-width="' + (u.sel ? 13 : 7) + '"/>'; }
-  s += '<g id="minicam"><circle r="70" fill="none" stroke="#ffe14d" stroke-width="9"/><path d="M-100 0H-40M40 0H100M0 -100V-40M0 40V100" stroke="#ffe14d" stroke-width="9"/></g>';
-  $('#minisvg').innerHTML = s; miniCam();
-}
-function miniCam() { const m = $('#minicam'); if (!m || !V3 || !V3.getView) return; const c = V3.getView(); m.setAttribute('transform', 'translate(' + (c.tx * 100).toFixed(0) + ',' + (c.tz * 100).toFixed(0) + ')'); m.style.display = c.tx < -0.5 || c.tz < -0.5 || c.tx * 100 > MAP.imgW + 50 || c.tz * 100 > MAP.imgH + 50 ? 'none' : ''; }
 let V3 = null, v3tried = false;
 function drawMap() {
   const S = st.S, svg = $('#map'), wrap = $('#mapwrap');
-  if (!S) { svg.innerHTML = ''; $('#minimap').style.display = 'none'; return; }
-  if (st.v3d && !v3tried) { v3tried = true; try { V3 = window.make3D($('#gl'), MAP, { onPick: pick3, hexAt, onCam: miniCam }); } catch (e) { V3 = null; } if (!V3) st.v3d = false; }
-  const use3 = st.v3d && !!V3; wrap.classList.toggle('m3d', use3); miniMap(use3);
+  if (!S) { svg.innerHTML = ''; return; }
+  if (st.v3d && !v3tried) { v3tried = true; try { V3 = window.make3D($('#gl'), MAP, { onPick: pick3, hexAt }); } catch (e) { V3 = null; } if (!V3) st.v3d = false; }
+  const use3 = st.v3d && !!V3; wrap.classList.toggle('m3d', use3);
   $('#mapctl').innerHTML = (V3 ? btn('cam', 'mode', use3 ? '改成平面' : '改成立體') : '') + (use3 ? btn('cam', 'l', '⟲') + btn('cam', 'r', '⟳') + btn('cam', 'up', '俯') + btn('cam', 'down', '仰') + btn('cam', 'in', '＋') + btn('cam', 'out', '－') + btn('cam', 'reset', '回正') + btn('cam', 'skip', '略過動畫') : '');
   $('#maptip').textContent = use3 ? '拖曳：旋轉　滾輪或兩指：縮放　右鍵或兩指拖曳：平移' : '';
   $('#maptip').style.display = use3 ? '' : 'none';
@@ -411,7 +392,8 @@ function scoreBox() {
     + '<div class="dim">紅軍累積到 ' + S.vpGoal + ' 分就獲勝；撐過 ' + G.TURNS + ' 回合還沒到，藍軍獲勝。' + (last ? '上回合 ' + (last.got >= 0 ? '+' : '') + last.got + ' 分。' : '') + '</div>'
     + '<div class="goal">每回合結束，紅軍控制的據點得分：</div>'
     + '<div class="vps">' + G.VP_SITE.map(v => '<span>' + dot(v[0]) + v[1] + ' <b>+' + v[2] + '</b></span>').join('') + '</div>'
-    + '<div class="dim">往台北突破每個單位 +' + G.VP_EXIT + '；藍軍每炸一座橋，紅軍 +' + G.VP_BLOW + '；每殲滅對方一個單位 ±' + G.VP_KILL + '。</div></div>';
+    + '<div class="dim">往台北突破每個單位 +' + G.VP_EXIT + '；藍軍每炸一座橋，紅軍 +' + G.VP_BLOW + '；每殲滅對方一個單位 ±' + G.VP_KILL + '。</div>'
+    + '<div class="dim rf"><b>增援：</b>紅軍占領台北港連續兩回合後，每回合上岸 1 個重裝營（已上岸 ' + (S.reinf || 0) + ' 個）。藍軍只有第 2 回合從後方來 2 個營（機步二營、戰車二營）' + (S.turn > 2 ? '，已經到了，之後不會再有' : '') + '。</div></div>';
 }
 // 某一格上的對方部隊名稱（例如「藍軍機步營」）
 const foes = (S, u, k) => { const es = G.unitsAt(S, k).filter(e => e.side !== u.side); return es.length ? SIDE[es[0].side] + es.map(e => e.label).join('、') : '對方部隊'; };
@@ -449,7 +431,7 @@ function planPanel() {
   let s = '<div class="who ' + side + '">' + SIDE[side] + '下令' + (st.ctl[other(side)] === 'human' ? '（請不要讓對方看到）' : '') + '</div>' + scoreBox();
   const sel = st.sel && S.units.find(x => x.id === st.sel);
   if (st.pend) {
-    s += '<div class="box hint">' + (st.pend.kind === 'land' ? '請在地圖上點選空降地點（藍色的格子）：只能落在開闊地、藍軍防空範圍外，一回合最多空投 ' + G.DROP_MAX + ' 個單位。' : '請在地圖上點選「' + { fire: '遠程火力', air: '空中支援' }[st.pend.type] + '」的目標格。亮起來的格子都打得到：那一格兵力最高的單位損失 ' + (st.pend.type === 'fire' ? G.FIRE_DMG : G.AIR_DMG) + ' 點，整格被壓制。' + (st.pend.type === 'air' ? '紫色虛線框的格子在對方防空範圍內（' + (st.side === 'red' ? '淡水、關渡大橋東端' : '灘頭、紅軍占領的台北港') + ' 3 格內），有一半機率被攔截。' : '')) + '</div>';
+    s += '<div class="box hint">' + (st.pend.kind === 'land' ? '請在地圖上點選空降地點（藍色的格子）：任何陸地格都可以，只要那一格沒有對方部隊、還站得下；一回合最多空投 ' + G.DROP_MAX + ' 個單位。空降部隊站上突破口不算分。' : '請在地圖上點選「' + { fire: '遠程火力', air: '空中支援' }[st.pend.type] + '」的目標格。亮起來的格子都打得到：那一格兵力最高的單位損失 ' + (st.pend.type === 'fire' ? G.FIRE_DMG : G.AIR_DMG) + ' 點，整格被壓制。' + (st.pend.type === 'air' ? '紫色虛線框的格子在對方防空範圍內（' + (st.side === 'red' ? '淡水、關渡大橋東端' : '灘頭、紅軍占領的台北港') + ' 3 格內），有一半機率被攔截。' : '')) + '</div>';
     if (st.pend.kind === 'land') s += btn('hold', null, '取消空降，留在場外待命', 'ghost');
   } else if (sel) {
     const T = TYPES[sel.type], op = G.options(S, sel);
@@ -558,14 +540,12 @@ function helpHtml() {
     + '<li>車輛（戰車、機步、重裝）走得比步兵快：一般移動 3 點移動力、走大路 6 格；步兵是 2 點、4 格。進市區或山地要花 2 點。走進緊鄰對方的格子就必須停下。</li>'
     + '<li>南邊的五股、蘆洲、三重是「舊市區」：走大路一格算兩格，攻方沒能擊退守軍時會多損失一點兵力。</li>'
     + '<li>炸橋要兩步：藍軍工兵先在橋頭兩格內花一回合「準備爆破」，之後的回合才能下令引爆；對方只要占住任一端橋頭就炸不了。工兵也能設阻絕、撤阻絕。</li>'
-    + '<li><b>空降：</b>紅軍有三個空降營和一個空降輕裝甲營。只能落在開闊地、藍軍防空範圍（淡水與關渡東端 3 格內）之外，一回合最多空投 ' + G.DROP_MAX + ' 個單位；落地當回合會暴露、不能攻擊。</li>'
+    + '<li><b>空降：</b>紅軍有三個空降營和一個空降輕裝甲營。可以落在任何沒有對方部隊的陸地格（突破口除外），一回合最多空投 ' + G.DROP_MAX + ' 個單位；落地當回合不能攻擊。空降部隊可以占據點得分，但站上突破口不算突破分。</li>'
     + '<li>藍軍的預備隊（機步二營、戰車二營）在第 2 回合抵達關渡大橋東端一帶。</li>'
     + '<li>棋子牌子下方的圓點是兵力，歸零就退出。</li>'
     + '<li>雙方下完命令後同時結算：引爆 → 火力 → 移動 → 交戰（含後撤與前進）→ 工兵作業。</li></ul></div>'
     + (window.MODEL_CREDITS ? '<div class="box help"><b>立體模型出處</b><div class="dim">' + window.MODEL_CREDITS.map(c => '「' + c[0] + '」，作者 ' + c[1] + '（' + c[2] + '）').join('；') + '。取自 Sketchfab，已縮減並改色。</div></div>' : '');
 }
-st.miniOff = window.innerWidth < 760;       // 小螢幕預設先收起小地圖
-document.getElementById('minisvg').addEventListener('click', e => { if (!V3) return; const r = e.currentTarget.getBoundingClientRect(); V3.view({ tx: (e.clientX - r.left) / r.width * MAP.imgW / 100, tz: (e.clientY - r.top) / r.height * MAP.imgH / 100 }); e.stopPropagation(); });
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-a]'); if (b && !b.disabled) { act(b.dataset.a, b.dataset.arg); return; }
   const u = e.target.closest('.u'); if (u) { onHex(u.dataset.k, u.dataset.u); return; }

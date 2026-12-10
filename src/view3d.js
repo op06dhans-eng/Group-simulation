@@ -358,7 +358,7 @@ function make3D(el, MAP, cb) {
     const seen = new Set();
     for (const u of list) { seen.add(u.id); let sp = ghosts.get(u.id);
       if (!sp) { sp = new T.Sprite(new T.SpriteMaterial({ depthTest: false, transparent: true })); sp.scale.set(0.5, 0.375, 1); sp.center.set(0.5, 0); sp.renderOrder = 9; scene.add(sp); ghosts.set(u.id, sp); }
-      sp.material.map = ghostTex(u); sp.material.needsUpdate = true; const x = u.px / 100, z = u.py / 100; sp.userData.d = { x, z, y: heightAt(x, z), slot: u.slot, n: u.n }; const k = u.sel ? 1.5 : 1; sp.scale.set(0.5 * k, 0.375 * k, 1); sp.renderOrder = u.sel ? 12 : 9; }
+      sp.material.map = ghostTex(u); sp.material.needsUpdate = true; const x = u.px / 100, z = u.py / 100; sp.userData.d = { x, z, y: heightAt(x, z), slot: u.slot, n: u.n }; const k = u.sel ? 1.5 : 1; sp.scale.set(0.5 * k, 0.375 * k, 1); sp.renderOrder = u.sel ? 12 : 9; sp.userData.sel = !!u.sel; }
     ghosts.forEach((sp, id) => { if (!seen.has(id)) { scene.remove(sp); ghosts.delete(id); } });
     render();
   }
@@ -367,15 +367,16 @@ function make3D(el, MAP, cb) {
   const fcone = c => { const m = new T.Mesh(new T.ConeGeometry(0.14, 0.3, 4), FM(c)); m.rotation.x = Math.PI; m.renderOrder = 13; m.visible = false; scene.add(m); return m; };
   const fring = (c, r0, r1, seg) => { const m = new T.Mesh(new T.RingGeometry(r0, r1, seg, 1), FM(c)); m.rotation.x = -Math.PI / 2; if (seg === 6) m.rotation.z = Math.PI / 6; m.renderOrder = 8; m.visible = false; scene.add(m); return m; };
   const fdots = (c, n) => { const a = [], geo = new T.SphereGeometry(0.04, 8, 6), mat = FM(c); for (let i = 0; i < n; i++) { const m = new T.Mesh(geo, mat); m.renderOrder = 12; m.visible = false; scene.add(m); a.push(m); } return a; };
-  const HS = MAP.hexS / 100, focus = { f: null, a: fcone(0xffe14d), ar: fring(0xffe14d, 0.45, 0.56, 40), b: fcone(0xffe14d), br: fring(0xffe14d, HS * 0.8, HS * 0.97, 6), tr: fring(0xff2a1f, HS * 0.8, HS * 0.97, 6), dots: fdots(0xffe14d, 14), rdots: fdots(0xff3a2f, 8) };
+  const HS = MAP.hexS / 100, focus = { f: null, a: fcone(0xffe14d), ar: fring(0xffe14d, 0.45, 0.56, 40), b: fcone(0xffe14d), br: fring(0xffe14d, HS * 0.8, HS * 0.97, 6), tr: fring(0xff2a1f, HS * 0.8, HS * 0.97, 6), bf: fring(0xffe14d, 0, HS * 0.8, 6), dots: fdots(0xffe14d, 14), rdots: fdots(0xff3a2f, 8) };
   function setFocus(f) { focus.f = f; render(); }
   function focusTick() {
-    const f = focus.f, t = performance.now() / 1000, bob = Math.sin(t * 5) * 0.07, o = f && f.id ? units.get(f.id) : null, on = !!f && !fxList.length;
+    const f = focus.f, t = performance.now() / 1000, bob = Math.sin(t * 5) * 0.07, o = f && f.id ? units.get(f.id) : null, on = !!f && !fxList.length, bl = 0.5 + 0.5 * Math.sin(t * 7.5);       // bl：0 到 1 來回，用來閃爍
+    units.forEach(u => { u.tag.material.opacity = 1; }); ghosts.forEach(sp => { sp.material.opacity = sp.userData.sel && on ? 0.45 + 0.55 * bl : 1; });
     const arc = (dots, ax, ay, az, bx, by, bz, show) => { const d = Math.hypot(bx - ax, bz - az), h = Math.min(1.1, 0.3 + d * 0.28), ph = (t * 0.9) % 1; dots.forEach((m, i) => { m.visible = show; if (!show) return; const s = (i + ph) / dots.length; m.position.set(ax + (bx - ax) * s, ay + (by - ay) * s + Math.sin(Math.PI * s) * h, az + (bz - az) * s); }); };
     const p = o ? o.g.position : null; focus.a.visible = focus.ar.visible = on && !!p;
-    if (on && p) { focus.a.position.set(p.x, p.y + 1.32 + bob, p.z); focus.ar.position.set(p.x, p.y + 0.035, p.z); focus.ar.scale.setScalar(1 + 0.1 * Math.sin(t * 5)); }
-    const to = on && f.to ? [f.to[0], heightAt(f.to[0], f.to[1]), f.to[1]] : null; focus.b.visible = focus.br.visible = !!to;
-    if (to) { focus.b.position.set(to[0], to[1] + 0.82 + bob, to[2]); focus.br.position.set(to[0], to[1] + 0.045, to[2]); }
+    if (on && p) { focus.a.position.set(p.x, p.y + 1.32 + bob, p.z); focus.ar.position.set(p.x, p.y + 0.035, p.z); focus.ar.scale.setScalar(1 + 0.1 * Math.sin(t * 5)); focus.ar.material.opacity = 0.35 + 0.65 * bl; o.tag.material.opacity = 0.5 + 0.5 * bl; }       // 選中的單位：牌子和腳下的黃圈一起閃
+    const to = on && f.to ? [f.to[0], heightAt(f.to[0], f.to[1]), f.to[1]] : null; focus.b.visible = focus.br.visible = focus.bf.visible = !!to;
+    if (to) { focus.b.position.set(to[0], to[1] + 0.82 + bob, to[2]); focus.br.position.set(to[0], to[1] + 0.045, to[2]); focus.bf.position.set(to[0], to[1] + 0.04, to[2]); focus.bf.material.opacity = 0.08 + 0.5 * (1 - bl); focus.br.material.opacity = 0.4 + 0.6 * (1 - bl); }       // 目的地：整格黃色一明一暗地閃
     arc(focus.dots, p ? p.x : 0, p ? p.y + 0.5 : 0, p ? p.z : 0, to ? to[0] : 0, to ? to[1] + 0.35 : 0, to ? to[2] : 0, !!(p && to));
     const at = on && f.atk ? [f.atk[0], heightAt(f.atk[0], f.atk[1]), f.atk[1]] : null, from = to || (p ? [p.x, p.y, p.z] : null); focus.tr.visible = !!at;
     if (at) focus.tr.position.set(at[0], at[1] + 0.05, at[2]);
