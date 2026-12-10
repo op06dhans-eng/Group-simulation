@@ -161,6 +161,10 @@ ud = (bdens*fade)[:uh*U, :uw*U].reshape(uh, U, uw, U).mean(axis=(1, 3))[::-1]
 core = np.exp(-(((CE-302300)**2+(CN-2771400)**2)/2600**2)) + 0.7*np.exp(-(((CE-297300)**2+(CN-2768000)**2)/1500**2)) + 0.5*np.exp(-(((CE-295800)**2+(CN-2771600)**2)/1400**2))   # 台北車站一帶、板橋、新莊副都心：樓比較高
 uc = core[:uh*U, :uw*U].reshape(uh, U, uw, U).mean(axis=(1, 3))[::-1]
 hm2 = data['hm2']
+# 水面遮罩（給立體畫面的水波與岸邊浪花用）：模糊過的水域，北在上，灰階
+wmk = gaussian_filter(fwater.astype(float), 3.2)*fade
+wim = Image.fromarray(np.clip(wmk*255, 0, 255).astype(np.uint8)[::-1]).resize((768, 768), Image.BILINEAR); bw = io.BytesIO(); wim.save(bw, 'JPEG', quality=72, optimize=True)
+hm2['wmask'] = 'data:image/jpeg;base64,'+base64.b64encode(bw.getvalue()).decode(); print('water mask kb', len(bw.getvalue())//1024)
 hm2.update(data=base64.b64encode(np.clip(Zb/1150*255, 0, 255).astype(np.uint8).tobytes()).decode(), img='data:image/jpeg;base64,'+base64.b64encode(b3.getvalue()).decode(),
            urb=dict(w=uw, h=uh, data=base64.b64encode(np.clip(ud*255, 0, 255).astype(np.uint8).tobytes()).decode(), tall=base64.b64encode(np.clip(uc*255, 0, 255).astype(np.uint8).tobytes()).decode()),
            bridges=[b for b in bridges if fade[int(((b[1]+b[3])/2-GN0)/RES), int(((b[0]+b[2])/2-GE0)/RES)] > 0.25], villages=[list(k) for k in vill])

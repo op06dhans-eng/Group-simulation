@@ -25,11 +25,15 @@ function make3D(el, MAP, cb) {
     g.setAttribute('color', new T.Float32BufferAttribute(cols, 3));
     scene.add(new T.Mesh(g, new T.MeshBasicMaterial({ vertexColors: true, side: T.BackSide, fog: false, depthWrite: false })));
   }
-  scene.add(new T.HemisphereLight(0xfff3dc, 0x5d6f58, 0.78));
-  const sun = new T.DirectionalLight(0xfff0d2, 0.72); sun.position.set(W / 2 - 9, 14, D / 2 - 7); sun.target.position.set(W / 2, 0, D / 2); scene.add(sun, sun.target);
+  scene.add(new T.HemisphereLight(0xfff6e6, 0x5a6b5c, 0.74));
+  const sun = new T.DirectionalLight(0xffe9c4, 0.82); sun.position.set(W / 2 - 9, 14, D / 2 - 7); sun.target.position.set(W / 2, 0, D / 2); scene.add(sun, sun.target);
   sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
   Object.assign(sun.shadow.camera, { left: -11, right: 11, top: 10, bottom: -10, near: 1, far: 50 }); sun.shadow.bias = -0.0012;
   { const g = new T.Mesh(new T.PlaneGeometry(600, 600), new T.MeshBasicMaterial({ color: HAZE })); g.rotation.x = -Math.PI / 2; g.position.y = -0.03; scene.add(g); }
+  // 天空：地平線是霧白色，往上漸漸變成藍色
+  { const g = new T.SphereGeometry(190, 32, 16), p = g.attributes.position, c = [], hz = new T.Color(HAZE), mid = new T.Color(0x9cc4e6), top = new T.Color(0x4f8fd0), k = new T.Color();
+    for (let i = 0; i < p.count; i++) { const h = Math.max(0, p.getY(i) / 190); if (h < 0.06) k.copy(hz).lerp(mid, h / 0.06); else k.copy(mid).lerp(top, Math.min(1, (h - 0.06) / 0.4)); c.push(k.r, k.g, k.b); }
+    g.setAttribute('color', new T.Float32BufferAttribute(c, 3)); const m = new T.Mesh(g, new T.MeshBasicMaterial({ vertexColors: true, side: T.BackSide, fog: false, depthWrite: false })); m.renderOrder = -5; m.position.set(W / 2, -2, D / 2); scene.add(m); }
   // 地形
   const pos = new Float32Array(hm.w * hm.h * 3), uv = new Float32Array(hm.w * hm.h * 2), idx = [];
   for (let j = 0; j < hm.h; j++) for (let i = 0; i < hm.w; i++) {
@@ -40,40 +44,72 @@ function make3D(el, MAP, cb) {
   const geo = new T.BufferGeometry(); geo.setAttribute('position', new T.BufferAttribute(pos, 3)); geo.setAttribute('uv', new T.BufferAttribute(uv, 2)); geo.setIndex(idx); geo.computeVertexNormals();
   const TC = 2600, cv = document.createElement('canvas'); cv.width = cv.height = TC; const cx = cv.getContext('2d'); cx.fillStyle = '#cfdbe2'; cx.fillRect(0, 0, TC, TC);
   const tex = new T.CanvasTexture(cv); tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
-  const terrain = new T.Mesh(geo, new T.MeshLambertMaterial({ map: tex })); terrain.receiveShadow = true; scene.add(terrain);
+  // 地面近看的細節：把一張小小的雜點貼圖重複鋪上去，鏡頭拉近時地面才不會糊成一片
+  const detail = (() => { const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d'), im = g.createImageData(128, 128); let sd = 7;
+    for (let i = 0; i < 128 * 128; i++) { sd = sd * 16807 % 2147483647; const v = 150 + (sd % 106); im.data[i * 4] = im.data[i * 4 + 1] = im.data[i * 4 + 2] = v; im.data[i * 4 + 3] = 255; }
+    g.putImageData(im, 0, 0); g.globalAlpha = 0.5; g.filter = 'blur(1px)'; g.drawImage(c, 0, 0); const t = new T.CanvasTexture(c); t.wrapS = t.wrapT = T.RepeatWrapping; return t; })();
+  const terrMat = new T.MeshLambertMaterial({ map: tex });
+  terrMat.onBeforeCompile = sh => { sh.uniforms.detailMap = { value: detail }; sh.fragmentShader = 'uniform sampler2D detailMap;\n' + sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n  diffuseColor.rgb *= 0.8 + 0.4 * mix(texture2D(detailMap, vUv * 110.0).r, texture2D(detailMap, vUv * 23.0).r, 0.45);'); };
+  const terrain = new T.Mesh(geo, terrMat); terrain.receiveShadow = true; scene.add(terrain);
+  // 水面：波光、明暗起伏和岸邊的浪花，只畫在有水的地方（用一張水域遮罩判斷）
+  const waterU = { mask: { value: null }, t: { value: 0 } };
+  if (hm.wmask) { waterU.mask.value = new T.TextureLoader().load(hm.wmask, () => render());
+    const wm = new T.Mesh(new T.PlaneGeometry(SP, SP), new T.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: waterU,
+      vertexShader: 'varying vec2 vUv; varying vec2 vW; void main(){ vUv = uv; vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xz; gl_Position = projectionMatrix * viewMatrix * w; }',
+      fragmentShader: `uniform sampler2D mask; uniform float t; varying vec2 vUv; varying vec2 vW;
+        void main(){ float m = texture2D(mask, vUv).r; if (m < 0.42) discard; vec2 p = vec2(vW.x * 4.2, vW.y * 9.5);
+          vec2 q = p + 0.9 * vec2(sin(p.y * 0.43 + t * 0.35), cos(p.x * 0.57 - t * 0.28));       // 先把座標扭一下，波光才不會排成整齊的格子
+          float w = sin(q.x * 1.9 + q.y * 0.5 + t * 1.2) * sin(q.x * -0.7 + q.y * 1.3 - t * 0.8) + 0.55 * sin((q.x * 1.3 + q.y * 0.9) * 2.1 + t * 1.6) * sin(q.x * 0.37 - t * 0.5);
+          float glint = smoothstep(0.82, 1.3, w) * 0.7;
+          float swell = 0.5 + 0.5 * sin(p.x * 0.33 + p.y * 0.21 + t * 0.55);
+          float shore = smoothstep(0.42, 0.55, m) * (1.0 - smoothstep(0.58, 0.8, m));
+          float foam = shore * (0.5 + 0.5 * sin(m * 55.0 - t * 1.8 + sin(p.x * 0.9) * 1.5));
+          float e = min(min(vUv.x, 1.0 - vUv.x), min(vUv.y, 1.0 - vUv.y)), fade = clamp(e / 0.14, 0.0, 1.0);
+          float a = (glint * 0.42 + swell * 0.08 + foam * 0.6) * smoothstep(0.42, 0.52, m) * fade;
+          gl_FragColor = vec4(mix(vec3(0.72, 0.88, 1.0), vec3(1.0), max(glint, foam)), a); }` }));
+    wm.rotation.x = -Math.PI / 2; wm.position.set(X0 + SP / 2, 0.014, Z0 + SP / 2); wm.renderOrder = 2; scene.add(wm); }
   const OV = { x: -X0 / SP * TC, y: -Z0 / SP * TC, w: W / SP * TC, h: D / SP * TC };
 
   // ---------- 小零件 ----------
   const lam = {}, LAM = c => lam[c] || (lam[c] = new T.MeshLambertMaterial({ color: c }));
-  const BOX = new T.BoxGeometry(1, 1, 1), VC = new T.MeshLambertMaterial({ vertexColors: true });
+  const BOX = new T.BoxGeometry(1, 1, 1);
+  // 窗戶貼圖：白牆上一格一格的深色窗，少數亮著燈；乘上樓房本身的顏色。左下角留白，給屋頂用
+  const WIN = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, 64, 64); let sd = 11;
+    for (let r = 0; r < 4; r++) for (let q = 0; q < 4; q++) { sd = sd * 16807 % 2147483647; g.fillStyle = sd % 9 === 0 ? '#ffe9a8' : (sd % 4 === 0 ? '#7f93a8' : '#5d7186'); g.fillRect(q * 16 + 5, r * 16 + 5, 8, 9); }
+    const t = new T.CanvasTexture(c); t.wrapS = t.wrapT = T.RepeatWrapping; t.magFilter = T.NearestFilter; t.anisotropy = 4; return t; })();
+  const VC = new T.MeshLambertMaterial({ vertexColors: true, map: WIN });
   const box = (parent, w, h, d, c, x, y, z) => { const m = new T.Mesh(BOX, LAM(c)); m.scale.set(w, h, d); m.position.set(x, y, z); m.castShadow = true; parent.add(m); return m; };
   function merged(list) {          // 把很多上了色的方塊合成一個物件，畫起來才快
-    const P = [], N = [], C = [], col = new T.Color(), src = BOX.toNonIndexed(), p = src.attributes.position.array, n = src.attributes.normal.array;
-    for (const [w, h, d, c, x, y, z] of list) {
+    const P = [], N = [], C = [], U = [], col = new T.Color(), src = BOX.toNonIndexed(), p = src.attributes.position.array, n = src.attributes.normal.array, uv = src.attributes.uv.array;
+    for (const [w, h, d, c, x, y, z, win] of list) {       // 第八個值是 1 的才是有窗戶的樓房；其他（橋墩、貨櫃、屋頂）整面素色
       col.set(c);
-      for (let i = 0; i < p.length; i += 3) { P.push(p[i] * w + x, p[i + 1] * h + y, p[i + 2] * d + z); N.push(n[i], n[i + 1], n[i + 2]); C.push(col.r, col.g, col.b); }
+      for (let i = 0, j = 0; i < p.length; i += 3, j += 2) { P.push(p[i] * w + x, p[i + 1] * h + y, p[i + 2] * d + z); N.push(n[i], n[i + 1], n[i + 2]); C.push(col.r, col.g, col.b);
+        if (win && Math.abs(n[i + 1]) < 0.5) U.push(uv[j] * Math.max(0.25, Math.round((Math.abs(n[i]) > 0.5 ? d : w) * 9 * 4) / 4), uv[j + 1] * Math.max(0.25, Math.round(h * 9 * 4) / 4)); else U.push(0.02, 0.02); }
     }
-    const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new T.Float32BufferAttribute(N, 3)); g.setAttribute('color', new T.Float32BufferAttribute(C, 3));
+    const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new T.Float32BufferAttribute(N, 3)); g.setAttribute('color', new T.Float32BufferAttribute(C, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(U, 2));
     const m = new T.Mesh(g, VC); m.castShadow = true; m.receiveShadow = true; return m;
   }
   let seed = 20270108; const rnd = (a, b) => a + (seed = seed * 16807 % 2147483647) / 2147483647 * (b - a);
   // 城鎮：每個市區格一圈高高低低的樓房，中間留空給部隊站
   {
+    const ROOF = ['#b5553c', '#a8483a', '#7d8a8f', '#5f8f7a', '#c9c2b6', '#8a6f5a', '#6f7f95'];
     const L = [], PAL = ['#f2efe8', '#e2ded6', '#cfd4da', '#eadbc6', '#b9c9d6', '#f2efe8', '#d9d6cf', '#e8a79d', '#86c9c4', '#efcf80', '#8fb1dc'];
     for (const h of MAP.hexes) {
       if (h.t === 'city') {      // 舊市區：整格擠滿低矮密集的房子
         const [x, z] = hexXZ(h.c + ',' + h.r), OLD = ['#d8d2c8', '#c9c2b6', '#b8b1a6', '#a9a39a', '#d6c9b4', '#bfb7aa', '#c98f80', '#8f9aa3'];
         for (let i = 0; i < 46; i++) {
           const a = rnd(0, Math.PI * 2), r = Math.sqrt(rnd(0.03, 1)) * 0.44, bx = x + Math.cos(a) * r, bz = z + Math.sin(a) * r * 0.92, w = rnd(0.05, 0.09), d = rnd(0.05, 0.09), hh = i % 11 === 0 ? rnd(0.16, 0.26) : rnd(0.05, 0.12), y = heightAt(bx, bz);
-          L.push([w, hh, d, OLD[Math.floor(rnd(0, OLD.length))], bx, y + hh / 2, bz]);
+          L.push([w, hh, d, OLD[Math.floor(rnd(0, OLD.length))], bx, y + hh / 2, bz, 1]);
+          if (i % 3 !== 1) L.push([w * 1.08, 0.012, d * 1.08, ROOF[Math.floor(rnd(0, ROOF.length))], bx, y + hh + 0.006, bz]);       // 屋頂：紅瓦、灰瓦、綠鐵皮
         }
         continue;
       }
       if (h.t !== 'town') continue; const [x, z] = hexXZ(h.c + ',' + h.r);
       for (let i = 0; i < 17; i++) {
         const a = rnd(0, Math.PI * 2), r = rnd(0.2, 0.43), bx = x + Math.cos(a) * r, bz = z + Math.sin(a) * r * 0.92, w = rnd(0.07, 0.13), d = rnd(0.07, 0.13), hh = i % 5 === 0 ? rnd(0.3, 0.52) : rnd(0.08, 0.26), y = heightAt(bx, bz);
-        L.push([w, hh, d, PAL[Math.floor(rnd(0, PAL.length))], bx, y + hh / 2, bz]);
-        if (hh > 0.3) L.push([w * 0.6, 0.03, d * 0.6, '#9aa3ad', bx, y + hh + 0.015, bz]);
+        L.push([w, hh, d, PAL[Math.floor(rnd(0, PAL.length))], bx, y + hh / 2, bz, 1]);
+        if (hh > 0.3) { L.push([w * 0.6, 0.03, d * 0.6, '#9aa3ad', bx, y + hh + 0.015, bz]); L.push([0.008, 0.07, 0.008, '#e8e8e8', bx + w * 0.2, y + hh + 0.065, bz]); }       // 高樓：樓頂機房和天線
+        else { L.push([w * 1.05, 0.012, d * 1.05, ROOF[Math.floor(rnd(0, ROOF.length))], bx, y + hh + 0.006, bz]); if (i % 3 === 0) L.push([w * 0.3, 0.025, d * 0.3, '#8f979e', bx - w * 0.2, y + hh + 0.024, bz + d * 0.15]); }       // 一般樓房：不同顏色的屋頂，有些有水塔
       }
     }
     // 台北港：貨櫃、碼頭和兩座起重機
@@ -85,7 +121,7 @@ function make3D(el, MAP, cb) {
     const VP = ['#e6dfd2', '#d9cdb8', '#cfc6b8', '#c98f80', '#b9c2c9', '#e0d6c2'];
     for (const [c, r] of (hm.villages || [])) { const [x, z] = hexXZ(c + ',' + r); let n = 0;
       for (let i = 0; i < 60 && n < 11; i++) { const a = rnd(0, Math.PI * 2), rr = rnd(0.24, 0.45), bx = x + Math.cos(a) * rr, bz = z + Math.sin(a) * rr * 0.92, y = heightAt(bx, bz); if (y < 0.006 || y > 0.1) continue;
-        const w = rnd(0.045, 0.08), d = rnd(0.045, 0.08), hh = rnd(0.035, 0.075); L.push([w, hh, d, VP[Math.floor(rnd(0, VP.length))], bx, y + hh / 2, bz]); n++; } }
+        const w = rnd(0.045, 0.08), d = rnd(0.045, 0.08), hh = rnd(0.035, 0.075); L.push([w, hh, d, VP[Math.floor(rnd(0, VP.length))], bx, y + hh / 2, bz, 1], [w * 1.1, 0.012, d * 1.1, ROOF[Math.floor(rnd(0, 3))], bx, y + hh + 0.006, bz]); n++; } }
     // 盆地裡跨河的橋：白色的細橋面加幾根橋墩
     for (const [e1, n1, e2, n2] of (hm.bridges || [])) { const [ax, az] = geoXZ(e1, n1), [bx, bz] = geoXZ(e2, n2), len = Math.hypot(bx - ax, bz - az), k = Math.max(3, Math.round(len / 0.11));
       const dk = box(scene, len, 0.008, 0.032, 0xeceae4, (ax + bx) / 2, 0.04, (az + bz) / 2); dk.rotation.y = -Math.atan2(bz - az, bx - ax); dk.castShadow = false;
@@ -138,7 +174,8 @@ function make3D(el, MAP, cb) {
       const hh = (rnd(0, 1) < 0.07 ? rnd(0.07, 0.13) : rnd(0.02, 0.055)) + (rnd(0, 1) < tall * 0.4 ? rnd(0.04, 0.12) * tall : 0);
       items.push([rnd(0.03, 0.062), hh, rnd(0.03, 0.062), x, heightAt(x, z) + hh / 2, z, rnd(0, 0.5), BC[Math.floor(rnd(0, BC.length))]]); }
     }
-    const im = new T.InstancedMesh(BOX, new T.MeshLambertMaterial({ color: 0xffffff }), items.length), m4 = new T.Matrix4(), q = new T.Quaternion(), e = new T.Euler(), p = new T.Vector3(), sc = new T.Vector3(), col = new T.Color();
+    const sideM = new T.MeshLambertMaterial({ color: 0xffffff, map: WIN }), topM = new T.MeshLambertMaterial({ color: 0xd8d4cc });
+    const im = new T.InstancedMesh(BOX, [sideM, sideM, topM, topM, sideM, sideM], items.length), m4 = new T.Matrix4(), q = new T.Quaternion(), e = new T.Euler(), p = new T.Vector3(), sc = new T.Vector3(), col = new T.Color();
     items.forEach((b, i) => { p.set(b[3], b[4], b[5]); sc.set(b[0], b[1], b[2]); e.set(0, b[6], 0); q.setFromEuler(e); m4.compose(p, q, sc); im.setMatrixAt(i, m4); im.setColorAt(i, col.set(b[7])); });
     if (im.instanceColor) im.instanceColor.needsUpdate = true; im.frustumCulled = false; scene.add(im); root.__bgBoxes = items.length;
   }
@@ -171,7 +208,7 @@ function make3D(el, MAP, cb) {
       for (const c of clouds) { const p = c.g.position; p.x -= c.v * dt; p.z += c.v * 0.62 * dt; if (p.x < CX0) { p.x = CX1; p.z = rnd(CZ0, CZ1); } if (p.z > CZ1) { p.z = CZ0; p.x = rnd(CX0, CX1); }
         const dc = p.distanceTo(camera.position), k = Math.max(0, Math.min(1, (dc - cam.dist * 0.65) / (cam.dist * 0.4))); c.mat.opacity = 0.17 + 0.53 * k * k * (3 - 2 * k); }       // 比鏡頭對準的地方還近的雲（會擋在棋盤前面）幾乎全透明，遠處的才看得清楚
       if (!need) { const t0 = performance.now(); need = true; requestAnimationFrame(() => { frame(); slow = performance.now() - t0 > 45 ? slow + 1 : Math.max(0, slow - 1); }); }
-    }, 70);
+    }, 45);
   }
   // 突破口（北出口、南出口）：一圈浮在地面上、不會被樓房擋住的紅色六角框，加一面紅旗
   for (const nm of ['北出口', '南出口']) { const st = MAP.sites[nm]; if (!st) continue; const [x, z] = hexXZ(st.join(',')), y = heightAt(x, z);
@@ -294,9 +331,10 @@ function make3D(el, MAP, cb) {
   function wheels(g, xs, wz, r) { for (const x of xs) for (const z of [-wz, wz]) { cyl(g, r, 0.035, DARK, x, r + 0.05, z, 'z'); cyl(g, r * 0.5, 0.038, STEEL, x, r + 0.05, z, 'z'); } }
   function model(u) {
     const g = new T.Group(), c = SIDE[u.side], t = u.type;
-    const rim = new T.Mesh(CYL, LAM(c.main)); rim.scale.set(0.34, 0.03, 0.34); rim.position.y = 0.015; rim.castShadow = true; g.add(rim);
-    const b = new T.Mesh(CYL, LAM(0xd9d4c6)); b.scale.set(0.3, 0.05, 0.3); b.position.y = 0.025; b.receiveShadow = true; g.add(b);
-    const m = new T.Group(); g.add(m); m.rotation.y = u.side === 'red' ? -0.5 : Math.PI + 0.5; m.scale.setScalar(1.25); m.position.y = -0.0125;
+    // 底座：一片薄薄的陣營色圓盤（原本是厚厚的米色底座加色邊，會搶走模型的注意力）
+    const rim = new T.Mesh(CYL, new T.MeshLambertMaterial({ color: c.main, transparent: true, opacity: 0.6 })); rim.scale.set(0.36, 0.012, 0.36); rim.position.y = 0.006; rim.receiveShadow = true; g.add(rim);
+    const m = new T.Group(); g.add(m); m.rotation.y = u.side === 'red' ? -0.5 : Math.PI + 0.5; m.scale.setScalar(1.42); m.position.y = -0.058;
+    g.userData.m = m; g.userData.ry = m.rotation.y; g.userData.ph = Math.random() * 6.28;
     if (t === 'arm' && u.side === 'blue' && asset(m, 'm60', { size: 0.5, rot: Math.PI / 2, tint: c.main, hi: c.lite, low: 0.105, y: 0.05, x: -0.05 })) { /* 守方戰車：M60 */ }
     else if (t === 'arm' && u.side === 'red' && asset(m, 'ztz', { size: 0.5, rot: Math.PI / 2, tint: c.main, low: 0.075, y: 0.05, x: -0.05 })) { /* 攻擊軍戰車：ZTZ-99A */ }
     else if (t === 'heavy' && u.side === 'red' && asset(m, 'ztz', { size: 0.56, rot: Math.PI / 2, tint: c.dark, hi: c.main, low: 0.075, y: 0.05, x: -0.05 })) { box(m, 0.2, 0.012, 0.012, c.lite, -0.02, 0.2, 0.07); box(m, 0.2, 0.012, 0.012, c.lite, -0.02, 0.2, -0.07); }
@@ -663,7 +701,7 @@ function make3D(el, MAP, cb) {
   const home = { az: 0.2, pol: 0.8, dist: 9.2, tx: W * 0.36, tz: D * 0.4 }, cam = Object.assign({}, home);       // 開場鏡頭拉近，對準灘頭、港口、淡江大橋這一帶
   let need = false, shadowDirty = true, camSeen = [null, null];
   function frame() {
-    need = false; renderer.shadowMap.needsUpdate = shadowDirty; shadowDirty = false; focusTick();
+    need = false; renderer.shadowMap.needsUpdate = shadowDirty; shadowDirty = false; focusTick(); const idleT = performance.now() / 1000; waterU.t.value = idleT;
     if (cb.onCam && (cam.tx !== camSeen[0] || cam.tz !== camSeen[1])) { camSeen = [cam.tx, cam.tz]; setTimeout(cb.onCam, 0); }       // 鏡頭移動了：通知小地圖更新準星
     cam.pol = Math.max(0.08, Math.min(1.42, cam.pol)); cam.dist = Math.max(1.8, Math.min(30, cam.dist)); cam.tx = Math.max(-1, Math.min(W + 4, cam.tx)); cam.tz = Math.max(-1, Math.min(D + 4.6, cam.tz));       // 可以把鏡頭移到戰場外的台北市區看地標
     const s = Math.sin(cam.pol), ty = heightAt(cam.tx, cam.tz);
@@ -672,7 +710,8 @@ function make3D(el, MAP, cb) {
     units.forEach(o => { const d = o.d, off = (d.slot - (d.n - 1) / 2) * 0.5; let x = d.x, z = d.z, y = d.y;
       if (o.mv) { const m = o.mv, k = (now() - m.t0) / m.dur;
         if (k >= 1) o.mv = null; else { const e = k <= 0 ? 0 : k * k * (3 - 2 * k), s = e * m.L; let i = 0; while (i < m.len.length - 1 && m.len[i] < s) i++; const s0 = i ? m.len[i - 1] : 0, f = m.len[i] - s0 > 1e-6 ? (s - s0) / (m.len[i] - s0) : 1; x = m.pts[i][0] + (m.pts[i + 1][0] - m.pts[i][0]) * f; z = m.pts[i][1] + (m.pts[i + 1][1] - m.pts[i][1]) * f; y = heightAt(x, z) + 0.01; } }
-      o.g.position.set(x + rx * off, y, z + rz * off); o.g.scale.setScalar(d.n > 1 ? 0.82 : 1); });
+      o.g.position.set(x + rx * off, y, z + rz * off); o.g.scale.setScalar(d.n > 1 ? 0.82 : 1);
+      const ud = o.g.userData; if (ud.m) { ud.m.rotation.y = ud.ry + (o.mv ? 0 : 0.13 * Math.sin(idleT * 0.7 + ud.ph)); ud.m.position.y = -0.058 + (o.mv ? 0.012 * Math.abs(Math.sin(idleT * 9 + ud.ph)) : 0.005 * Math.sin(idleT * 1.6 + ud.ph)); } });       // 待命時左右張望、微微起伏；行進時上下顛簸
     { const fx = Math.sin(cam.az) * 0.24, fz = Math.cos(cam.az) * 0.24;       // 影子棋子排在那一格靠鏡頭的這一側，不擋住原本站在那裡的棋子
       ghosts.forEach(sp => { const d = sp.userData.d, off = (d.slot - (d.n - 1) / 2) * 0.52; sp.position.set(d.x + rx * off + fx, d.y + 0.03, d.z + rz * off + fz); }); }
     renderer.render(scene, camera);

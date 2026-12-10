@@ -308,7 +308,7 @@ function mapLayers(flat) {
     if (st.hi.includes(k)) { cls += ' hi'; on = true; }
     const p = '<polygon class="' + cls + '" points="' + hexPts(k) + '"/>'; if (on) top += p; else s += p;
   }
-  for (const r of MAP.roadlines) { const pts = r.pts.map(p => p.join(',')).join(' '); s += r.cls === 'exp' ? '<polyline class="rdc exp" points="' + pts + '"/><polyline class="rd exp" points="' + pts + '"/><polyline class="rdm" points="' + pts + '"/>' : '<polyline class="rdc" points="' + pts + '"/><polyline class="rd" points="' + pts + '"/>'; }
+  for (const r of MAP.roadlines) { const pts = r.pts.map(p => p.join(',')).join(' '); s += r.cls === 'exp' ? '<polyline class="rdc exp" points="' + pts + '"/><polyline class="rd exp" points="' + pts + '"/><polyline class="rdm" points="' + pts + '"/>' : '<polyline class="rdc" points="' + pts + '"/><polyline class="rd" points="' + pts + '"/><polyline class="rdn" points="' + pts + '"/>'; }
   { const t = MAP.tunnel; s += '<line class="tun0" x1="' + t.a[0] + '" y1="' + t.a[1] + '" x2="' + t.b[0] + '" y2="' + t.b[1] + '"/><line class="tun" x1="' + t.a[0] + '" y1="' + t.a[1] + '" x2="' + t.b[0] + '" y2="' + t.b[1] + '"/>'; }
   s += top;
   for (const l of Object.values(LINKS)) {
