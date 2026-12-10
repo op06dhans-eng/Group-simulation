@@ -10,10 +10,9 @@ const hexPts = k => { const [x, y] = ctr(k); return [0, 1, 2, 3, 4, 5].map(i => 
 const other = s => s === 'red' ? 'blue' : 'red';
 
 const CARDS = {
-  exposed: ['暴露，就會被打', '走大路、發起攻擊、渡河、空降，都會讓部隊「暴露」。遠程火力和空中支援只打得到暴露的部隊。想少挨打，就要利用市區和山地，寧可慢一點。', '畢德爾《軍事力量》第三章：掩蔽與隱蔽'],
-  find: ['先找到，才打得到', '躲在市區或山地裡的部隊不會自己暴露。無人機先偵察，同一回合的遠程火力才打得到它。'],
+  exposed: ['暴露，就會被打', '走大路、發起攻擊、渡河、空降，都會讓部隊「暴露」。遠程火力和空中支援打到暴露的部隊會造成損失；沒暴露的部隊只會被壓制、不會有損失。想少挨打，就要利用市區和山地，寧可慢一點。', '畢德爾《軍事力量》第三章：掩蔽與隱蔽'],
   suppress: ['壓制', '被火力命中的那一格，所有部隊這一回合都抬不起頭：攻擊和防禦的戰力都只剩一半、最多只能移動一格。火力最大的用處不是殺傷，而是讓對方還不了手。擠在同一格的部隊會一起被壓制。', '畢德爾《軍事力量》第三章：壓制火力；薩賓《模擬戰爭》第六章：密集的部隊更怕砲火'],
-  assault: ['先壓制，再突擊', '這次攻擊打在被壓制的對手身上，守方戰力只剩一半，戰力比一下子翻倍。偵察、火力、突擊在同一回合配合，就是「兵種協同」。', '畢德爾《軍事力量》第三章：兵種協同'],
+  assault: ['先壓制，再突擊', '這次攻擊打在被壓制的對手身上，守方戰力只剩一半，戰力比一下子翻倍。火力和突擊在同一回合配合，就是「兵種協同」。', '畢德爾《軍事力量》第三章：兵種協同'],
   odds: ['看戰力比，不是看誰先開槍', '打同一格的部隊會合併計算：攻方攻擊力加起來，除以守方兵力加起來。不到 1 比 1，攻方吃虧；1 比 1 互有損失；2 比 1 以上，守方被逼退；3 比 1 以上攻方不再有損失；4 比 1 以上，守方被擊潰。所以要集中兵力打一點，不要一個營一個營輪流上。', '薩賓《模擬戰爭》第六章、第十章：戰力比與戰鬥結果表'],
   disengage: ['脫離接觸的代價', '已經被對方貼上、又正要被攻擊的部隊，如果選擇這回合撤走，會在撤離途中被追擊：每個撤走的單位損失 1 點兵力、位置暴露，原本那一格也會被攻方占領。想走可以，但不是免費的；要撤就早點撤，別等對方打上門。', '薩賓《模擬戰爭》第五章：控制區與脫離接觸'],
   retreat: ['被逼退', '戰力比夠高時，守方除了損失兵力還得往後退一格，位置也會暴露。無路可退的部隊會多損失一點兵力，所以別把自己擠到河邊或被包圍。', '薩賓《模擬戰爭》第六章：後撤是地面戰鬥最常見的結果'],
@@ -34,7 +33,7 @@ const CARDS = {
   exit: ['兩條進台北的路', '北線：拿下港口，沿台61線過淡江大橋，再走台2線經淡水、竹圍、關渡到北投，沿途城鎮少、路又直。南線：穿過五股、蘆洲、三重的都會區，每一格市區都要花雙倍力氣，守軍又有掩蔽。所以淡江大橋通車後，河口這一段才變得這麼關鍵。'],
   ford: ['渡河', '沒有橋也能過河，但紅軍只有步兵營可以強渡，而且渡河時完全暴露。藍軍則要有工兵在渡河點才能過河。'],
   airdef: ['防空', '空中支援飛進對方防空涵蓋的範圍，有一半機會被攔截。藍軍的防空在淡水與關渡，紅軍的防空跟著灘頭與港口。'],
-  port: ['港口是重心', '紅軍占住台北港，每回合得 2 分；連續控制兩回合後，重裝營還會一個接一個從港口上岸。港區是開闊的碼頭，沒有掩蔽：好打，也不好守，藍軍的預備隊隨時可能反攻回來。所以整場戰鬥的重心在港口：紅軍要搶、要守住，藍軍要頂住或趁早奪回。'],
+  port: ['港口是重心', '紅軍占住台北港，每回合得 2 分；連續控制兩回合後，每回合都有一個重裝營從港口上岸，沒有上限。港口不必一直留人看守，但只要藍軍走進空著的港口就算奪回，上岸的回合數也要重新算。港區是開闊的碼頭，沒有掩蔽：好打，也不好守，藍軍的預備隊隨時可能反攻回來。所以整場戰鬥的重心在港口：紅軍要搶、要守住，藍軍要頂住或趁早奪回。'],
 };
 
 const Q = new URLSearchParams(location.search);
@@ -75,16 +74,11 @@ const myUnits = () => st.S.units.filter(u => u.side === st.side && u.str > 0 && 
 const ord = () => st.O[st.side];
 const supLeft = t => st.S.sup[st.side][t] - ord().support.filter(s => s.type === t).length;
 function supTarget(k) {
-  const S = st.S, o = ord(), t = st.pend.type, nm = { recon: '無人機偵察', fire: '遠程火力', air: '空中支援' }[t];
-  if (t === 'recon') { o.support.push({ type: t, target: k }); st.pend = null; render(); return; }
+  const S = st.S, o = ord(), t = st.pend.type, nm = { fire: '遠程火力', air: '空中支援' }[t];
   if (t === 'fire' && !G.inFireRange(S, st.side, k)) { toast('超出遠程火力的射程（要在灘頭或已占領的港口 6 格內）'); return; }
   const es = G.unitsAt(S, k).filter(u => u.side !== st.side);
   if (!es.length) { toast('那一格沒有對方部隊，' + nm + '不會有效果。'); return; }
-  const seen = es.some(u => u.exposed) || o.support.some(x => x.type === 'recon' && G.dist(x.target, k) <= 1);
-  if (!seen) {
-    if (supLeft('recon') <= 0) { toast('那支部隊躲在掩蔽裡、沒有暴露，' + nm + '打不到；無人機也用完了。'); return; }
-    o.support.push({ type: 'recon', target: k }); toast('那支部隊沒有暴露，已經自動加派一架無人機先偵察，再讓' + nm + '打。');
-  }
+  if (!es.some(u => u.exposed)) toast('那裡的部隊躲在掩蔽裡沒有暴露：' + nm + '不會造成損失，但會把他們壓制住（攻防減半、最多走一格）。');
   o.support.push({ type: t, target: k }); st.pend = null; render();
 }
 // 照目前排好的命令，這回合結束時會站在 k 這一格的己方單位（不含 exceptId）
@@ -154,8 +148,8 @@ function act(a, arg) {
   else if (a === 'passok') { st.side = 'red'; st.view = 'plan'; }
   else if (a === 'next') { if (ONLINE) { netAct('h_next'); return; } if (st.S.over) st.view = 'over'; else { beginTurn(); return; } }
   else if (a === 'demo') { runTurn(); return; }
-  else if (a === 'sel') { st.sel = arg; st.pend = null; }
-  else if (a === 'hold') { delete o.units[st.sel]; }
+  else if (a === 'sel') { st.sel = arg; st.pend = null; const u = S.units.find(x => x.id === arg); if (u && u.off && st.view === 'plan') st.pend = { kind: 'land', id: arg }; }       // 場外的空降單位：一選就亮出可以空降的格子
+  else if (a === 'hold') { delete o.units[st.sel]; if (st.pend && st.pend.kind === 'land') { st.pend = null; st.sel = null; } }
   else if (a === 'atk') { setAttack(S.units.find(x => x.id === st.sel), arg); st.sel = null; }
   else if (a === 'join') { const u = S.units.find(x => x.id === st.sel), op = G.options(S, u); if (fullMsg(arg, u.id)) return; if (op.normal[arg]) o.units[u.id] = { type: 'move', path: op.normal[arg] }; else if (op.road[arg]) o.units[u.id] = { type: 'road', path: op.road[arg] }; st.sel = null; }
   else if (a === 'adv') { const x = o.units[arg]; if (x && x.type === 'attack') x.hold = !x.hold; }
@@ -175,7 +169,7 @@ function act(a, arg) {
 // 動畫播放時，畫面上方顯示現在播到哪一段，讓人看得出「火力先打、部隊後動、最後才交戰」
 let phaseI = null;
 function phaseWatch() {
-  const el = $('#phase'), txt = ['', '① 偵察與火力：這時候雙方部隊都還在原地', '② 移動與空降：雙方部隊同時行動', '③ 交戰：靠上去的部隊開打'];
+  const el = $('#phase'), txt = ['', '① 火力與空中支援：這時候雙方部隊都還在原地', '② 移動與空降：雙方部隊同時行動', '③ 交戰：靠上去的部隊開打'];
   clearInterval(phaseI);
   const tick = () => { const p = V3 ? V3.phase() : 0; el.textContent = txt[p]; el.className = p ? 'on p' + p : ''; if (!p) clearInterval(phaseI); };
   tick(); phaseI = setInterval(tick, 120);
@@ -195,32 +189,28 @@ function arrow(pts, cls, color, off) {
   const n = P.length, e = P[n - 1], q = P[n - 2] || e, dx = e[0] - q[0], dy = e[1] - q[1], L = Math.hypot(dx, dy) || 1, ux = dx / L, uy = dy / L, hs = cls === 'atk' ? 26 : 20;
   const tip = [e[0], e[1]], base = [e[0] - ux * hs, e[1] - uy * hs]; P[n - 1] = [e[0] - ux * hs * 0.7, e[1] - uy * hs * 0.7];
   const line = P.map(p => p[0].toFixed(1) + ',' + p[1].toFixed(1)).join(' ');
-  return '<polyline class="arr" points="' + line + '" stroke="#0b1620" stroke-width="13" opacity=".55"/><polyline class="arr" points="' + line + '" stroke="' + color + '" stroke-width="' + (cls === 'atk' ? 9 : 7) + '"' + (cls === 'road' ? ' stroke-dasharray="14 8"' : cls === 'ford' ? ' stroke-dasharray="6 8"' : '') + '/>'
+  return '<polyline class="arr cs" points="' + line + '" stroke="#0b1620" stroke-width="13" opacity=".55"/><polyline class="arr" points="' + line + '" stroke="' + color + '" stroke-width="' + (cls === 'atk' ? 9 : 7) + '"' + (cls === 'road' ? ' stroke-dasharray="14 8"' : cls === 'ford' ? ' stroke-dasharray="6 8"' : '') + '/>'
     + '<polygon points="' + [tip, [base[0] - uy * hs * 0.55, base[1] + ux * hs * 0.55], [base[0] + uy * hs * 0.55, base[1] - ux * hs * 0.55]].map(p => p[0].toFixed(1) + ',' + p[1].toFixed(1)).join(' ') + '" fill="' + color + '" stroke="' + (cls === 'atk' ? '#ff2a1f' : '#0b1620') + '" stroke-width="' + (cls === 'atk' ? 5 : 2.5) + '"/>';
 }
 // 小牌子：寫著單位簡稱（步1、戰2），放在它這回合的終點
 function chip(x, y, u, color, mark) { const t = ushort(u) + (mark || ''), w = 22 + t.length * 21; return '<g class="chipm"><rect x="' + (x - w / 2) + '" y="' + (y - 15) + '" width="' + w + '" height="30" rx="8" fill="#0b1620" stroke="' + color + '" stroke-width="4"/><text x="' + x + '" y="' + (y + 8) + '" fill="' + color + '">' + t + '</text></g>'; }
 function orderMarks(O, side, S, fromPos) {
   let s = '', top = '';
-  const pos = u => fromPos && fromPos[u.id] ? fromPos[u.id] : u.k, endN = {}, atkN = {}, focus = !fromPos && st.sel ? st.sel : null;
+  const pos = u => fromPos && fromPos[u.id] ? fromPos[u.id] : u.k, focus = !fromPos && st.sel ? st.sel : null;
   const ids = Object.keys(O.units).filter(id => S.units.some(x => x.id === id));
-  const badge = (k, text, color, dy) => { const [x, y] = ctr(k), w = 20 + text.length * 20; return '<g class="chipm"><rect x="' + (x - w / 2) + '" y="' + (y + dy - 15) + '" width="' + w + '" height="30" rx="15" fill="' + color + '" stroke="#0b1620" stroke-width="3"/><text x="' + x + '" y="' + (y + dy + 7) + '" fill="#0b1620">' + text + '</text></g>'; };
   ids.forEach((id, n) => {
     const o = O.units[id], u = S.units.find(x => x.id === id), from = pos(u), col = ucolor(u), off = ((n % 3) - 1) * 9, on = focus === id, dim = focus && !on;
-    let a = '', end = null;
-    if ((o.type === 'move' || o.type === 'road') && from) { a = arrow([ctr(from)].concat(o.path.map(ctr)), o.type === 'road' ? 'road' : 'move', col, off); end = o.path[o.path.length - 1]; }
-    if (o.type === 'attack' && from) { const p = (o.path || []).map(ctr); end = o.path && o.path.length ? o.path[o.path.length - 1] : from; if (p.length) a += arrow([ctr(from)].concat(p), 'move', col, off); a += arrow([ctr(end), ctr(o.target)], 'atk', col, off); atkN[o.target] = (atkN[o.target] || 0) + 1; }
-    if (o.type === 'ford' && from) { const l = LINKS[o.link]; end = l.a === from ? l.b : l.a; a = arrow([ctr(from), ctr(end)], 'ford', col, off); }
-    if (o.type === 'land') { const [x, y] = ctr(o.target); a = arrow([[x - 70, y - 120], [x, y]], 'ford', col) + '<text class="tag" x="' + (x - 70) + '" y="' + (y - 126) + '">空降</text>'; end = o.target; }
+    let a = '';
+    if ((o.type === 'move' || o.type === 'road') && from) a = arrow([ctr(from)].concat(o.path.map(ctr)), o.type === 'road' ? 'road' : 'move', col, off);
+    if (o.type === 'attack' && from) { const p = (o.path || []).map(ctr), end = o.path && o.path.length ? o.path[o.path.length - 1] : from; if (p.length) a += arrow([ctr(from)].concat(p), 'move', col, off); a += arrow([ctr(end), ctr(o.target)], 'atk', col, off); }
+    if (o.type === 'ford' && from) { const l = LINKS[o.link]; a = arrow([ctr(from), ctr(l.a === from ? l.b : l.a)], 'ford', col, off); }
+    if (o.type === 'land') { const [x, y] = ctr(o.target); a = arrow([[x - 70, y - 120], [x, y]], 'ford', col) + '<text class="tag" x="' + (x - 70) + '" y="' + (y - 126) + '">空降</text>'; }
     if (['block', 'clear', 'prime'].includes(o.type) && from) { const [x, y] = ctr(from); a = '<text class="tag" x="' + x + '" y="' + (y + 46) + '">' + { block: '設阻絕', clear: '撤阻絕', prime: '備爆破' }[o.type] + '</text>'; }
-    if (end && end !== from) endN[end] = (endN[end] || 0) + 1;
-    if (on) { top += a; if (end) { const [x, y] = ctr(end); top += chip(x, y + 34, u, col, o.type === 'attack' ? '攻' : ''); } }       // 選中的單位：畫在最上層，加上寫著簡稱的小牌子
-    else s += '<g opacity="' + (dim ? 0.3 : 0.9) + '">' + a + '</g>';
+    if (on) top += '<g class="rt on">' + a + '</g>';       // 選中的單位：路線加粗、畫在最上層
+    else s += '<g class="rt" opacity="' + (dim ? 0.25 : 0.85) + '">' + a + '</g>';
   });
-  // 沒有選任何單位時：同一個終點有兩個單位、同一個目標被好幾個單位打，各用一個數字牌表示，不再每個單位掛一塊牌子
-  if (!focus) { for (const k of Object.keys(endN)) if (endN[k] >= 2) s += badge(k, endN[k] + ' 個單位', '#9be7c4', 34); for (const k of Object.keys(atkN)) s += badge(k, '攻擊 ×' + atkN[k], '#ff9a8f', 40); }
   s += top;
-  O.support.forEach(p => { const [x, y] = ctr(p.target); const c = { recon: ['偵', '#f2c230'], fire: ['火', '#ff7a1a'], air: ['空', '#b455e0'] }[p.type];
+  O.support.forEach(p => { const [x, y] = ctr(p.target); const c = { fire: ['火', '#ff7a1a'], air: ['空', '#b455e0'] }[p.type]; if (!c) return;
     s += '<g class="supm"><circle cx="' + x + '" cy="' + y + '" r="40" fill="none" stroke="' + c[1] + '" stroke-width="5" stroke-dasharray="10 7"/><circle cx="' + (x + 30) + '" cy="' + (y - 30) + '" r="15" fill="' + c[1] + '"/><text x="' + (x + 30) + '" y="' + (y - 24) + '">' + c[0] + '</text></g>'; });
   return s;
 }
@@ -229,15 +219,28 @@ function hexAt(px, py) {
   for (const h of MAP.hexes) { if (h.t === 'water' || h.t === 'void') continue; const k = G.K(h.c, h.r), c = ctr(k), d = (c[0] - px) * (c[0] - px) + (c[1] - py) * (c[1] - py); if (d < bd) { bd = d; best = k; } }
   return best;
 }
+// 預定位置：照目前的命令，會換位置的己方單位這回合結束時站在哪一格。地圖上在那一格畫一個半透明的「影子棋子」
+function ghostList() {
+  if (st.view !== 'plan' || !st.O) return [];
+  const S = st.S, o = ord(), by = {}, out = [];
+  for (const u of S.units) { const x = o.units[u.id]; if (!x || u.side !== st.side || u.str <= 0 || u.out) continue;
+    let end = null;
+    if (['move', 'road', 'attack'].includes(x.type) && x.path && x.path.length) end = x.path[x.path.length - 1];
+    else if (x.type === 'ford') { const l = LINKS[x.link]; end = l.a === u.k ? l.b : l.a; } else if (x.type === 'land') end = x.target;
+    if (end && end !== u.k) (by[end] = by[end] || []).push({ u, atk: x.type === 'attack' }); }
+  for (const k of Object.keys(by)) by[k].forEach((g, i) => { const c = ctr(k); out.push({ id: g.u.id, k, side: g.u.side, text: ushort(g.u), color: ucolor(g.u), atk: g.atk, sel: st.sel === g.u.id, slot: i, n: by[k].length, px: c[0], py: c[1] }); });
+  return out;
+}
 function unitSlots() {
   const S = st.S, plan = st.view === 'plan', out = [], by = {};
   const sel = plan && !st.pend && st.sel && S.units.find(x => x.id === st.sel), tg = sel && !sel.off ? G.options(S, sel).attack : [];
   for (const u of S.units) { if (u.str > 0 && !u.off && !u.out) (by[u.k] = by[u.k] || []).push(u); }
+  const atkN = {}; if (plan && st.O) Object.values(ord().units).forEach(x => { if (x.type === 'attack') atkN[x.target] = (atkN[x.target] || 0) + 1; });       // 每一格這回合被幾個己方單位攻擊
   // 剛結算完的那一次重畫：附上這回合走過的路，讓立體地圖上的棋子沿路移動過去，而不是瞬間換位置
   const moving = !!st.fxQueue && st.lastO, was = {}; (st.before || []).forEach(b => { was[b.id] = b.k; });
   const via = u => { if (!moving || !was[u.id] || was[u.id] === u.k) return null; const o = (st.lastO[u.side] || { units: {} }).units[u.id], p = o && o.path ? o.path : []; const i = p.indexOf(u.k); return (i >= 0 ? p.slice(0, i) : []).map(ctr); };
   for (const k of Object.keys(by)) by[k].forEach((u, i) => { const c = ctr(k), T = TYPES[u.type];
-    out.push({ via: via(u), id: u.id, k, side: u.side, type: u.type, ch: T.ch, str: u.str, max: T.str, exposed: u.exposed, sel: st.sel === u.id, has: !!(plan && u.side === st.side && ord().units[u.id]), slot: i, n: by[k].length, px: c[0], py: c[1], tgt: u.side !== st.side && tg.includes(k) }); });
+    out.push({ via: via(u), id: u.id, k, side: u.side, type: u.type, ch: T.ch, str: u.str, max: T.str, exposed: u.exposed, sel: st.sel === u.id, has: !!(plan && u.side === st.side && ord().units[u.id]), slot: i, n: by[k].length, px: c[0], py: c[1], tgt: u.side !== st.side && tg.includes(k), atkN: u.side !== st.side ? (atkN[k] || 0) : 0 }); });
   return out;
 }
 // 地圖各圖層。平面模式全部畫；立體模式只拿格子、道路、箭頭這些貼到地形上
@@ -259,7 +262,7 @@ function mapLayers(flat) {
     if (landing && landing.includes(k)) { cls += ' o-ford'; on = true; }
     if (sup && h.t !== 'void') {
       const es = G.unitsAt(S, k).filter(u => u.side !== st.side);
-      if (sup !== 'recon' && es.length && (sup !== 'fire' || G.inFireRange(S, st.side, k))) { cls += es.some(u => u.exposed) ? ' o-tgt' : ' o-tgt2'; on = true; }
+      if (es.length && (sup !== 'fire' || G.inFireRange(S, st.side, k))) { cls += es.some(u => u.exposed) ? ' o-tgt' : ' o-tgt2'; on = true; }
       else if (sup === 'fire' && G.inFireRange(S, st.side, k)) cls += ' o-rng';
     }
     if (st.hi.includes(k)) { cls += ' hi'; on = true; }
@@ -292,8 +295,11 @@ function mapLayers(flat) {
     s += '<rect x="-27" y="-27" width="54" height="54" rx="9"/><text class="ch" y="5">' + u.ch + '</text>';
     for (let i = 0; i < u.max; i++) s += '<circle class="pip' + (i < u.str ? '' : ' off') + '" cx="' + (-((u.max - 1) * 6) + i * 12) + '" cy="19" r="4.2"/>';
     if (u.exposed) s += '<g class="etag"><rect x="-22" y="-44" width="44" height="18" rx="5"/><text y="-30">暴露</text></g>';
+    if (u.atkN) s += '<g class="atkn"><rect x="8" y="-40" width="44" height="24" rx="12"/><text x="30" y="-22">攻×' + u.atkN + '</text></g>';
     s += '</g>';
   }
+  for (const g of ghostList()) { const x = g.px + (g.slot - (g.n - 1) / 2) * 50;
+    s += '<g class="ghostu ' + g.side + (g.sel ? ' sel' : '') + '" transform="translate(' + x.toFixed(1) + ',' + (g.py + 30).toFixed(1) + ')"><rect x="-23" y="-17" width="46" height="34" rx="8" stroke="' + g.color + '"/><text y="8">' + g.text + '</text>' + (g.atk ? '<circle class="ga" cx="23" cy="-17" r="10"/><text class="gat" x="23" y="-12">攻</text>' : '') + '</g>'; }
   return s;
 }
 let V3 = null, v3tried = false;
@@ -309,7 +315,7 @@ function drawMap() {
   if (use3) {
     V3.setOverlay('<svg xmlns="http://www.w3.org/2000/svg" width="' + MAP.imgW + '" height="' + MAP.imgH + '" viewBox="0 0 ' + MAP.imgW + ' ' + MAP.imgH + '"><style>' + window.MAPCSS + '</style>' + mapLayers(false) + '</svg>');
     const ph = st.fxQueue ? V3.play(st.fxQueue) : null;       // 先排動畫（回傳火力階段多長），棋子等火力打完才開始移動
-    V3.setUnits(unitSlots(), !!st.fxQueue, ph ? ph.fireEnd : 0); V3.setLinks(S.links);
+    V3.setUnits(unitSlots(), !!st.fxQueue, ph ? ph.fireEnd : 0); V3.setGhosts(ghostList()); V3.setLinks(S.links);
     const seenN = {}, lb = MAP.hexes.filter(h => h.name && h.t !== 'water' && !seenN[h.name] && (seenN[h.name] = 1)).map(h => { const c = ctr(G.K(h.c, h.r)); return { text: h.name, x: c[0], y: c[1] }; });
     for (const e of G.EXITS) { const c = ctr(e); lb.push({ text: '往台北 ➜', x: c[0], y: c[1] - 70, big: true, color: '#b00020', up: 0.5 }); }
     lb.push({ text: '台61線', x: MAP.roadlines[0].pts[20][0], y: MAP.roadlines[0].pts[20][1] - 40, color: '#7a4a00' });
@@ -373,13 +379,13 @@ function planPanel() {
   let s = '<div class="who ' + side + '">' + SIDE[side] + '下令' + (st.ctl[other(side)] === 'human' ? '（請不要讓對方看到）' : '') + '</div>' + scoreBox();
   const sel = st.sel && S.units.find(x => x.id === st.sel);
   if (st.pend) {
-    s += '<div class="box hint">' + (st.pend.kind === 'land' ? '請在地圖上點選空降地點（藍色的格子）：只能落在開闊地、藍軍防空範圍外，一回合最多空投 ' + G.DROP_MAX + ' 個單位。' : '請在地圖上點選「' + { recon: '無人機偵察', fire: '遠程火力', air: '空中支援' }[st.pend.type] + '」的目標格。' + (st.pend.type === 'recon' ? '偵察範圍是那一格和周圍一圈。' : '橘色格子是已經暴露、打得到的對手；黃色虛線格子的對手還躲在掩蔽裡，點下去會自動先派無人機偵察。')) + '</div>';
+    s += '<div class="box hint">' + (st.pend.kind === 'land' ? '請在地圖上點選空降地點（藍色的格子）：只能落在開闊地、藍軍防空範圍外，一回合最多空投 ' + G.DROP_MAX + ' 個單位。' : '請在地圖上點選「' + { fire: '遠程火力', air: '空中支援' }[st.pend.type] + '」的目標格。橘色格子的對手已經暴露，會有損失也會被壓制；黃色虛線格子的對手躲在掩蔽裡，只會被壓制。') + '</div>';
+    if (st.pend.kind === 'land') s += btn('hold', null, '取消空降，留在場外待命', 'ghost');
   } else if (sel) {
     const T = TYPES[sel.type], op = G.options(S, sel);
     s += '<div class="box unit ' + side + '"><div class="un">' + esc(sel.label) + '</div><div class="ud">攻擊力 ' + T.atk + '　兵力 ' + sel.str + ' / ' + T.str + '　移動 ' + T.mp + '（大路 ' + T.road + ' 格）' + (sel.exposed ? '　<span class="warn">已暴露：' + esc(sel.why) + '</span>' : '') + '</div>';
     s += '<div class="cur">目前命令：' + orderText(S, sel, o.units[sel.id]) + '</div>';
-    if (sel.off) s += btn('land', null, '選擇空降地點');
-    else {
+    if (!sel.off) {
       s += '<div class="legend"><span><i class="lg move"></i>利用地形（慢、不暴露）</span><span><i class="lg road"></i>走大路（快、會暴露）</span><span><i class="lg atk"></i>攻擊</span></div>';
       op.eng.forEach(e => { s += btn('eng', e.act + ':' + e.link, { block: '設置阻絕', clear: '撤除阻絕', prime: '準備爆破' }[e.act] + '：' + LINKS[e.link].name); });
       op.attack.forEach(k => { s += btn('atk', k, '攻擊 → ' + G.hexName(k) + '（' + G.unitsAt(S, k).map(e => e.label).join('、') + '）' + (op.atkPath[k].length ? '<small>先靠上去，同一回合就打</small>' : ''), 'atkb'); });
@@ -397,10 +403,10 @@ function planPanel() {
   for (const u of myUnits()) s += '<button style="box-shadow:inset .4rem 0 0 ' + ucolor(u) + '" class="ui ' + (st.sel === u.id ? 'on' : '') + (o.units[u.id] ? ' has' : '') + '" data-a="sel" data-arg="' + u.id + '"><b>' + TYPES[u.type].ch + '</b><span class="un">' + esc(u.label) + '<small class="' + (o.units[u.id] ? 'ms' : 'ms idle') + '">' + mission(S, u, o.units[u.id]) + '</small></span></button>';
   s += '</div>';
   // 支援
-  s += '<div class="sec">支援（這回合可以用好幾個）</div><div class="sups">';
-  [['recon', '無人機偵察'], ['fire', '遠程火力'], ['air', '空中支援']].forEach(([t, n]) => { s += btn('sup', t, n + '<small>剩 ' + supLeft(t) + '</small>', 'supb ' + t + (st.pend && st.pend.type === t ? ' on' : ''), supLeft(t) <= 0); });
+  s += '<div class="sec">支援</div><div class="sups">';
+  [['fire', '遠程火力'], ['air', '空中支援']].forEach(([t, n]) => { s += btn('sup', t, n + '<small>' + (t === 'fire' ? '每回合都有，這回合還能用 ' : '整場剩 ') + supLeft(t) + ' 次</small>', 'supb ' + t + (st.pend && st.pend.type === t ? ' on' : ''), supLeft(t) <= 0); });
   s += '</div>';
-  o.support.forEach((p, i) => { s += '<div class="chip">' + { recon: '偵察', fire: '火力', air: '空中支援' }[p.type] + ' → ' + G.hexName(p.target) + btn('unsup', i, '取消', 'x') + '</div>'; });
+  o.support.forEach((p, i) => { s += '<div class="chip">' + { fire: '火力', air: '空中支援' }[p.type] + ' → ' + G.hexName(p.target) + btn('unsup', i, '取消', 'x') + '</div>'; });
   if (side === 'blue') for (const id of ['tamkang', 'guandu']) { const L = S.links[id]; if (L.primed && L.state !== 'blown') s += btn('det', id, (o.detonate.includes(id) ? '✔ 這回合引爆' : '引爆') + LINKS[id].name, 'det' + (o.detonate.includes(id) ? ' on' : '')); }
   if (ONLINE && net.deadline) s += '<div class="cd">剩下 <b id="cd">' + fmt(remain()) + '</b></div>';
   s += btn('submit', null, '命令下完了，送出', 'primary ' + side);
@@ -470,19 +476,19 @@ function helpHtml() {
     + '<li><b>集中兵力：</b>好幾個單位打同一格會合併計算。右邊的「這回合的攻擊預估」會告訴你戰力比夠不夠。</li>'
     + '<li><b>戰力比：</b>攻方攻擊力總和 ÷ 守方兵力總和。不到 1 比 1 攻方吃虧；1 比 1 互有損失；2 比 1 以上守方被逼退；3 比 1 以上攻方不再有損失；4 比 1 以上守方被擊潰。守軍被趕走後，攻方會直接前進占領。</li>'
     + '<li><b>會合：</b>一格可以站兩個單位。選了棋子之後，點另一個自己人所在、亮起來的格子，或按右邊的「會合 →」按鈕。兩個單位也可以同一回合走到同一個空格。</li>'
-    + '<li><b>火力：</b>遠程火力和空中支援只打得到暴露的部隊；對方躲在掩蔽裡時要先派無人機偵察（按火力時會自動幫你加派）。被命中的那一格所有部隊都被壓制：攻防減半、最多走一格。</li>'
+    + '<li><b>火力：</b>遠程火力每回合都能用一次，空中支援整場次數有限。只要那一格有對方部隊就打得到：被打的那一格所有部隊都被壓制（攻防減半、最多走一格）；其中已經暴露的部隊還會損失兵力，躲在掩蔽裡沒暴露的只會被壓制。紅軍的遠程火力要在灘頭或已占領的港口 6 格內。</li>'
     + '<li><b>掩蔽：</b>市區、舊市區、山地的守軍防禦加倍（港區沒有掩蔽）。</li>'
     + '<li><b>裝甲與步兵：</b>戰車、重裝營打開闊地是一倍半，打市區只剩一半。步兵、空降、守備營、工兵在開闊地打裝甲單位只剩一半，在市區和山地不打折。機步營不受這條影響。</li>'
-    + '<li><b>一回合的先後順序：</b>雙方同時下令，結算時固定是 ① 偵察與火力（這時候所有部隊都還在原地，所以火力不會打到空地）→ ② 移動與空降 → ③ 交戰。動畫也照這個順序播，畫面上方會寫現在是哪一段。</li>'
+    + '<li><b>一回合的先後順序：</b>雙方同時下令，結算時固定是 ① 火力與空中支援（這時候所有部隊都還在原地，所以火力不會打到空地）→ ② 移動與空降 → ③ 交戰。動畫也照這個順序播，畫面上方會寫現在是哪一段。</li>'
     + '<li><b>想跑不是免費的：</b>被攻擊的那一格，如果守軍這回合撤走，會被追擊：每個撤走的單位損失 1 點兵力、位置暴露，那一格由攻方占領。</li>'
-    + '<li><b>看得出誰要去哪：</b>右邊清單每個單位底下都寫著它這回合的任務。每個單位有自己的顏色，點清單或棋子，地圖上就只把那個單位的路線標亮、其他變淡；沒選任何單位時，地圖只標「幾個單位要到這一格」「幾個單位打這一格」。</li>'
+    + '<li><b>看得出誰要去哪：</b>右邊清單每個單位底下都寫著它這回合的任務。下了移動命令的單位，地圖上會在目的地多一個半透明的「影子棋子」（寫著「戰1」「步2」這種簡稱，要攻擊的右上角有紅色的「攻」），兩個單位去同一格就並排兩個影子。點清單或棋子，那個單位的路線會加粗、其他變淡。</li>'
     + '<li>車輛（戰車、機步、重裝）走得比步兵快：利用地形 3 點移動力、走大路 6 格；步兵是 2 點、4 格。進市區或山地要花 2 點。走進緊鄰對方的格子就必須停下。</li>'
     + '<li>南邊的五股、蘆洲、三重是「舊市區」：走大路一格算兩格，攻方沒能擊退守軍時會多損失一點兵力。</li>'
     + '<li>炸橋要兩步：藍軍工兵先在橋頭兩格內花一回合「準備爆破」，之後的回合才能下令引爆；對方只要占住任一端橋頭就炸不了。工兵也能設阻絕、撤阻絕。</li>'
     + '<li><b>空降：</b>紅軍有三個空降營和一個空降輕裝甲營。只能落在開闊地、藍軍防空範圍（淡水與關渡東端 3 格內）之外，一回合最多空投 ' + G.DROP_MAX + ' 個單位；落地當回合會暴露、不能攻擊。</li>'
     + '<li>藍軍的預備隊（機步二營、戰車二營）在第 2 回合抵達關渡大橋東端一帶。</li>'
     + '<li>棋子牌子下方的圓點是兵力，歸零就退出。黃色表示暴露。</li>'
-    + '<li>雙方下完命令後同時結算：引爆 → 偵察 → 火力 → 移動 → 交戰（含後撤與前進）→ 工兵作業。</li></ul></div>'
+    + '<li>雙方下完命令後同時結算：引爆 → 火力 → 移動 → 交戰（含後撤與前進）→ 工兵作業。</li></ul></div>'
     + (window.MODEL_CREDITS ? '<div class="box help"><b>立體模型出處</b><div class="dim">' + window.MODEL_CREDITS.map(c => '「' + c[0] + '」，作者 ' + c[1] + '（' + c[2] + '）').join('；') + '。取自 Sketchfab，已縮減並改色。</div></div>' : '');
 }
 document.addEventListener('click', e => {

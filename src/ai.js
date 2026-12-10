@@ -42,15 +42,13 @@ function makeAI(G) {
     if (road.length && allowRoad) return { type: 'road', path: road };
     return { type: 'hold' };
   }
-  // 對目標格安排「偵察 → 火力」；回傳是否排到了火力
+  // 對目標格安排火力；回傳是否排到了
   function support(S, side, O, target, wantAssault) {
     const sup = S.sup[side], left = t => sup[t] - O.support.filter(s => s.type === t).length;
     const es = G.unitsAt(S, target).filter(e => e.side !== side); if (!es.length) return false;
     if (O.support.some(s => (s.type === 'fire' || s.type === 'air') && s.target === target)) return true;
-    let exposed = es.some(e => e.exposed) || O.support.some(s => s.type === 'recon' && G.dist(s.target, target) <= 1);
     const canFire = left('fire') > 0 && G.inFireRange(S, side, target), canAir = left('air') > 0 && (wantAssault || !G.inAD(S, G.other(side), target));
     if (!canFire && !canAir) return false;
-    if (!exposed) { if (left('recon') <= 0) return false; O.support.push({ type: 'recon', target }); exposed = true; }
     O.support.push({ type: canFire ? 'fire' : 'air', target }); return true;
   }
   const mk = (O, load) => (u, o) => {

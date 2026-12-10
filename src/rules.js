@@ -32,7 +32,7 @@ function makeGame(MAP) {
     { k: SITE.tkS, name: '淡江大橋南端' }, { k: SITE.gdW, name: '關渡大橋西端' }, { k: SITE.tamsui, name: '淡水市區' }, { k: SITE.guanyin, name: '觀音山' }];
   const PORT_TURNS = 4, TURNS = 10, RANGE = 6, ADR = 3, STACK = 2;
   // 戰果分數：每回合結束時，紅軍控制的據點各得幾分；另有突破、炸橋、殲滅的加減分。紅軍累積到 VP_GOAL 分就獲勝
-  const VP_GOAL = 28, VP_SITE = [[SITE.port, '台北港', 2], [SITE.tkS, '淡江大橋南端', 1], [SITE.tkN, '淡江大橋北端', 2], [SITE.gdE, '關渡大橋東端', 2]], VP_EXIT = 3, VP_BLOW = 2, VP_KILL = 1;
+  const VP_GOAL = 26, VP_SITE = [[SITE.port, '台北港', 2], [SITE.tkS, '淡江大橋南端', 1], [SITE.tkN, '淡江大橋北端', 2], [SITE.gdE, '關渡大橋東端', 2]], VP_EXIT = 3, VP_BLOW = 2, VP_KILL = 1;
   // mp：利用地形時的移動力；road：走大路最多幾格；armor：裝甲單位（攻擊開闊地加成、攻擊市區減半）
   const TYPES = {
     // soft：徒步或輕裝的部隊，在開闊地打裝甲單位時攻擊力減半
@@ -68,8 +68,8 @@ function makeGame(MAP) {
     add('blue', 'gar', '9,10', '守備四營'); add('blue', 'mech', SITE.tkN, '機步營'); add('blue', 'arm', SITE.gdE, '戰車營'); add('blue', 'eng', SITE.tkN, '工兵連');
     const links = {}; Object.keys(LINKS).forEach(id => { links[id] = { state: 'open', primed: false }; });
     const control = {}; OBJ.forEach(o => { control[o.k] = 'blue'; });
-    const sup = opt.sup || { red: { recon: 3, fire: 3, air: 2 }, blue: { recon: 2, fire: 3, air: 1 } };
-    return { vp: 0, vpGoal: opt.vpGoal || VP_GOAL, vpHist: [], turn: 1, over: null, exited: 0, rf: opt.rf || 1, portTurns: opt.portTurns || PORT_TURNS, contest: opt.contest === undefined ? 0 : +opt.contest, blueReinf: opt.blueReinf === undefined ? [[2, 'mech', '機步二營'], [2, 'arm', '戰車二營']] : (typeof opt.blueReinf === 'number' ? (opt.blueReinf ? [[opt.blueReinf, 'mech', '機步二營'], [opt.blueReinf, 'arm', '戰車二營']] : []) : opt.blueReinf), units: U, links, control, sup: JSON.parse(JSON.stringify(sup)), portHeld: 0, reinf: 0, seed: (seed >>> 0) || 1,
+    const ft = opt.fireTurn || FIRE_TURN, sup = opt.sup || { red: { fire: ft.red, air: 2 }, blue: { fire: ft.blue, air: 1 } };       // 遠程火力每回合都有，空中支援整場有限
+    return { fireTurn: ft, reinfMax: opt.reinfMax || 0, vp: 0, vpGoal: opt.vpGoal || VP_GOAL, vpHist: [], turn: 1, over: null, exited: 0, rf: opt.rf || 1, portTurns: opt.portTurns || PORT_TURNS, contest: opt.contest === undefined ? 0 : +opt.contest, blueReinf: opt.blueReinf === undefined ? [[2, 'mech', '機步二營'], [2, 'arm', '戰車二營']] : (typeof opt.blueReinf === 'number' ? (opt.blueReinf ? [[opt.blueReinf, 'mech', '機步二營'], [opt.blueReinf, 'arm', '戰車二營']] : []) : opt.blueReinf), units: U, links, control, sup: JSON.parse(JSON.stringify(sup)), portHeld: 0, reinf: 0, seed: (seed >>> 0) || 1,
       stats: { loss: { red: 0, blue: 0 }, blown: [], objTurn: {}, hist: [], counter: 0, wasted: { red: 0, blue: 0 }, hitExposed: { red: 0, blue: 0 } }, ai: {} };
   }
   function rnd(S) { let t = (S.seed += 0x6D2B79F5) >>> 0; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }
@@ -167,6 +167,7 @@ function makeGame(MAP) {
     return o;
   }
   // 空降場：要是開闊地、不在藍軍防空涵蓋內、沒有對方部隊、還站得下
+  const FIRE_TURN = { red: 1, blue: 1 };       // 每回合可以呼叫幾次遠程火力
   const DROP_MAX = 2, dropZone = (S, k) => land(k) && H[k].t === 'open' && !inAD(S, 'blue', k) && room(S, k, 'red');
   const emptyOrders = () => ({ units: {}, support: [], detonate: [] });
   // ---- 交戰用的共用計算（結算和下令時的預估都用同一套） ----
@@ -205,8 +206,7 @@ function makeGame(MAP) {
     for (const id of Object.keys(O.units)) { const o = O.units[id], u = S.units.find(x => x.id === id && x.str > 0); if (!u || u.side !== side || o.type !== 'attack' || o.target !== t) continue;
       const from = o.path && o.path.length ? o.path[o.path.length - 1] : u.k; as.push({ u, via: adjVia(S, u, t, from) || 'land' }); }
     if (!as.length) return null;
-    const es = unitsAt(S, t).filter(e => e.side !== side), seen = es.some(e => e.exposed) || O.support.some(x => x.type === 'recon' && dist(x.target, t) <= 1);
-    const sup = seen && O.support.some(x => (x.type === 'fire' || x.type === 'air') && x.target === t);
+    const sup = O.support.some(x => (x.type === 'fire' || x.type === 'air') && x.target === t);
     const st = strength(S, side, t, as, sup), idx = column(st.A / st.D);
     return { A: st.A, D: st.D, ratio: st.A / st.D, text: ratioText(st.A / st.D), idx, name: CRT[idx].name, n: as.length, sup, why: st.why };
   }
@@ -232,15 +232,7 @@ function makeGame(MAP) {
       L.state = 'blown'; L.primed = false; S.stats.blown.push({ id, turn: S.turn });
       log('blow', '藍軍引爆' + l.name + '。這座橋之後雙方都不能再使用。', [l.a, l.b], 'blow', { t: 'blast', link: id });
     }
-    // 二、偵察
-    for (const side of ['blue', 'red']) for (const s of O[side].support) {
-      if (s.type !== 'recon' || S.sup[side].recon <= 0 || !H[s.target]) continue;
-      S.sup[side].recon--;
-      const found = alive(S).filter(u => u.side !== side && dist(u.k, s.target) <= 1);
-      found.forEach(u => { u.exposed = true; u.why = '被無人機發現'; });
-      log('recon', SIDE[side] + '無人機偵察' + hexName(s.target) + '一帶' + (found.length ? '，發現' + found.map(uname).join('、') + '。' : '，沒有發現對方。'), [s.target], found.length ? 'find' : null, { t: 'drone', side, k: s.target });
-    }
-    // 三、遠程火力與空中支援：只打得到暴露的棋子
+    // 二、遠程火力與空中支援：打得到任何一格的對方部隊。暴露的會有損失，躲著沒暴露的只會被壓制
     const pend = [];
     for (const side of ['blue', 'red']) for (const s of O[side].support) {
       if (s.type !== 'fire' && s.type !== 'air') continue;
@@ -251,14 +243,15 @@ function makeGame(MAP) {
       const ts = unitsAt(S, s.target).filter(u => u.side !== side);
       if (!ts.length) { S.stats.wasted[side]++; log('miss', nm + '落在' + hexName(s.target) + '，那裡沒有對方部隊。', [s.target], null, { t: s.type, side, k: s.target, miss: 1 }); continue; }
       const hit = ts.filter(u => u.exposed);
-      if (!hit.length) { S.stats.wasted[side]++; log('miss', nm + '打向' + hexName(s.target) + '，但' + ts.map(uname).join('、') + '沒有暴露（要先用無人機偵察），火力落空。', [s.target], 'exposed', { t: s.type, side, k: s.target, miss: 1 }); continue; }
       if (s.type === 'air' && inAD(S, other(side), s.target) && rnd(S) < 0.5) { S.stats.wasted[side]++; log('miss', nm + '飛向' + hexName(s.target) + '，被' + SIDE[other(side)] + '防空攔截。', [s.target], 'airdef', { t: 'air', side, k: s.target, shot: 1 }); continue; }
-      const t = hit.sort((x, y) => y.str - x.str)[0];     // 一次火力只打得到一個單位
-      pend.push({ t, all: ts, d: roll(s.type === 'fire' ? 3 : 4, cover(t.k) ? 0.5 : 1), nm, side, type: s.type });
+      const t = hit.sort((x, y) => y.str - x.str)[0] || null;     // 一次火力只打得到一個暴露的單位；沒有暴露的單位就只有壓制
+      pend.push({ t, k: s.target, all: ts, d: t ? roll(s.type === 'fire' ? 3 : 4, cover(t.k) ? 0.5 : 1) : 0, nm, side, type: s.type });
     }
     pend.forEach(p => {
-      if (p.t.str <= 0) return;
-      const d = hurt(p.t, p.d); p.all.forEach(e => { e.suppressed = true; }); S.stats.hitExposed[p.side]++;
+      const live = p.all.filter(e => e.str > 0); if (!live.length) return;
+      live.forEach(e => { e.suppressed = true; });
+      if (!p.t || p.t.str <= 0) { log('fire', p.nm + '覆蓋' + hexName(p.k) + '：' + live.map(uname).join('、') + '躲在掩蔽裡沒有暴露，沒有損失，但這回合被壓制（攻防都減半、最多走一格）。', [p.k], 'suppress', { t: p.type, side: p.side, k: p.k }); return; }
+      const d = hurt(p.t, p.d); S.stats.hitExposed[p.side]++;
       log('fire', p.nm + '命中暴露的' + uname(p.t) + '：' + (d ? '損失 ' + d + ' 點兵力，' : '') + (p.all.length > 1 ? '同一格的 ' + p.all.length + ' 個單位這回合都被壓制（擠在一起更怕火力）。' : '這回合被壓制（攻防都減半、最多走一格）。'), [p.t.k], 'suppress', { t: p.type, side: p.side, k: p.t.k }); died(p.t);
     });
 
@@ -422,13 +415,14 @@ function makeGame(MAP) {
         S.units.push({ id: 'b' + S.units.length, side: 'blue', type, k, label, str: TYPES[type].str, exposed: false, suppressed: false, off: false, why: '' }); });
       if (got.length) log('reinf', '藍軍增援抵達：' + got.join('、') + '從後方趕到關渡大橋東端一帶。', [SITE.gdE], 'reserve');
     }
-    if (S.control[SITE.port] === 'red' && !contested && S.portHeld >= 2 && S.reinf < 4) {
+    if (S.control[SITE.port] === 'red' && !contested && S.portHeld >= 2 && S.reinf < (S.reinfMax || 99)) {
       const spot = [SITE.port].concat(nbrs(SITE.port)).find(k => land(k) && room(S, k, 'red'));
       if (spot) {
-        S.reinf++; S.units.push({ id: 'r' + S.units.length, side: 'red', type: 'heavy', k: spot, label: '重裝' + '一二三四'[S.reinf - 1] + '營', str: TYPES.heavy.str, exposed: true, suppressed: false, off: false, why: '剛下船' });
+        S.reinf++; S.units.push({ id: 'r' + S.units.length, side: 'red', type: 'heavy', k: spot, label: '重裝' + ('一二三四五六七八九十'[S.reinf - 1] || S.reinf) + '營', str: TYPES.heavy.str, exposed: true, suppressed: false, off: false, why: '剛下船' });
         log('reinf', '紅軍重裝營從台北港上岸（第 ' + S.reinf + ' 個）。只要港口還在紅軍手上，後續兵力就會一直進來。', [spot], 'port');
       }
     }
+    for (const sd of ['red', 'blue']) S.sup[sd].fire = (S.fireTurn || FIRE_TURN)[sd];       // 遠程火力每回合補滿
     // 戰果結算：據點（每回合）、突破、藍軍炸橋的代價、雙方被殲滅的單位
     const parts = [];
     for (const [k, nm, v] of VP_SITE) if (S.control[k] === 'red') parts.push([nm, v]);
@@ -448,7 +442,7 @@ function makeGame(MAP) {
     return ev;
   }
 
-  return { VP_GOAL, VP_SITE, VP_EXIT, VP_BLOW, VP_KILL, DROP_MAX, dropZone, MAP, H, K, P, LINKS, SITE, OBJ, TYPES, SIDE, EXITS, EXIT_NEED, roadCost, urban, PORT_TURNS, STACK, TURNS, RANGE, ADR, unitsAt, room, other, nbrs, dist, land, cover, steps, options, canFord, enterCost,
+  return { FIRE_TURN, VP_GOAL, VP_SITE, VP_EXIT, VP_BLOW, VP_KILL, DROP_MAX, dropZone, MAP, H, K, P, LINKS, SITE, OBJ, TYPES, SIDE, EXITS, EXIT_NEED, roadCost, urban, PORT_TURNS, STACK, TURNS, RANGE, ADR, unitsAt, room, other, nbrs, dist, land, cover, steps, options, canFord, enterCost,
     newState, resolve, emptyOrders, estimate, strength, adjVia, CRT, alive, unitAt, score, engLinks, contact, anchors, inAD, inFireRange, farFromBase, hexName, uname, linkBetween, rnd };
 }
 root.makeGame = makeGame;

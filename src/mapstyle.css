@@ -54,3 +54,15 @@ text{font-family:"Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif;po
 
 .chipm{pointer-events:none}.chipm text{font:800 20px "Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif;text-anchor:middle}
 .past .chipm{opacity:.6}
+
+.ghostu{pointer-events:none}
+.ghostu rect{fill-opacity:.55;stroke-width:4;stroke-dasharray:7 4}
+.ghostu.red rect{fill:#c62f2b}
+.ghostu.blue rect{fill:#1f5fb4}
+.ghostu text{fill:#fff;font-size:21px;font-weight:800;text-anchor:middle;paint-order:stroke;stroke:#0b1620;stroke-width:3px}
+.ghostu.sel rect{fill-opacity:.9;stroke-dasharray:none;stroke-width:6}
+.ghostu .ga{fill:#ff2a1f;stroke:#fff;stroke-width:2}
+.ghostu .gat{font-size:13px;stroke:none}
+.rt .arr{stroke-width:5px}.rt .arr.cs{stroke-width:9px}
+.rt.on .arr{stroke-width:11px}.rt.on .arr.cs{stroke-width:18px}
+.atkn rect{fill:#ff2a1f;stroke:#fff;stroke-width:2}.atkn text{fill:#fff;font-size:15px;font-weight:800;text-anchor:middle}

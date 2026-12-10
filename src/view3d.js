@@ -223,7 +223,7 @@ function make3D(el, MAP, cb) {
   }
   const texCache = {};
   function tagTex(u) {       // 浮在模型上方的小牌子：兵種字、兵力圓點、暴露標記
-    const key = [u.side, u.ch, u.str, u.max, u.exposed ? 1 : 0, u.sel ? 1 : 0, u.has ? 1 : 0, u.tgt ? 1 : 0].join('|'); if (texCache[key]) return texCache[key];
+    const key = [u.side, u.ch, u.str, u.max, u.exposed ? 1 : 0, u.sel ? 1 : 0, u.has ? 1 : 0, u.tgt ? 1 : 0, u.atkN || 0].join('|'); if (texCache[key]) return texCache[key];
     const c = document.createElement('canvas'); c.width = 160; c.height = 170; const g = c.getContext('2d'), X = 80, Y = 104, r = 16, s = 92, x0 = X - 46, y0 = Y - 46;
     g.beginPath(); g.moveTo(x0 + r, y0); g.arcTo(x0 + s, y0, x0 + s, y0 + s, r); g.arcTo(x0 + s, y0 + s, x0, y0 + s, r); g.arcTo(x0, y0 + s, x0, y0, r); g.arcTo(x0, y0, x0 + s, y0, r); g.closePath();
     g.fillStyle = u.side === 'blue' ? '#1f5fb4' : '#c62f2b'; g.fill();
@@ -232,7 +232,30 @@ function make3D(el, MAP, cb) {
     g.fillStyle = '#fff'; g.font = '800 46px "Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(u.ch, X, Y - 8);
     for (let i = 0; i < u.max; i++) { g.beginPath(); g.arc(X - (u.max - 1) * 10 + i * 20, Y + 30, 7, 0, Math.PI * 2); g.fillStyle = i < u.str ? '#fff' : 'rgba(0,0,0,.4)'; g.fill(); }
     if (u.exposed) { g.fillStyle = '#ffd400'; g.fillRect(X - 38, 14, 76, 32); g.fillStyle = '#222'; g.font = '800 24px "Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif'; g.fillText('暴露', X, 31); }
+    if (u.atkN) { const bx = X + 2, by = 52, bw = 76, bh = 34;       // 這回合被我方幾個單位攻擊：右上角的紅色小牌「攻×3」
+      g.beginPath(); g.moveTo(bx + 17, by); g.arcTo(bx + bw, by, bx + bw, by + bh, 17); g.arcTo(bx + bw, by + bh, bx, by + bh, 17); g.arcTo(bx, by + bh, bx, by, 17); g.arcTo(bx, by, bx + bw, by, 17); g.closePath(); g.fillStyle = '#ff2a1f'; g.fill(); g.lineWidth = 4; g.strokeStyle = '#fff'; g.stroke();
+      g.fillStyle = '#fff'; g.font = '800 24px "Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif'; g.fillText('攻×' + u.atkN, bx + bw / 2, by + bh / 2 + 1); }
     return (texCache[key] = new T.CanvasTexture(c));
+  }
+  // 影子棋子：下了移動命令的單位，在目的地浮一塊半透明的小牌子（虛線框是那個單位自己的顏色）
+  const ghosts = new Map(), ghostCache = {};
+  function ghostTex(u) {
+    const key = [u.side, u.text, u.color, u.atk ? 1 : 0, u.sel ? 1 : 0].join('|'); if (ghostCache[key]) return ghostCache[key];
+    const c = document.createElement('canvas'); c.width = 176; c.height = 132; const g = c.getContext('2d'), x0 = 14, y0 = 30, w = 132, h = 88, r = 18;
+    g.beginPath(); g.moveTo(x0 + r, y0); g.arcTo(x0 + w, y0, x0 + w, y0 + h, r); g.arcTo(x0 + w, y0 + h, x0, y0 + h, r); g.arcTo(x0, y0 + h, x0, y0, r); g.arcTo(x0, y0, x0 + w, y0, r); g.closePath();
+    g.globalAlpha = u.sel ? 0.92 : 0.6; g.fillStyle = u.side === 'blue' ? '#1f5fb4' : '#c62f2b'; g.fill(); g.globalAlpha = 1;
+    g.lineWidth = u.sel ? 12 : 9; g.strokeStyle = u.color; if (!u.sel) g.setLineDash([16, 9]); g.stroke(); g.setLineDash([]);
+    g.font = '800 50px "Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineWidth = 7; g.strokeStyle = '#0b1620'; g.strokeText(u.text, x0 + w / 2, y0 + h / 2 + 3); g.fillStyle = '#fff'; g.fillText(u.text, x0 + w / 2, y0 + h / 2 + 3);
+    if (u.atk) { g.beginPath(); g.arc(x0 + w - 2, y0 + 2, 26, 0, Math.PI * 2); g.fillStyle = '#ff2a1f'; g.fill(); g.lineWidth = 4; g.strokeStyle = '#fff'; g.stroke(); g.fillStyle = '#fff'; g.font = '800 30px "Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif'; g.fillText('攻', x0 + w - 2, y0 + 4); }
+    return (ghostCache[key] = new T.CanvasTexture(c));
+  }
+  function setGhosts(list) {
+    const seen = new Set();
+    for (const u of list) { seen.add(u.id); let sp = ghosts.get(u.id);
+      if (!sp) { sp = new T.Sprite(new T.SpriteMaterial({ depthTest: false, transparent: true })); sp.scale.set(0.5, 0.375, 1); sp.center.set(0.5, 0); sp.renderOrder = 9; scene.add(sp); ghosts.set(u.id, sp); }
+      sp.material.map = ghostTex(u); sp.material.needsUpdate = true; const x = u.px / 100, z = u.py / 100; sp.userData.d = { x, z, y: heightAt(x, z), slot: u.slot, n: u.n }; }
+    ghosts.forEach((sp, id) => { if (!seen.has(id)) { scene.remove(sp); ghosts.delete(id); } });
+    render();
   }
   const RING = new T.RingGeometry(0.33, 0.4, 28), ringMat = {}, RM = c => ringMat[c] || (ringMat[c] = new T.MeshBasicMaterial({ color: c, side: T.DoubleSide, transparent: true, opacity: 0.95, depthTest: false }));
   const units = new Map();
@@ -524,6 +547,8 @@ function make3D(el, MAP, cb) {
       if (o.mv) { const m = o.mv, k = (now() - m.t0) / m.dur;
         if (k >= 1) o.mv = null; else { const e = k <= 0 ? 0 : k * k * (3 - 2 * k), s = e * m.L; let i = 0; while (i < m.len.length - 1 && m.len[i] < s) i++; const s0 = i ? m.len[i - 1] : 0, f = m.len[i] - s0 > 1e-6 ? (s - s0) / (m.len[i] - s0) : 1; x = m.pts[i][0] + (m.pts[i + 1][0] - m.pts[i][0]) * f; z = m.pts[i][1] + (m.pts[i + 1][1] - m.pts[i][1]) * f; y = heightAt(x, z) + 0.01; } }
       o.g.position.set(x + rx * off, y, z + rz * off); o.g.scale.setScalar(d.n > 1 ? 0.82 : 1); });
+    { const fx = Math.sin(cam.az) * 0.24, fz = Math.cos(cam.az) * 0.24;       // 影子棋子排在那一格靠鏡頭的這一側，不擋住原本站在那裡的棋子
+      ghosts.forEach(sp => { const d = sp.userData.d, off = (d.slot - (d.n - 1) / 2) * 0.52; sp.position.set(d.x + rx * off + fx, d.y + 0.03, d.z + rz * off + fz); }); }
     renderer.render(scene, camera);
   }
   const render = () => { if (!need) { need = true; requestAnimationFrame(frame); } };
@@ -561,7 +586,7 @@ function make3D(el, MAP, cb) {
   }
   resize();
   function screenOf(k) { const [x, z] = hexXZ(k), v = new T.Vector3(x, heightAt(x, z), z).project(camera), r = renderer.domElement.getBoundingClientRect(); return [r.left + (v.x + 1) / 2 * r.width, r.top + (1 - v.y) / 2 * r.height]; }       // 某一格在畫面上的位置（測試用）
-  return { setOverlay, setUnits, setLinks, setLabels, play, skip, phase, demo, screenOf, busy: () => fxList.length > 0, resize, render,
+  return { setOverlay, setUnits, setGhosts, setLinks, setLabels, play, skip, phase, demo, screenOf, busy: () => fxList.length > 0, resize, render,
     turn: d => { cam.az += d; render(); }, zoom: f => { cam.dist *= f; render(); }, tilt: d => { cam.pol += d; render(); }, reset: () => { Object.assign(cam, home); render(); }, view: o => { Object.assign(cam, o); render(); } };
 }
 root.make3D = make3D;
