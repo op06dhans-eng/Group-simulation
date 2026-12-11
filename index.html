@@ -1304,12 +1304,38 @@ function make3D(el, MAP, cb) {
     const cone = (parent, r, h, seg, c, x, y, z, rot) => { const m = new T.Mesh(new T.ConeGeometry(r, h, seg), LAM(c)); m.position.set(x, y, z); m.rotation.y = rot || 0; m.castShadow = true; parent.add(m); return m; };
     const put = (e, n, r, build, k) => { k = k || 1.7; const [x, z] = geoXZ(e, n), g = new T.Group(); g.position.set(x, heightAt(x, z), z); g.scale.setScalar(k); build(g); scene.add(g); LMK.push([x, z, r * k]); };
     const WHITE = 0xf6f2e8, BRICK = 0xb8442f, LAWN = 0xa9cc8f;
-    put(301655, 2770306, 0.25, g => {       // 總統府：紅磚長樓、白色橫帶、中央高塔
-      box(g, 0.4, 0.012, 0.18, LAWN, 0, 0.006, 0); box(g, 0.3, 0.075, 0.085, BRICK, 0, 0.05, 0); box(g, 0.31, 0.012, 0.09, WHITE, 0, 0.032, 0); box(g, 0.31, 0.012, 0.09, WHITE, 0, 0.07, 0);
-      for (const sx of [-0.145, 0.145]) { box(g, 0.05, 0.1, 0.1, BRICK, sx, 0.062, 0); box(g, 0.056, 0.012, 0.106, WHITE, sx, 0.114, 0); }
-      box(g, 0.07, 0.11, 0.1, BRICK, 0, 0.067, 0.004); box(g, 0.076, 0.012, 0.106, WHITE, 0, 0.124, 0.004);
-      box(g, 0.046, 0.2, 0.046, BRICK, 0, 0.22, 0); box(g, 0.052, 0.012, 0.052, WHITE, 0, 0.2, 0); box(g, 0.052, 0.012, 0.052, WHITE, 0, 0.27, 0); box(g, 0.036, 0.04, 0.036, WHITE, 0, 0.34, 0);
-      cone(g, 0.032, 0.05, 4, 0x5f6f68, 0, 0.385, 0, Math.PI / 4); box(g, 0.005, 0.07, 0.005, 0xffffff, 0, 0.44, 0); box(g, 0.034, 0.022, 0.004, 0xd8202a, 0.019, 0.462, 0); });
+    put(301655, 2770306, 0.27, G => {       // 總統府：紅磚配白色橫帶（辰野式）、俯看是「日」字形的三排樓、正面中央凸出的拱廊門廳、兩端角樓的斜屋頂、中央六十公尺高塔。正面朝東，對著凱達格蘭大道
+      const g = new T.Group(); g.rotation.y = Math.PI / 2; G.add(g);
+      const facTex = (cols, rows, arch) => { const c = document.createElement('canvas'); c.width = 64 * cols; c.height = 64 * rows; const x = c.getContext('2d');
+        x.fillStyle = '#b4472f'; x.fillRect(0, 0, c.width, c.height); x.strokeStyle = 'rgba(80,25,15,.25)'; x.lineWidth = 1; for (let y = 4; y < c.height; y += 8) { x.beginPath(); x.moveTo(0, y); x.lineTo(c.width, y); x.stroke(); }
+        for (let r = 0; r < rows; r++) { x.fillStyle = '#f4efe4'; x.fillRect(0, r * 64 + 56, c.width, 8); x.fillRect(0, r * 64 + 26, c.width, 4);
+          for (let k = 0; k < cols; k++) { const wx = k * 64 + 18, wy = r * 64 + 12; x.fillStyle = '#f4efe4'; x.fillRect(wx - 4, wy - 2, 36, 44); x.fillStyle = '#2c3b4c';
+            if (arch || r === rows - 1) { x.beginPath(); x.moveTo(wx, wy + 40); x.lineTo(wx, wy + 14); x.arc(wx + 14, wy + 14, 14, Math.PI, 0); x.lineTo(wx + 28, wy + 40); x.closePath(); x.fill(); } else x.fillRect(wx, wy + 4, 28, 36);
+            x.fillStyle = '#f4efe4'; x.fillRect(wx + 12, wy + 6, 4, 34); } }
+        x.fillStyle = '#f4efe4'; x.fillRect(0, 0, c.width, 6); const t = new T.CanvasTexture(c); t.anisotropy = 4; return t; };
+      const TX = {}, tx = (c, r, a) => TX[c + '_' + r + a] || (TX[c + '_' + r + a] = facTex(c, r, a)), M = c => new T.MeshLambertMaterial({ color: c });
+      const ROOF = M(0x58616b), TRIM = M(0xf4efe4), DOME = M(0x6f8f88);
+      const tbox = (w, h, d, x, y, z, cols, rows, arch) => { const fm = new T.MeshLambertMaterial({ map: tx(cols, rows, arch) }), sm = new T.MeshLambertMaterial({ map: tx(Math.max(1, Math.round(cols * d / w)), rows, arch) }), m = new T.Mesh(new T.BoxGeometry(w, h, d), [sm, sm, TRIM, TRIM, fm, fm]); m.position.set(x, y + h / 2, z); m.castShadow = m.receiveShadow = true; g.add(m); return m; };
+      const roof = (w, d, x, y, z, h) => { const r = new T.Group(); r.position.set(x, y, z); r.scale.set(w / 1.414, 1, d / 1.414); g.add(r); const m = new T.Mesh(new T.CylinderGeometry(0.62, 1, h, 4, 1), ROOF); m.rotation.y = Math.PI / 4; m.position.y = h / 2; m.castShadow = true; r.add(m); const e = new T.Mesh(new T.BoxGeometry(w + 0.006, 0.004, d + 0.006), TRIM); e.position.set(x, y, z); g.add(e); };
+      box(G, 0.48, 0.01, 0.42, 0xa9cc8f, 0.02, 0.005, 0); box(G, 0.1, 0.011, 0.34, 0xd8d2c4, 0.2, 0.0055, 0);       // 前庭草坪與廣場
+      const H = 0.07;
+      tbox(0.34, H, 0.05, 0, 0.01, 0.085, 10, 4); tbox(0.34, H, 0.045, 0, 0.01, -0.09, 10, 4); tbox(0.3, H * 0.92, 0.04, 0, 0.01, 0, 9, 4);       // 前、中、後三排樓（日字形）
+      for (const sx of [-0.15, 0.15]) tbox(0.045, H, 0.22, sx, 0.01, 0, 1, 4);
+      roof(0.34, 0.05, 0, 0.01 + H, 0.085, 0.016); roof(0.34, 0.045, 0, 0.01 + H, -0.09, 0.014); roof(0.3, 0.04, 0, 0.01 + H * 0.92, 0, 0.012); for (const sx of [-0.15, 0.15]) roof(0.045, 0.22, sx, 0.01 + H, 0, 0.014);
+      for (const sx of [-0.155, 0.155]) { tbox(0.06, H + 0.012, 0.065, sx, 0.01, 0.09, 2, 4, 1); roof(0.064, 0.069, sx, 0.022 + H, 0.09, 0.03); const d = new T.Mesh(new T.SphereGeometry(0.009, 10, 8), DOME); d.position.set(sx, 0.022 + H + 0.034, 0.09); g.add(d); }       // 兩端角樓
+      // 正面中央：凸出的門廳，一樓是三道白色拱門的拱廊，上面陽台
+      tbox(0.1, H + 0.02, 0.05, 0, 0.01, 0.115, 3, 4, 1); roof(0.1, 0.05, 0, 0.03 + H, 0.115, 0.02);
+      for (let i = 0; i < 3; i++) { const a = new T.Mesh(new T.CylinderGeometry(0.011, 0.011, 0.004, 14, 1, false, 0, Math.PI), TRIM); a.rotation.x = Math.PI / 2; a.rotation.z = Math.PI; a.position.set(-0.03 + i * 0.03, 0.028, 0.141); g.add(a); const p = new T.Mesh(new T.BoxGeometry(0.02, 0.018, 0.003), M(0x3a2a22)); p.position.set(-0.03 + i * 0.03, 0.019, 0.1415); g.add(p); }
+      box(g, 0.104, 0.004, 0.012, 0xf4efe4, 0, 0.034, 0.146);
+      // 中央高塔：方形磚造塔身、白色石帶，上段四面拱窗，頂端小亭和尖頂、旗桿
+      tbox(0.05, 0.16, 0.05, 0, 0.01 + H, 0.1, 1, 5, 1); box(g, 0.056, 0.006, 0.056, 0xf4efe4, 0, 0.01 + H + 0.163, 0.1);
+      tbox(0.04, 0.05, 0.04, 0, 0.01 + H + 0.166, 0.1, 1, 1, 1); box(g, 0.046, 0.006, 0.046, 0xf4efe4, 0, 0.01 + H + 0.219, 0.1);
+      for (const [dx, dz] of [[-0.018, -0.018], [0.018, -0.018], [-0.018, 0.018], [0.018, 0.018]]) box(g, 0.006, 0.026, 0.006, 0xf4efe4, dx, 0.01 + H + 0.235, 0.1 + dz);
+      box(g, 0.03, 0.026, 0.03, 0xb4472f, 0, 0.01 + H + 0.235, 0.1); const cap = new T.Mesh(new T.ConeGeometry(0.03, 0.04, 4), ROOF); cap.rotation.y = Math.PI / 4; cap.position.set(0, 0.01 + H + 0.268, 0.1); cap.castShadow = true; g.add(cap);
+      const sp = new T.Mesh(new T.SphereGeometry(0.006, 10, 8), DOME); sp.position.set(0, 0.01 + H + 0.29, 0.1); g.add(sp);
+      box(g, 0.003, 0.05, 0.003, 0xffffff, 0, 0.01 + H + 0.32, 0.1);
+      // 前庭兩側的行道樹
+      for (let i = 0; i < 5; i++) for (const sz of [-0.2, 0.2]) { const t = new T.Mesh(new T.IcosahedronGeometry(0.018, 0), M(0x4f8a3e)); t.position.set(0.1 + i * 0.045, 0.026, sz); t.castShadow = true; G.add(t); } });
     put(302666, 2769711, 0.27, g => {       // 中正紀念堂：白色堂體、藍色八角屋頂，前面一座牌樓
       box(g, 0.42, 0.012, 0.36, LAWN, 0, 0.006, 0.03); box(g, 0.25, 0.03, 0.25, WHITE, 0, 0.027, 0); box(g, 0.21, 0.03, 0.21, WHITE, 0, 0.057, 0); box(g, 0.06, 0.05, 0.08, 0xe6e0d2, 0, 0.03, 0.15);
       box(g, 0.15, 0.15, 0.15, 0xfbf9f3, 0, 0.147, 0); box(g, 0.045, 0.09, 0.006, 0x8a2a22, 0, 0.118, 0.077); cone(g, 0.14, 0.12, 8, 0x2350a8, 0, 0.282, 0, Math.PI / 8); cone(g, 0.022, 0.045, 8, 0xe0a030, 0, 0.355, 0);
@@ -2631,7 +2657,16 @@ function make3D(el, MAP, cb) {
   if (root.ResizeObserver) new ResizeObserver(resize).observe(el); root.addEventListener('resize', resize);
   // 貼圖：自然色地形 + 目前的格線、箭頭、標記
   const base = new Image(); let baseOk = false, ovImg = null, seq = 0;
-  function paint() { if (skin === 'tac') { if (!tacCv) tacCv = tacBase(); cx.drawImage(tacCv, 0, 0, TC, TC); } else if (baseOk) cx.drawImage(base, 0, 0, TC, TC); campDecal.m.visible = skin !== 'tac'; campDecal.update(ovImg); if (ovImg) cx.drawImage(ovImg, OV.x, OV.y, OV.w, OV.h); tex.needsUpdate = true; render(); }
+  // 戰場外的陸地也畫上淡淡的六角格，跟戰場的格子接在一起（只是畫面，部隊開不進去）
+  let outGrid = null; const outerGrid = () => { if (outGrid) return outGrid; const c = document.createElement('canvas'); c.width = c.height = TC; const g = c.getContext('2d'), HX = MAP.hexW / 100, HS = MAP.hexS / 100, IN = new Set(MAP.hexes.map(h => h.c + ',' + h.r)), px = (x, z) => [(x - X0) / SP * TC, (z - Z0) / SP * TC];
+    g.lineWidth = 2.2; g.lineJoin = 'round';
+    for (let r = Math.floor((Z0 - 0.554) / (1.5 * HS)) - 1; r <= Math.ceil((Z0 + SP) / (1.5 * HS)); r++) for (let cc = Math.floor(X0 / HX) - 2; cc <= Math.ceil((X0 + SP) / HX); cc++) {
+      if (IN.has(cc + ',' + r)) continue; const x = (cc + 0.5 + 0.5 * (r & 1)) * HX, z = HS + r * 1.5 * HS, ed = Math.min(x - X0, z - Z0, X0 + SP - x, Z0 + SP - z); if (ed < 1.0) continue;
+      let wn = 0; for (let k = 0; k < 7; k++) { const a = k * Math.PI / 3; if (wetS(x + (k < 6 ? Math.cos(a) * HS * 0.6 : 0), z + (k < 6 ? Math.sin(a) * HS * 0.6 : 0))) wn++; } if (wn >= 4) continue;
+      g.strokeStyle = 'rgba(255,255,255,' + (0.32 * Math.min(1, (ed - 1.0) / 1.2)).toFixed(3) + ')'; g.beginPath();
+      for (let k = 0; k <= 6; k++) { const a = Math.PI / 6 + k * Math.PI / 3, [u, v] = px(x + Math.cos(a) * HS, z + Math.sin(a) * HS); k ? g.lineTo(u, v) : g.moveTo(u, v); } g.stroke(); }
+    return outGrid = c; };
+  function paint() { if (skin === 'tac') { if (!tacCv) tacCv = tacBase(); cx.drawImage(tacCv, 0, 0, TC, TC); } else if (baseOk) cx.drawImage(base, 0, 0, TC, TC); cx.drawImage(outerGrid(), 0, 0); campDecal.m.visible = skin !== 'tac'; campDecal.update(ovImg); if (ovImg) cx.drawImage(ovImg, OV.x, OV.y, OV.w, OV.h); tex.needsUpdate = true; render(); }
   // ---------- 第二種畫面：戰術圖台。靛藍色的陸地、寶藍色的海、黃色等高線、白色樓房與格線，顏色對比拉開，一眼分得出海、陸、城鎮、道路 ----------
   let skin = 'game', tacCv = null;
   const TACBG = 0x0c1436;
