@@ -115,6 +115,44 @@ PAL = np.array([(188, 180, 164), (172, 168, 158), (196, 186, 166), (160, 164, 16
 cityc = PAL[np.minimum((blocks*len(PAL)).astype(int), len(PAL)-1)]
 cityc = cityc*(1-street[..., None]) + np.array([100, 102, 104], np.float32)*street[..., None]
 td = up(tdens)[..., None]; td = np.clip(td*1.25, 0, 1)
+# ---------- 綠地的細節：平地切成一塊一塊的農田（顏色各不同，田埂較深、農路較淺），山坡上有樹冠的斑駁 ----------
+FARMP = np.array([(122, 158, 80), (146, 170, 92), (172, 172, 102), (150, 128, 88), (104, 142, 70), (188, 182, 118), (132, 166, 110), (160, 150, 96)], np.float32)
+PADDY = np.array([(110, 150, 104), (96, 140, 116), (130, 164, 96), (120, 158, 120)], np.float32)
+fpar = np.zeros((H, H), np.float32); fedge = np.zeros((H, H), np.float32); flane = np.zeros((H, H), np.float32)
+for i, ang in enumerate((14, -27, 41, 3)):
+    a = math.radians(ang); u = mx*math.cos(a)+my*math.sin(a); v = -mx*math.sin(a)+my*math.cos(a); su, sv = (58, 72, 64, 52)[i], (88, 76, 104, 96)[i]
+    iu = np.floor(u/su); iv = np.floor(v/sv); fu = (u/su) % 1; fv = (v/sv) % 1
+    hsh = np.modf(np.abs(np.sin(iu*91.7+iv*203.3+i*7.0))*43758.5453)[0] % 1
+    m = (zone >= i/4) & (zone < (i+1)/4+1e-6); fpar[m] = hsh[m]
+    fedge[m] = ((fu < 0.06) | (fv < 0.05))[m]; flane[m] = (((iu % 4 == 0) & (fu < 0.09)) | ((iv % 3 == 0) & (fv < 0.07)))[m]
+fieldc = FARMP[np.minimum((fpar*len(FARMP)).astype(int), len(FARMP)-1)]
+paddyc = PADDY[np.minimum((fpar*len(PADDY)).astype(int), len(PADDY)-1)]
+farmU = up(farm.astype(np.float32))[..., None]
+fieldc = fieldc*(1-farmU) + paddyc*farmU
+fieldc = fieldc*(1-0.35*fedge[..., None]) + np.array([92, 110, 66], np.float32)*0.35*fedge[..., None]
+fieldc = np.where(flane[..., None] > 0, np.array([200, 190, 152], np.float32), fieldc)
+lowflat = up((flat3 & ~fwater & ~park & (FZ < 40)).astype(np.float32))
+keep = np.clip(up(gaussian_filter(rng.normal(size=G.shape), 6))*3+0.6, 0, 1)          # 有些平地維持草地、雜木林，不是全部都切成田
+fw_ = (lowflat*keep)[..., None]*(1-td)
+landU = landU*(1-fw_*0.85) + fieldc*fw_*0.85
+# 台北港的填海新生地：水泥地與一排排貨櫃場，不是農田
+dsea_ = distance_transform_edt(~fsea)*RES
+portm = up(gaussian_filter(((CE < 290600) & (CN > 2779800) & (FZ < 9) & (dsea_ < 1500) & ~fwater).astype(float), 1.2))[..., None]
+bi, bj = np.floor(mx/140), np.floor(my/70); bh = np.modf(np.abs(np.sin(bi*12.9898+bj*78.233))*43758.5453)[0] % 1
+fu_, fv_ = (mx/140) % 1, (my/70) % 1; road_ = (fu_ < 0.1) | (fv_ < 0.14)
+row = np.floor(fv_*5); cc = np.modf(np.abs(np.sin(np.floor(mx/40)*3.1+row*7.7+bi))*917.3)[0] % 1
+CONT = np.array([(168, 112, 100), (118, 140, 166), (184, 168, 120), (120, 150, 126), (200, 200, 196)], np.float32)
+contc = np.where(((bh < 0.35) & ((fv_*5 % 1) > 0.25))[..., None], CONT[np.minimum((cc*5).astype(int), 4)], np.array([182, 182, 176], np.float32))
+contc = np.where(road_[..., None], np.array([118, 120, 122], np.float32), contc)
+landU = landU*(1-portm) + contc*portm
+slope = up(np.clip((fsl-0.2)*2, 0, 1)*(~fwater) + np.clip((FZ-40)/80, 0, 1)*(~fwater))
+slope = np.clip(slope, 0, 1)[..., None]*(1-td)
+crown = gaussian_filter(rng.normal(size=(H, H)).astype(np.float32), 1.1); crown /= np.abs(crown).max()
+patch = gaussian_filter(rng.normal(size=(H, H)).astype(np.float32), 7); patch /= np.abs(patch).max()
+decid = np.array([118, 146, 70], np.float32); conif = np.array([34, 70, 44], np.float32)
+landU = landU*(1-slope*0.45*np.clip(patch[..., None]*1.4, 0, 1)) + decid*slope*0.45*np.clip(patch[..., None]*1.4, 0, 1)
+landU = landU*(1-slope*0.35*np.clip(-patch[..., None]*1.4, 0, 1)) + conif*slope*0.35*np.clip(-patch[..., None]*1.4, 0, 1)
+landU = landU*(1+slope*0.28*crown[..., None])
 tex = landU*(1-td) + cityc*td
 hsU = up(fhs)[..., None]; n1U = up(n1)[..., None]
 tex = tex*(0.66+0.58*hsU) + n1U*6
@@ -124,7 +162,7 @@ wat = mixc((30, 78, 122), (70, 138, 160), np.clip(dsea*2.2, 0, 1)) + n1U*3
 bank = np.clip(up(gaussian_filter(fwater.astype(float), 1.2))*2-0.2, 0, 1)[..., None]       # 岸邊柔一點
 tex = np.where(fwU[..., None], wat, tex*(1-bank*0.35) + wat*bank*0.35)
 HAZE = np.array([207, 219, 226.])
-edge = np.minimum.reduce([fx, fy, FE-1-fx, FN-1-fy]).astype(float)*RES; fade = np.clip(edge/4200, 0, 1); fade = fade*fade*(3-2*fade)
+edge = np.minimum.reduce([fx, fy, FE-1-fx, FN-1-fy]).astype(float)*RES; fade = np.clip(edge/600, 0, 1); fade = fade*fade*(3-2*fade)
 tex = HAZE + (tex-HAZE)*up(fade)[..., None]
 im = Image.fromarray(np.clip(tex, 0, 255).astype(np.uint8)[::-1])
 
