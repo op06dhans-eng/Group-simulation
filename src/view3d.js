@@ -92,7 +92,9 @@ function make3D(el, MAP, cb) {
   const BGM = [];
   const SHIPM = new T.MeshLambertMaterial({ vertexColors: true });       // 外海的船共用的材質（顏色存在頂點上）
   const box = (parent, w, h, d, c, x, y, z) => { const m = new T.Mesh(BOX, LAM(c)); m.scale.set(w, h, d); m.position.set(x, y, z); m.castShadow = true; parent.add(m); return m; };
-  function merged(list) {          // 把很多上了色的方塊合成一個物件，畫起來才快
+  let onRoad = null; const BLD = [];       // onRoad：道路占用格網（道路全部定案後才建立）；BLD：實際擺上去的樓房，給檢查程式用
+  function merged(list, filt) {          // 把很多上了色的方塊合成一個物件，畫起來才快；filt 不是 false 時，壓到路面的方塊一律不放
+    if (filt !== false && onRoad) list = list.filter(e => { if (e.keep) return true; const rr = Math.min(e[0], e[2]) * 0.42; if (onRoad(e[4], e[6], rr)) return false; if (e[1] > 0.012) BLD.push([e[4], e[6], rr]); return true; });
     const P = [], N = [], C = [], U = [], col = new T.Color(), src = BOX.toNonIndexed(), p = src.attributes.position.array, n = src.attributes.normal.array, uv = src.attributes.uv.array;
     for (const [w, h, d, c, x, y, z, win] of list) {       // 第八個值是 1 的才是有窗戶的樓房；其他（橋墩、貨櫃、屋頂）整面素色
       col.set(c);
@@ -204,6 +206,28 @@ function make3D(el, MAP, cb) {
     // 遊戲本身的公路在戰場外的那一端，也接一段造景道路出去
     R0b.forEach(r => { for (const end of [0, 1]) { const P = r.P, a = end ? P[P.length - 1] : P[0], b = end ? P[P.length - 2] : P[1]; if (field(a[0], a[1]) || edgeD(a[0], a[1]) < 0.3) continue; const S = { name: '延伸', kind: 'city', P: [b.slice(), a.slice()] }; XR.push(S); ALL.push(S); fix(S, ALL.length - 1, true); if (S.P.length === 2) { XR.pop(); ALL.pop(); } else S.P.shift(); } });
   }
+  // 道路網：遊戲公路加上所有造景道路，路口的端點接到另一條路的路邊（同步算好，擺樓房和鋪路面都用同一份）
+  const RWD = { six: 0.3, rd: 0.165, city: 0.13, lk: 0.14, st: 0.075 }; let NET = null;
+  const roadNet = () => { if (NET) return NET;
+    const ALL = (MAP.roadlines || []).map((r, i) => ({ kind: i === 0 || i === 3 ? 'six' : 'rd', gan: i === 0, P: (i === 1 ? R2S : r.pts.map(p => [p[0] / 100, p[1] / 100])).map(p => p.slice()) })).concat(XR.map(x => ({ kind: x.kind, P: x.P.map(p => p.slice()) })));
+    const WD = RWD, JN = [];
+    // 路口：一條路的端點靠近另一條路，就把端點接到那條路的中線上，再鋪一塊路口的柏油
+    const projOn = (P, q) => { let bd = 1e9, best = null; for (let i = 0; i < P.length - 1; i++) { const a = P[i], b = P[i + 1], vx = b[0] - a[0], vz = b[1] - a[1], L2 = vx * vx + vz * vz || 1, t = Math.max(0, Math.min(1, ((q[0] - a[0]) * vx + (q[1] - a[1]) * vz) / L2)), x = a[0] + vx * t, z = a[1] + vz * t, d = Math.hypot(x - q[0], z - q[1]); if (d < bd) { bd = d; best = [x, z]; } } return [bd, best]; };
+    ALL.forEach((A, ai) => { for (const end of [0, 1]) { const q = end ? A.P[A.P.length - 1] : A.P[0]; let bd = 0.4, best = null, bk = null;
+      let BB = null; ALL.forEach((B, bi) => { if (bi === ai) return; const [d, pt] = projOn(B.P, q); if (d < bd) { bd = d; best = pt; bk = B.kind; BB = B; } });
+      if (!best) continue; while (A.P.length > 3 && projOn(BB.P, A.P[end ? A.P.length - 2 : 1])[0] < WD[bk] / 2 + 0.02) A.P.splice(end ? A.P.length - 2 : 1, 1);       // 壓在主線路面上的點先拿掉
+      const nb = A.P[end ? A.P.length - 2 : 1], vx = nb[0] - best[0], vz = nb[1] - best[1], vl = Math.hypot(vx, vz) || 1, off = WD[bk] / 2 - 0.004;       // 接到另一條路的路邊為止，不壓到它的路面
+      const tip = [best[0] + vx / vl * off, best[1] + vz / vl * off]; if (Math.hypot(tip[0] - q[0], tip[1] - q[1]) > 0.004) { if (bd < off) { if (end) A.P[A.P.length - 1] = tip; else A.P[0] = tip; } else if (end) A.P.push(tip); else A.P.unshift(tip); }
+      JN.push([best[0], best[1], Math.min(WD[A.kind], WD[bk])]); } });
+    return NET = { ALL, JN }; };
+  { const RW = { six: 0.15, rd: 0.0825, city: 0.065, lk: 0.07, st: 0.0375 }, RG = new Map(), C = 0.1, add = (x, z, r) => { const k = Math.floor(x / C) + ',' + Math.floor(z / C); let a = RG.get(k); if (!a) RG.set(k, a = []); a.push([x, z, r]); };
+    const addLine = (P, r) => { for (let i = 0; i < P.length - 1; i++) { const a = P[i], b = P[i + 1], n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 0.02)); for (let k = 0; k <= n; k++) add(a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n, r); } };
+    for (const r of roadNet().ALL) addLine(r.P, RWD[r.kind] / 2);
+    for (const m of MRT) addLine(m.P.map(p => [p[0], p[2]]), 0.04);
+    for (const r of XR) for (const q of [r.P[0], r.P[r.P.length - 1]]) add(q[0], q[1], 0.13); (MAP.roadlines || []).forEach(r => { for (const q of [r.pts[0], r.pts[r.pts.length - 1]]) add(q[0] / 100, q[1] / 100, 0.13); });       // 路口：道路接到別條路時會再往前補一小段，路端周圍也留空
+    onRoad = (x, z, rr) => { const i0 = Math.floor((x - 0.2 - rr) / C), i1 = Math.floor((x + 0.2 + rr) / C), j0 = Math.floor((z - 0.2 - rr) / C), j1 = Math.floor((z + 0.2 + rr) / C);
+      for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) { const a = RG.get(i + ',' + j); if (a) for (const q of a) { const d = q[2] + rr; if (Math.abs(q[0] - x) < d && Math.abs(q[1] - z) < d && Math.hypot(q[0] - x, q[1] - z) < d) return true; } } return false; };
+    root.__chk = { BLD, onRoad }; }
   const XRP = []; for (const r of XR) for (let i = 0; i < r.P.length - 1; i++) { const a = r.P[i], b = r.P[i + 1], n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 0.05)); for (let k = 0; k < n; k++) XRP.push([a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n, r.kind === 'city' ? 0.075 : r.kind === 'st' ? 0.045 : 0.08]); }
   for (const p of XRP) CLR.push(p);
   // 城鎮：每個市區格一圈高高低低的樓房，中間留空給部隊站
@@ -228,22 +252,26 @@ function make3D(el, MAP, cb) {
         else { L.push([w * 1.05, 0.012, d * 1.05, ROOF[Math.floor(rnd(0, ROOF.length))], bx, y + hh + 0.006, bz]); if (i % 3 === 0) L.push([w * 0.3, 0.025, d * 0.3, '#8f979e', bx - w * 0.2, y + hh + 0.024, bz + d * 0.15]); }       // 一般樓房：不同顏色的屋頂，有些有水塔
       }
     }
+    const nPort = L.length;
     // 台北港：貨櫃、碼頭和兩座起重機
     const [px, pz] = hexXZ(MAP.sites['台北港'].join(',')), py = heightAt(px, pz) + 0.005, CC = ['#c8503c', '#2f6fb0', '#e0a030', '#3c8c5a', '#d9d9d9'];
     L.push([0.8, 0.02, 0.62, '#b9bcc0', px, py + 0.01, pz]);
     for (let r = 0; r < 4; r++) for (let c = 0; c < 6; c++) { if (Math.abs(c - 2.5) < 1 && Math.abs(r - 1.5) < 1) continue; const n = 1 + Math.floor(rnd(0, 3)); for (let s = 0; s < n; s++) L.push([0.1, 0.045, 0.05, CC[Math.floor(rnd(0, CC.length))], px - 0.31 + c * 0.125, py + 0.045 + s * 0.047, pz - 0.2 + r * 0.13]); }
     for (const dz of [-0.33, 0.33]) { L.push([0.03, 0.36, 0.03, '#c8503c', px - 0.2, py + 0.18, pz + dz], [0.03, 0.36, 0.03, '#c8503c', px + 0.02, py + 0.18, pz + dz], [0.5, 0.03, 0.04, '#c8503c', px - 0.2, py + 0.36, pz + dz], [0.05, 0.05, 0.06, '#f2efe8', px - 0.1, py + 0.4, pz + dz]); }
+    for (let i = nPort; i < L.length; i++) L[i].keep = 1;
     // 開闊地上的零星聚落（淡水河左岸沿台15線的龍形、頂寮、五股一帶）：只有幾間矮房子，純風景，規則上仍是開闊地
     const VP = ['#e6dfd2', '#d9cdb8', '#cfc6b8', '#c98f80', '#b9c2c9', '#e0d6c2'];
     for (const [c, r] of (hm.villages || [])) { const [x, z] = hexXZ(c + ',' + r); let n = 0;
       for (let i = 0; i < 60 && n < 11; i++) { const a = rnd(0, Math.PI * 2), rr = rnd(0.24, 0.45), bx = x + Math.cos(a) * rr, bz = z + Math.sin(a) * rr * 0.92, y = heightAt(bx, bz); if (y < 0.006 || y > 0.1) continue;
         const w = rnd(0.045, 0.08), d = rnd(0.045, 0.08), hh = rnd(0.035, 0.075); L.push([w, hh, d, VP[Math.floor(rnd(0, VP.length))], bx, y + hh / 2, bz, 1], [w * 1.1, 0.012, d * 1.1, ROOF[Math.floor(rnd(0, 3))], bx, y + hh + 0.006, bz]); n++; } }
     // 盆地裡跨河的橋：白色的細橋面加幾根橋墩
+    const nLm = L.length;
     // 地標：圓山大飯店（紅柱金瓦）、台北車站前的高樓
     { const [x, z] = geoXZ(303081, 2774576), y = heightAt(x, z);
       L.push([0.2, 0.02, 0.11, '#d8d2c4', x, y + 0.01, z], [0.17, 0.1, 0.085, '#b5352b', x, y + 0.07, z], [0.2, 0.016, 0.11, '#e2a52e', x, y + 0.128, z], [0.13, 0.04, 0.06, '#b5352b', x, y + 0.156, z], [0.17, 0.018, 0.09, '#e2a52e', x, y + 0.185, z], [0.08, 0.02, 0.04, '#e2a52e', x, y + 0.204, z]); }
     { const [x, z] = geoXZ(302166, 2771172), y = heightAt(x, z);
       L.push([0.12, 0.035, 0.09, '#c9c2b6', x, y + 0.018, z + 0.1], [0.13, 0.01, 0.1, '#b9785e', x, y + 0.04, z + 0.1], [0.05, 0.34, 0.05, '#cdb9a4', x - 0.02, y + 0.17, z - 0.05], [0.03, 0.05, 0.03, '#b7a48f', x - 0.02, y + 0.365, z - 0.05], [0.055, 0.22, 0.055, '#9fb3c4', x + 0.09, y + 0.11, z - 0.02], [0.05, 0.18, 0.05, '#d9d3c7', x - 0.11, y + 0.09, z + 0.0]); }
+    for (let i = nLm; i < L.length; i++) L[i].keep = 1;
     scene.add(merged(L));
   }
   // 可愛風的小地標：比實際大好幾倍、顏色鮮明的積木造型，讓人一眼認得出台北市區
@@ -305,11 +333,12 @@ function make3D(el, MAP, cb) {
     for (let j = 0; j < U.h; j++) for (let i = 0; i < U.w; i++) {
       const d = ub.charCodeAt(j * U.w + i) / 255; if (d < 0.3) continue;
       for (let rep = 0; rep < 4; rep++) { if (rnd(0, 1) > d * (0.95 - rep * 0.17)) continue;
-      const x = X0 + (i + rnd(0.15, 0.85)) * cell, z = Z0 + (j + rnd(0.15, 0.85)) * cell; if (LMK.some(m => Math.hypot(x - m[0], z - m[1]) < m[2])) continue; let tall = 0; for (const c of cores) tall += c[3] * Math.exp(-((x - c[0]) * (x - c[0]) + (z - c[1]) * (z - c[1])) / (c[2] * c[2]));
+      const x = X0 + (i + rnd(0.15, 0.85)) * cell, z = Z0 + (j + rnd(0.15, 0.85)) * cell; if (LMK.some(m => Math.hypot(x - m[0], z - m[1]) < m[2]) || onRoad(x, z, 0.03)) continue; let tall = 0; for (const c of cores) tall += c[3] * Math.exp(-((x - c[0]) * (x - c[0]) + (z - c[1]) * (z - c[1])) / (c[2] * c[2]));
       const hh = (rnd(0, 1) < 0.07 ? rnd(0.07, 0.13) : rnd(0.02, 0.055)) + (rnd(0, 1) < tall * 0.4 ? rnd(0.04, 0.12) * tall : 0);
       if (rnd(0, 1) < 0.025) { for (let t = 0; t < 4; t++) ptree.push([x + rnd(-0.04, 0.04), z + rnd(-0.04, 0.04), rnd(0.7, 1.1)]); continue; }       // 巷弄裡的小公園
       const bw = rnd(0.03, 0.062), bd = rnd(0.03, 0.062), ry = rnd(0, 0.5), y0 = heightAt(x, z) + hh, gy = heightAt(x, z), fx = Math.sin(ry) * bd / 2, fz = Math.cos(ry) * bd / 2;
       const tallB = hh > 0.09, glass = tallB && rnd(0, 1) < 0.45;
+      if (onRoad(x, z, Math.max(bw, bd) * 0.5)) continue; BLD.push([x, z, Math.max(bw, bd) * 0.45]);
       items.push([bw, hh, bd, x, gy + hh / 2, z, ry, glass ? GLASS[Math.floor(rnd(0, 4))] : BC[Math.floor(rnd(0, BC.length))]]);
       if (tallB && rnd(0, 1) < 0.55) items.push([bw * 1.45, 0.024, bd * 1.45, x, gy + 0.012, z, ry, BC[Math.floor(rnd(0, BC.length))]]);       // 大樓底下的裙樓
       if (tallB && rnd(0, 1) < 0.4) top.push([bw * 0.62, 0.016, bd * 0.62, x, y0 + 0.008, z, ry, 0xb8bec4]);       // 樓頂的機房、造型頂
@@ -343,7 +372,7 @@ function make3D(el, MAP, cb) {
     const UB = hm.urb ? atob(hm.urb.data) : null, urbAt = (x, z) => { if (!UB) return 0; const i = Math.floor((x - X0) / SP * hm.urb.w), j = Math.floor((z - Z0) / SP * hm.urb.h); return i < 0 || j < 0 || i >= hm.urb.w || j >= hm.urb.h ? 0 : UB.charCodeAt(j * hm.urb.w + i) / 255; };       // 背景市區裡不種樹
     const TW = MAP.hexes.filter(h => h.t === 'town' || h.t === 'city' || h.t === 'port').map(h => hexXZ(h.c + ',' + h.r)), townAt = (x, z) => TW.some(t => Math.hypot(t[0] - x, t[1] - z) < 0.5);
     while (n < N && guard++ < 40000) {
-      const x = rnd(-2, W + 3.5), z = rnd(-2.5, D + 3), y = heightAt(x, z); if (y < 0.07 || rnd(0, 1) > Math.min(1, y * 2.2) || townAt(x, z) || campE(x, z) < 1.5 || urbAt(x, z) > 0.3) continue;
+      const x = rnd(-2, W + 3.5), z = rnd(-2.5, D + 3), y = heightAt(x, z); if (y < 0.07 || rnd(0, 1) > Math.min(1, y * 2.2) || townAt(x, z) || campE(x, z) < 1.5 || urbAt(x, z) > 0.3 || onRoad(x, z, 0.02)) continue;
       const k = rnd(0.7, 1.5); p.set(x, y + 0.055 * k, z); s.set(k, k, k); m4.compose(p, q, s); im.setMatrixAt(n++, m4);
     }
     im.count = n; im.userData.tree = 1; scene.add(im);
@@ -356,7 +385,7 @@ function make3D(el, MAP, cb) {
     const HCN = MAP.hexes.map(h => hexXZ(h.c + ',' + h.r)), GC = [0x5f9a46, 0x6fa84e, 0x4f8a3e, 0x7fb455, 0x8a9e3e, 0x3f7a3a];
     while (n < N && guard++ < 90000) {
       const x = rnd(-2, W + 3.5), z = rnd(-2.5, D + 3), y = heightAt(x, z); if (y < 0.0045) continue; const u = urbAt(x, z);
-      if (u > 0.3 && rnd(0, 1) > 0.06) continue; if (riverSide(x, z, 0.02)) continue; if (y > 0.07 && rnd(0, 1) > 0.25) continue;
+      if (u > 0.3 && rnd(0, 1) > 0.06) continue; if (riverSide(x, z, 0.02) || onRoad(x, z, 0.02)) continue; if (y > 0.07 && rnd(0, 1) > 0.25) continue;
       if (RP.some(r => Math.abs(r[0] - x) < 0.11 && Math.abs(r[1] - z) < 0.11)) continue; if (HCN.some(h => Math.hypot(h[0] - x, h[1] - z) < 0.2)) continue;
       const k = rnd(0.6, 1.25); p.set(x, y + 0.028 * k, z); s2.set(k, k * rnd(0.8, 1.05), k); q.setFromEuler(new T.Euler(0, rnd(0, 6), 0)); m4.compose(p, q, s2); im.setMatrixAt(n, m4); im.setColorAt(n, col.set(GC[Math.floor(rnd(0, GC.length))])); n++;
     }
@@ -484,30 +513,30 @@ function make3D(el, MAP, cb) {
     const t = new T.CanvasTexture(c); t.wrapT = T.RepeatWrapping; t.anisotropy = renderer.capabilities.getMaxAnisotropy(); return (roadTexC[key] = t); };
   const zebraTex = (() => { const c = document.createElement('canvas'); c.width = 128; c.height = 32; const g = c.getContext('2d'); g.fillStyle = '#f3f3ee'; for (let x = 18; x < 110; x += 12) g.fillRect(x, 3, 7, 26); return new T.CanvasTexture(c); })();
   function buildRoads(wet) {
-    const FUR = [], ZB = [], ZU = [], ZI = [], GAN = [], CARP = [], BRL = []; let sigN = 0, lampN = 0, busN = 0;
+    const FUR = [], ZB = [], ZU = [], ZI = [], GAN = [], CARP = [], BRL = [], RDS = []; root.__rds = RDS; let ri0 = 0; let sigN = 0, lampN = 0, busN = 0;
     const HC = MAP.hexes.map(h => [(h.c + 0.5 + 0.5 * (h.r & 1)) * 0.96, 0.554 + h.r * 0.831, h]), hexAt = (x, z) => { let best = null, bd = 1e9; for (const [hx, hz, h] of HC) { const d = (hx - x) * (hx - x) + (hz - z) * (hz - z); if (d < bd) { bd = d; best = h; } } return bd < 0.5 ? best : null; };
     const tn = MAP.tunnel, inTunnel = (x, z) => tn && x * 100 > Math.min(tn.a[0], tn.b[0]) && x * 100 < Math.max(tn.a[0], tn.b[0]) && Math.abs(z * 100 - tn.a[1]) < 14;
-    const ALL = (MAP.roadlines || []).map((r, i) => ({ kind: i === 0 || i === 3 ? 'six' : 'rd', gan: i === 0, P: (i === 1 ? R2S : r.pts.map(p => [p[0] / 100, p[1] / 100])).map(p => p.slice()) })).concat(XR.map(x => ({ kind: x.kind, P: x.P.map(p => p.slice()) })));
-    const WD = { six: 0.3, rd: 0.165, city: 0.13, lk: 0.14, st: 0.075 }, JN = [];
-    // 路口：一條路的端點靠近另一條路，就把端點接到那條路的中線上，再鋪一塊路口的柏油
-    const projOn = (P, q) => { let bd = 1e9, best = null; for (let i = 0; i < P.length - 1; i++) { const a = P[i], b = P[i + 1], vx = b[0] - a[0], vz = b[1] - a[1], L2 = vx * vx + vz * vz || 1, t = Math.max(0, Math.min(1, ((q[0] - a[0]) * vx + (q[1] - a[1]) * vz) / L2)), x = a[0] + vx * t, z = a[1] + vz * t, d = Math.hypot(x - q[0], z - q[1]); if (d < bd) { bd = d; best = [x, z]; } } return [bd, best]; };
-    ALL.forEach((A, ai) => { for (const end of [0, 1]) { const q = end ? A.P[A.P.length - 1] : A.P[0]; let bd = 0.4, best = null, bk = null;
-      let BB = null; ALL.forEach((B, bi) => { if (bi === ai) return; const [d, pt] = projOn(B.P, q); if (d < bd) { bd = d; best = pt; bk = B.kind; BB = B; } });
-      if (!best) continue; while (A.P.length > 3 && projOn(BB.P, A.P[end ? A.P.length - 2 : 1])[0] < WD[bk] / 2 + 0.02) A.P.splice(end ? A.P.length - 2 : 1, 1);       // 壓在主線路面上的點先拿掉
-      const nb = A.P[end ? A.P.length - 2 : 1], vx = nb[0] - best[0], vz = nb[1] - best[1], vl = Math.hypot(vx, vz) || 1, off = WD[bk] / 2 - 0.004;       // 接到另一條路的路邊為止，不壓到它的路面
-      const tip = [best[0] + vx / vl * off, best[1] + vz / vl * off]; if (Math.hypot(tip[0] - q[0], tip[1] - q[1]) > 0.004) { if (bd < off) { if (end) A.P[A.P.length - 1] = tip; else A.P[0] = tip; } else if (end) A.P.push(tip); else A.P.unshift(tip); }
-      JN.push([best[0], best[1], Math.min(WD[A.kind], WD[bk])]); } });
-    for (const r of ALL) {
-      const kind = r.kind, exp = kind === 'six', wd = WD[kind], P = r.P, S = [];
+    const { ALL, JN } = roadNet(), WD = RWD;
+    // 第一遍：每條路的取樣點、哪裡是水、哪裡架橋、路面高度
+    for (const r of ALL) { const kind = r.kind, wd = WD[kind], P = r.P, S = [];
       for (let i = 0; i < P.length - 1; i++) { const [ax, az] = P[i], [bx, bz] = P[i + 1], n = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / 0.035)); for (let j = 0; j < n; j++) S.push([ax + (bx - ax) * j / n, az + (bz - az) * j / n]); }
       S.push(P[P.length - 1]);
       // 跨河的地方：一般道路直接接成橋（橋面抬高、兩頭緩坡上橋），遊戲本身的公路另有專門的大橋模型，照舊在水面斷開
       const W8 = S.map(p => wet(p[0], p[1])), BR = S.map(() => false);
-      if (kind !== 'six' && kind !== 'rd') { let i = 0; while (i < S.length) { if (!W8[i]) { i++; continue; } let j = i; while (j < S.length && W8[j]) j++; if (i > 0 && j < S.length && (j - i) * 0.035 < 1.6) for (let k = i; k < j; k++) BR[k] = true; i = j; } }
+      if (kind !== 'six' && kind !== 'rd') { let i = 0; while (i < S.length) { if (!W8[i]) { i++; continue; } let j = i; while (j < S.length && W8[j]) j++; if ((j - i) * 0.035 < 0.14) { for (let k = i; k < j; k++) W8[k] = false; } else if (i > 0 && j < S.length && (j - i) * 0.035 < 1.6) for (let k = i; k < j; k++) BR[k] = true; i = j; } }
       const Y = S.map((p, i) => { const a = S[Math.max(0, i - 1)], b = S[Math.min(S.length - 1, i + 1)]; let tx = b[0] - a[0], tz = b[1] - a[1]; const L = Math.hypot(tx, tz) || 1; tx /= L; tz /= L;
         return Math.max(heightAt(p[0] - tz * wd / 2, p[1] + tx * wd / 2), heightAt(p[0] + tz * wd / 2, p[1] - tx * wd / 2), heightAt(p[0], p[1])) + 0.008; });
       { let i = 0; while (i < S.length) { if (!BR[i]) { i++; continue; } let j = i; while (j < S.length && BR[j]) j++; const H = Math.max(Y[i - 1], Y[j] || 0) + 0.02, R = 5;
           for (let k = i; k < j; k++) Y[k] = H; for (let k = 1; k <= R; k++) { const t = 1 - k / (R + 1), sm = t * t * (3 - 2 * t); if (i - k >= 0 && !BR[i - k]) Y[i - k] = Math.max(Y[i - k], Y[i - k] + (H - Y[i - k]) * sm); if (j - 1 + k < S.length && !BR[j - 1 + k]) Y[j - 1 + k] = Math.max(Y[j - 1 + k], Y[j - 1 + k] + (H - Y[j - 1 + k]) * sm); } i = j; } }
+      r._S = S; r._W8 = W8; r._BR = BR; r._Y = Y; }
+    // 第二遍：路口兩邊的路面高度對齊（一條路的端點接到另一條路上時，端點高度改成那條路的高度，再用幾個點慢慢過渡）
+    { const C = 0.1, G = new Map(); ALL.forEach((r, ri) => r._S.forEach((p, i) => { const k = Math.floor(p[0] / C) + ',' + Math.floor(p[1] / C); let a = G.get(k); if (!a) G.set(k, a = []); a.push([p[0], p[1], ri, i]); }));
+      for (let it = 0; it < 4; it++) ALL.forEach((r, ri) => { const S = r._S, Y = r._Y, wd = WD[r.kind]; for (const end of [0, S.length - 1]) { const p = S[end]; let best = null, bd = wd / 2 + 0.09;
+          for (let i = Math.floor((p[0] - 0.2) / C); i <= Math.floor((p[0] + 0.2) / C); i++) for (let j = Math.floor((p[1] - 0.2) / C); j <= Math.floor((p[1] + 0.2) / C); j++) { const a = G.get(i + ',' + j); if (a) for (const q of a) { if (q[2] === ri) continue; const d = Math.hypot(q[0] - p[0], q[1] - p[1]); if (d < bd) { bd = d; best = q; } } }
+          if (!best) continue; const ty = ALL[best[2]]._Y[best[3]], dy = ty - Y[end]; if (Math.abs(dy) < 0.002 || r._BR[end]) continue; const R = 6;
+          for (let k = 0; k <= R; k++) { const i = end === 0 ? k : S.length - 1 - k; if (i < 0 || i >= S.length || r._BR[i]) break; const t = 1 - k / (R + 1); Y[i] += dy * t * t * (3 - 2 * t); } } }); }
+    for (const r of ALL) { ri0++;
+      const kind = r.kind, exp = kind === 'six', wd = WD[kind], P = r.P, S = r._S, W8 = r._W8, BR = r._BR, Y = r._Y;
       const runs = []; let cur = null;
       S.forEach((p, i) => { const ok = (!W8[i] || BR[i]) && !inTunnel(p[0], p[1]); if (ok) { if (!cur) runs.push(cur = []); cur.push(i); } else cur = null; });
       const pos = [], uv = [], idx = []; let dist = 0, lastSig = -1, lastLamp = -1, lastGan = -1, lastBus = -0.3, lane = [];
@@ -528,7 +557,7 @@ function make3D(el, MAP, cb) {
             else if (!urban && dist - lastLamp > 0.5 && lampN < 70) { lastLamp = dist; lampN++; const sgn = lampN % 2 ? 1 : -1, qx = p[0] - tz * (wd / 2 + 0.01) * sgn, qz = p[1] + tx * (wd / 2 + 0.01) * sgn, qy = heightAt(qx, qz);
               FUR.push([0.005, 0.13, 0.005, 0x8a9096, qx, qy + 0.065, qz], [0.022, 0.006, 0.022, 0xfff2b8, qx + tz * 0.014 * sgn, qy + 0.131, qz - tx * 0.014 * sgn]); } }
           if (n) { const k = base + n * 2; idx.push(k - 2, k, k - 1, k - 1, k, k + 1); }
-          lane.push([p[0], y, p[1], tx, tz, dist]);
+          lane.push([p[0], y, p[1], tx, tz, dist]); RDS.push([p[0], p[1], y, wd / 2, ri0, n === 0 || n === run.length - 1 ? 1 : 0]);
           if (r.gan && n > 3 && n < run.length - 4 && dist - lastGan > 1.5 && !(hexAt(p[0], p[1]) && /town|city|port/.test(hexAt(p[0], p[1]).t))) { lastGan = dist; GAN.push([p[0], y, p[1], tx, tz, wd]); } });
         if (lane.length > 6) CARP.push({ pts: lane, len: lane[lane.length - 1][5] - lane[0][5], wd, exp, kind }); lane = []; }
       const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals();
@@ -562,7 +591,7 @@ function make3D(el, MAP, cb) {
           const s2 = Q.pts[bi][5] - Q.pts[0][5]; if (s2 < Q.len - 0.06) out.push({ Q, s: s2, d: 1 }); if (s2 > 0.06) out.push({ Q, s: s2, d: -1 }); }
         return out; });
       carState.list = list; carState.A = A; carState.B = B; root.__cars = carState; carTick(0); }
-    if (FUR.length) { const fm = merged(FUR); fm.castShadow = true; scene.add(fm); }
+    if (FUR.length) { const fm = merged(FUR, false); fm.castShadow = true; scene.add(fm); }
     if (ZI.length) { const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(ZB, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(ZU, 2)); g.setIndex(ZI); const zm = new T.Mesh(g, new T.MeshBasicMaterial({ map: zebraTex, transparent: true, polygonOffset: true, polygonOffsetFactor: -8, polygonOffsetUnits: -8, side: T.DoubleSide, depthWrite: false })); zm.userData.tree = 1; scene.add(zm); }
     shadowDirty = true; render();
   }
@@ -684,7 +713,7 @@ function make3D(el, MAP, cb) {
           box(gp, 0.003, 0.04, 0.003, 0x6a6e72, 0.135, hy + 0.02, 0.075 * s); const sg = new T.Mesh(new T.CylinderGeometry(0.009, 0.009, 0.003, 16), new T.MeshLambertMaterial({ color: LCH })); sg.rotation.x = Math.PI / 2; sg.position.set(0.135, hy + 0.043, 0.075 * s); gp.add(sg);   // 路邊的捷運指標
         } });
     });
-    if (L.length) scene.add(merged(L));
+    if (L.length) scene.add(merged(L, false));
     const cars = (n, c2) => { const A = new T.InstancedMesh(BOX, LAM(0xffffff), n * 3), col = new T.Color(); for (let i = 0; i < n; i++) { A.setColorAt(i * 3, col.set(0xf4f4f0)); A.setColorAt(i * 3 + 1, col.set(c2 || 0xd23a2e)); A.setColorAt(i * 3 + 2, col.set(0x2b3a4a)); } A.instanceColor.needsUpdate = true; A.frustumCulled = false; A.castShadow = true; scene.add(A); return A; };
     trains.push({ m: MRT[0], n: 6, A: cars(6), s: 0.6, dir: 1, side: 1, wait: 0 }, { m: MRT[0], n: 6, A: cars(6), s: MRT[0].P.length * MRT[0].step * 0.6, dir: -1, side: -1, wait: 0 }, { m: MRT[1], n: 3, A: cars(3), s: 0.05, dir: 1, side: 1, wait: 0 }, { m: MRT[2], n: 3, A: cars(3, 0x3aa0d8), s: 0.05, dir: 1, side: 1, wait: 0 }, { m: MRT[2], n: 3, A: cars(3, 0x3aa0d8), s: MRT[2].P.length * MRT[2].step * 0.55, dir: -1, side: -1, wait: 0 });
   }
