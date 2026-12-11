@@ -1308,13 +1308,16 @@ function make3D(el, MAP, cb) {
   }
   const texCache = {};
   function tagTex(u) {       // 浮在模型上方的小牌子：兵種字、兵力圓點、暴露標記
-    const key = [u.side, u.ch, u.str, u.max, u.exposed ? 1 : 0, u.sel ? 1 : 0, u.has ? 1 : 0, u.tgt ? 1 : 0, u.atkN || 0].join('|'); if (texCache[key]) return texCache[key];
+    const key = [u.side, u.ch, u.no || '', u.str, u.max, u.exposed ? 1 : 0, u.sel ? 1 : 0, u.has ? 1 : 0, u.tgt ? 1 : 0, u.atkN || 0].join('|'); if (texCache[key]) return texCache[key];
     const c = document.createElement('canvas'); c.width = 160; c.height = 170; const g = c.getContext('2d'), X = 80, Y = 104, r = 16, s = 92, x0 = X - 46, y0 = Y - 46;
     g.beginPath(); g.moveTo(x0 + r, y0); g.arcTo(x0 + s, y0, x0 + s, y0 + s, r); g.arcTo(x0 + s, y0 + s, x0, y0 + s, r); g.arcTo(x0, y0 + s, x0, y0, r); g.arcTo(x0, y0, x0 + s, y0, r); g.closePath();
     g.fillStyle = u.side === 'blue' ? '#1f5fb4' : '#c62f2b'; g.fill();
     if (u.tgt) { g.lineWidth = 20; g.strokeStyle = '#ff2a1f'; g.stroke(); }
     g.lineWidth = u.sel ? 11 : (u.has ? 9 : 5); g.strokeStyle = u.sel ? '#ffd866' : (u.has ? '#19c37d' : '#ffffff'); g.stroke();
-    g.fillStyle = '#fff'; g.font = '800 46px "Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(u.ch, X, Y - 8);
+    g.fillStyle = '#fff'; g.font = '800 46px "Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    if (u.no) { const FT = '"Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif', two = u.no.length > 1; g.font = '800 ' + (two ? 38 : 42) + 'px ' + FT; const cw = g.measureText(u.ch).width; g.font = '800 ' + (two ? 28 : 36) + 'px ' + FT; const nw = g.measureText(u.no).width, L = X - (cw + nw + 2) / 2;       // 番號：兵種字右邊接一個數字（守1、戰2、陸66）
+      g.font = '800 ' + (two ? 38 : 42) + 'px ' + FT; g.fillText(u.ch, L + cw / 2, Y - 8); g.fillStyle = '#ffe838'; g.font = '800 ' + (two ? 28 : 36) + 'px ' + FT; g.fillText(u.no, L + cw + 2 + nw / 2, Y - 6); g.fillStyle = '#fff'; }
+    else g.fillText(u.ch, X, Y - 8);
     for (let i = 0; i < u.max; i++) { g.beginPath(); g.arc(X - (u.max - 1) * 10 + i * 20, Y + 30, 7, 0, Math.PI * 2); g.fillStyle = i < u.str ? '#fff' : 'rgba(0,0,0,.4)'; g.fill(); }
     if (u.exposed) { g.fillStyle = '#ffd400'; g.fillRect(X - 38, 14, 76, 32); g.fillStyle = '#222'; g.font = '800 24px "Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif'; g.fillText('暴露', X, 31); }
     if (u.atkN) { const bx = X + 2, by = 52, bw = 76, bh = 34;       // 這回合被我方幾個單位攻擊：右上角的紅色小牌「攻×3」

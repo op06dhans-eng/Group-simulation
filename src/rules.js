@@ -47,7 +47,7 @@ function makeGame(MAP) {
     mar:   { name: '陸戰營', ch: '陸', atk: 3, str: 3, mp: 3, road: 6, ford: true },                   // 兩棲部隊：車輛的速度，而且可以從渡河點過河
     sof:   { name: '特戰營', ch: '特', atk: 3, str: 3, mp: 3, road: 4, ford: true, soft: true },     // 輕裝精銳：翻山越嶺跟車輛一樣快，但沒有重裝備
   };
-  const BLUE_REINF = [[2, 'mech', '機步二營'], [2, 'arm', '戰車二營'], [3, 'mar', '66旅陸戰一營', '3,11', 'march'], [3, 'mar', '陸戰二營', '0,8', 'landing'], [3, 'sof', '特戰營', '7,0', 'heli']];
+  const BLUE_REINF = [[2, 'mech', '機步二營'], [2, 'arm', '戰車二營'], [3, 'mar', '66旅陸戰一營', '3,11', 'march'], [3, 'mar', '99旅陸戰一營', '0,8', 'landing'], [3, 'sof', '特戰營', '7,0', 'heli']];
   const SIDE = { red: '紅軍', blue: '藍軍' };
   const other = s => s === 'red' ? 'blue' : 'red';
   const NAMED = Object.keys(H).filter(k => H[k].name && land(k)).map(k => [k, H[k].name]).concat(OBJ.map(o => [o.k, o.name]), [[SITE.beach, '灘頭']]);
@@ -315,7 +315,7 @@ function makeGame(MAP) {
       if (!fixed) break; }
     movers.forEach(m => { if (m.back && m.u.str > 0) halt('full', uname(m.u) + '前面的格子站滿了，停在' + hexName(m.u.k) + '，沒有走到' + goal(m) + '。', [m.u.k]); });
     movers.forEach(m => { if (!m.done && m.i < m.path.length && m.full && m.u.str > 0) halt('full', uname(m.u) + '要去的' + hexName(m.full) + '已經站滿（一格最多兩個單位），停在' + hexName(m.u.k) + '。', [m.u.k]); });
-    movers.forEach(m => { if (m.met && m.u.str > 0) halt('zoc', uname(m.u) + '原本要前往' + goal(m) + '，走到' + hexName(m.u.k) + '時緊鄰對方部隊（接敵），必須停下。', [m.u.k], 'zoc'); });
+    movers.forEach(m => { if (m.met && m.u.str > 0) halt('zoc', uname(m.u) + '原本要前往' + goal(m) + '，走到' + hexName(m.u.k) + '時遭遇敵方部隊（接敵），必須停下。', [m.u.k], 'zoc'); });
     movers.forEach(m => { if (m.i > 0 && m.mode !== 'ford') log('moved', uname(m.u) + (m.mode === 'road' ? '走大路趕到' : '移動到') + hexName(m.u.k) + '。', [m.u.k]); });       // 一般的移動只寫進歷程紀錄，結算畫面不列，免得太長
     // 空降
     let drops = 0;
