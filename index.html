@@ -1226,7 +1226,7 @@ function make3D(el, MAP, cb) {
     XR.push({ name, kind: 'city', P });
   const WB = hm.wbits ? atob(hm.wbits.data) : null, wetS = (x, z) => { if (!WB) return heightAt(x, z) <= 0.0005; const N = hm.wbits.n, i = Math.max(0, Math.min(N - 1, Math.round((x - X0) / SP * N))), j = Math.max(0, Math.min(N - 1, Math.round((z - Z0) / SP * N))), k = j * N + i; return (WB.charCodeAt(k >> 3) >> (k & 7)) & 1; };
   const ABUT = []; for (const [e1, n1, e2, n2] of (hm.bridges || [])) { const A = geoXZ(e1, n1), B = geoXZ(e2, n2), l = Math.hypot(B[0] - A[0], B[1] - A[1]) || 1, ux = (B[0] - A[0]) / l, uz = (B[1] - A[1]) / l;       // 橋頭接一小段引道上岸
-    for (const [P0, s0] of [[A, -1], [B, 1]]) { if (P0[0] < 12.96 && P0[1] < 10.95) continue; ABUT.push(P0); XR.push({ name: '引道', kind: 'city', P: [P0.slice(), [P0[0] + ux * s0 * 0.12, P0[1] + uz * s0 * 0.12]] }); } }
+    if ((A[0] < 12.96 && A[1] < 10.95) || (B[0] < 12.96 && B[1] < 10.95)) continue; ABUT.push(A, B); XR.push({ name: '橋', kind: 'city', P: [[A[0] - ux * 0.14, A[1] - uz * 0.14], A.slice(), B.slice(), [B[0] + ux * 0.14, B[1] + uz * 0.14]] }); }
   // 斷頭路：每一條路的兩端都要接到東西（別條路、橋頭或地圖邊緣），不能停在半路。戰場六角格範圍內的路照遊戲規則，不動它
   { const R0b = (MAP.roadlines || []).map(r => ({ name: 'game', kind: 'game', P: r.pts.map(p => [p[0] / 100, p[1] / 100]) })), ALL = XR.concat(R0b);
     const field = (x, z) => x < 12.96 && z < 10.95, wetP = wetS, edgeD = (x, z) => Math.min(x - X0, z - Z0, X0 + SP - x, Z0 + SP - z);
@@ -1236,16 +1236,19 @@ function make3D(el, MAP, cb) {
     const JUN = [], hubFree = q => !JUN.some(j => Math.hypot(j[0] - q[0], j[1] - q[1]) < 0.22);
     const ABx = ABUT.map(q => q.slice());
     const fix = (r, ri, end) => { const P = r.P, a = end ? P[P.length - 1] : P[0], b = end ? P[P.length - 2] : P[1]; if (!b) return;
-      if (field(a[0], a[1]) || edgeD(a[0], a[1]) < 0.3) return; if (r.name === '引道' && !end) return;
+      if (field(a[0], a[1]) || edgeD(a[0], a[1]) < 0.3) return;
       const nb = nearest(a, ri); if (nb && nb.d < 0.08) return;       // 已經接上別條路
       let dx = a[0] - b[0], dz = a[1] - b[1]; const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l; let tgt = null;
       // 1. 往前直走，碰到別條路就成 T 字路口；走到地圖邊緣也算接好
-      for (let k = 1; k <= 50; k++) { const x = a[0] + dx * 0.05 * k, z = a[1] + dz * 0.05 * k; if (edgeD(x, z) < 0.25) { tgt = [x, z]; break; } if (wetP(x, z) || field(x, z) || campE(x, z) < 1.05) break;
+      let crossed = 0; for (let k = 1; k <= 60; k++) { const x = a[0] + dx * 0.05 * k, z = a[1] + dz * 0.05 * k; if (edgeD(x, z) < 0.25) { tgt = [x, z]; break; }
+        if (wetP(x, z) && !crossed) { let land = 0; for (let j = 1; j <= 20; j++) { const xx = x + dx * 0.05 * j, zz = z + dz * 0.05 * j; if (field(xx, zz)) break; if (!wetP(xx, zz)) { land = j; break; } } if (land && land <= 18) { crossed = 1; k += land; continue; } break; }
+        if (wetP(x, z) || field(x, z) || campE(x, z) < 1.05) break;
         const h = nearest([x, z], ri); if (h && h.d < 0.045) { if (hubFree(h.q)) tgt = h.q; break; } }
       // 2. 前面接不到：找最近的別條路或橋頭，直線接過去（不能往回走、不能過河）
       if (!tgt) { const cands = []; ALL.forEach((q, qi) => { if (qi === ri) return; for (let i = 0; i < q.P.length - 1; i++) cands.push(proj(a, q.P[i], q.P[i + 1])); }); ABx.forEach(q => cands.push(q));
         cands.map(q => ({ q, d: Math.hypot(q[0] - a[0], q[1] - a[1]) })).filter(c => c.d > 0.05 && c.d < 1.4 && ((c.q[0] - a[0]) * dx + (c.q[1] - a[1]) * dz) / c.d > -0.2).sort((u, v) => u.d - v.d).some(c => { if (hubFree(c.q) && clearLine(a, c.q)) { tgt = c.q; return true; } return false; }); }
       if (!tgt) { const ed = [[X0 + 0.2, a[1]], [X0 + SP - 0.2, a[1]], [a[0], Z0 + 0.2], [a[0], Z0 + SP - 0.2]].map(q => ({ q, d: Math.hypot(q[0] - a[0], q[1] - a[1]) })).sort((u, v) => u.d - v.d)[0]; if (ed.d < 1.2 && clearLine(a, ed.q)) tgt = ed.q; }       // 3. 靠近地圖邊緣就直接拉到邊上
+      if (!tgt) { let bd = 0.8; ALL.forEach((q, qi) => { if (qi === ri) return; for (let i = 0; i < q.P.length - 1; i++) { const c = proj(a, q.P[i], q.P[i + 1]), d = Math.hypot(c[0] - a[0], c[1] - a[1]); if (d < bd && d > 0.05 && hubFree(c)) { let ok = true; for (let k = 1; k < 12; k++) if (field(a[0] + (c[0] - a[0]) * k / 12, a[1] + (c[1] - a[1]) * k / 12)) ok = false; if (ok) { bd = d; tgt = c; } } } }); }       // 4. 最後一招：就近接上（中間有河就架橋）
       if (tgt) { JUN.push(tgt.slice()); if (end) P.push(tgt.slice()); else P.unshift(tgt.slice()); } };
     for (let pass = 0; pass < 2; pass++) XR.forEach((r, ri) => { if (r.kind === 'game') return; fix(r, ri, true); fix(r, ri, false); });
     // 遊戲本身的公路在戰場外的那一端，也接一段造景道路出去
@@ -1286,9 +1289,6 @@ function make3D(el, MAP, cb) {
       for (let i = 0; i < 60 && n < 11; i++) { const a = rnd(0, Math.PI * 2), rr = rnd(0.24, 0.45), bx = x + Math.cos(a) * rr, bz = z + Math.sin(a) * rr * 0.92, y = heightAt(bx, bz); if (y < 0.006 || y > 0.1) continue;
         const w = rnd(0.045, 0.08), d = rnd(0.045, 0.08), hh = rnd(0.035, 0.075); L.push([w, hh, d, VP[Math.floor(rnd(0, VP.length))], bx, y + hh / 2, bz, 1], [w * 1.1, 0.012, d * 1.1, ROOF[Math.floor(rnd(0, 3))], bx, y + hh + 0.006, bz]); n++; } }
     // 盆地裡跨河的橋：白色的細橋面加幾根橋墩
-    for (const [e1, n1, e2, n2] of (hm.bridges || [])) { const [ax, az] = geoXZ(e1, n1), [bx, bz] = geoXZ(e2, n2), len = Math.hypot(bx - ax, bz - az), k = Math.max(3, Math.round(len / 0.11));
-      const dk = box(scene, len, 0.008, 0.032, 0xeceae4, (ax + bx) / 2, 0.04, (az + bz) / 2); dk.rotation.y = -Math.atan2(bz - az, bx - ax); dk.castShadow = false;
-      for (let i = 0; i < k; i++) { const t = (i + 0.5) / k; L.push([0.014, 0.04, 0.014, '#bfbdb6', ax + (bx - ax) * t, 0.02, az + (bz - az) * t]); } }
     // 地標：圓山大飯店（紅柱金瓦）、台北車站前的高樓
     { const [x, z] = geoXZ(303081, 2774576), y = heightAt(x, z);
       L.push([0.2, 0.02, 0.11, '#d8d2c4', x, y + 0.01, z], [0.17, 0.1, 0.085, '#b5352b', x, y + 0.07, z], [0.2, 0.016, 0.11, '#e2a52e', x, y + 0.128, z], [0.13, 0.04, 0.06, '#b5352b', x, y + 0.156, z], [0.17, 0.018, 0.09, '#e2a52e', x, y + 0.185, z], [0.08, 0.02, 0.04, '#e2a52e', x, y + 0.204, z]); }
@@ -1508,7 +1508,7 @@ function make3D(el, MAP, cb) {
     const t = new T.CanvasTexture(c); t.wrapT = T.RepeatWrapping; t.anisotropy = renderer.capabilities.getMaxAnisotropy(); return (roadTexC[key] = t); };
   const zebraTex = (() => { const c = document.createElement('canvas'); c.width = 128; c.height = 32; const g = c.getContext('2d'); g.fillStyle = '#f3f3ee'; for (let x = 18; x < 110; x += 12) g.fillRect(x, 3, 7, 26); return new T.CanvasTexture(c); })();
   function buildRoads(wet) {
-    const FUR = [], ZB = [], ZU = [], ZI = [], GAN = [], CARP = []; let sigN = 0, lampN = 0, busN = 0;
+    const FUR = [], ZB = [], ZU = [], ZI = [], GAN = [], CARP = [], BRL = []; let sigN = 0, lampN = 0, busN = 0;
     const HC = MAP.hexes.map(h => [(h.c + 0.5 + 0.5 * (h.r & 1)) * 0.96, 0.554 + h.r * 0.831, h]), hexAt = (x, z) => { let best = null, bd = 1e9; for (const [hx, hz, h] of HC) { const d = (hx - x) * (hx - x) + (hz - z) * (hz - z); if (d < bd) { bd = d; best = h; } } return bd < 0.5 ? best : null; };
     const tn = MAP.tunnel, inTunnel = (x, z) => tn && x * 100 > Math.min(tn.a[0], tn.b[0]) && x * 100 < Math.max(tn.a[0], tn.b[0]) && Math.abs(z * 100 - tn.a[1]) < 14;
     const ALL = (MAP.roadlines || []).map((r, i) => ({ kind: i === 0 || i === 3 ? 'six' : 'rd', gan: i === 0, P: (i === 1 ? R2S : r.pts.map(p => [p[0] / 100, p[1] / 100])).map(p => p.slice()) })).concat(XR.map(x => ({ kind: x.kind, P: x.P.map(p => p.slice()) })));
@@ -1525,15 +1525,23 @@ function make3D(el, MAP, cb) {
       const kind = r.kind, exp = kind === 'six', wd = WD[kind], P = r.P, S = [];
       for (let i = 0; i < P.length - 1; i++) { const [ax, az] = P[i], [bx, bz] = P[i + 1], n = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / 0.035)); for (let j = 0; j < n; j++) S.push([ax + (bx - ax) * j / n, az + (bz - az) * j / n]); }
       S.push(P[P.length - 1]);
+      // 跨河的地方：一般道路直接接成橋（橋面抬高、兩頭緩坡上橋），遊戲本身的公路另有專門的大橋模型，照舊在水面斷開
+      const W8 = S.map(p => wet(p[0], p[1])), BR = S.map(() => false);
+      if (kind !== 'six' && kind !== 'rd') { let i = 0; while (i < S.length) { if (!W8[i]) { i++; continue; } let j = i; while (j < S.length && W8[j]) j++; if (i > 0 && j < S.length && (j - i) * 0.035 < 1.6) for (let k = i; k < j; k++) BR[k] = true; i = j; } }
+      const Y = S.map((p, i) => { const a = S[Math.max(0, i - 1)], b = S[Math.min(S.length - 1, i + 1)]; let tx = b[0] - a[0], tz = b[1] - a[1]; const L = Math.hypot(tx, tz) || 1; tx /= L; tz /= L;
+        return Math.max(heightAt(p[0] - tz * wd / 2, p[1] + tx * wd / 2), heightAt(p[0] + tz * wd / 2, p[1] - tx * wd / 2), heightAt(p[0], p[1])) + 0.008; });
+      { let i = 0; while (i < S.length) { if (!BR[i]) { i++; continue; } let j = i; while (j < S.length && BR[j]) j++; const H = Math.max(Y[i - 1], Y[j] || 0) + 0.02, R = 5;
+          for (let k = i; k < j; k++) Y[k] = H; for (let k = 1; k <= R; k++) { const t = 1 - k / (R + 1), sm = t * t * (3 - 2 * t); if (i - k >= 0 && !BR[i - k]) Y[i - k] = Math.max(Y[i - k], Y[i - k] + (H - Y[i - k]) * sm); if (j - 1 + k < S.length && !BR[j - 1 + k]) Y[j - 1 + k] = Math.max(Y[j - 1 + k], Y[j - 1 + k] + (H - Y[j - 1 + k]) * sm); } i = j; } }
       const runs = []; let cur = null;
-      S.forEach((p, i) => { const ok = !wet(p[0], p[1]) && !inTunnel(p[0], p[1]); if (ok) { if (!cur) runs.push(cur = []); cur.push(i); } else cur = null; });
+      S.forEach((p, i) => { const ok = (!W8[i] || BR[i]) && !inTunnel(p[0], p[1]); if (ok) { if (!cur) runs.push(cur = []); cur.push(i); } else cur = null; });
       const pos = [], uv = [], idx = []; let dist = 0, lastSig = -1, lastLamp = -1, lastGan = -1, lastBus = -0.3, lane = [];
       for (const run of runs) { if (run.length < 3) continue; const base = pos.length / 3;
         run.forEach((i, n) => { const a = S[Math.max(run[0], i - 1)], b = S[Math.min(run[run.length - 1], i + 1)], p = S[i]; let tx = b[0] - a[0], tz = b[1] - a[1]; const L = Math.hypot(tx, tz) || 1; tx /= L; tz /= L;
           if (n) dist += Math.hypot(p[0] - S[i - 1][0], p[1] - S[i - 1][1]);
-          const lx = p[0] - tz * wd / 2, lz = p[1] + tx * wd / 2, rx = p[0] + tz * wd / 2, rz = p[1] - tx * wd / 2, y = Math.max(heightAt(lx, lz), heightAt(rx, rz), heightAt(p[0], p[1])) + 0.008;
+          const lx = p[0] - tz * wd / 2, lz = p[1] + tx * wd / 2, rx = p[0] + tz * wd / 2, rz = p[1] - tx * wd / 2, y = Y[i];
+          if (BR[i] || (BR[i - 1] && !BR[i])) { const pv = BRL.length ? BRL[BRL.length - 1] : null; if (BR[i] && (!pv || pv.i !== i - 1 || pv.r !== r)) BRL.push(null); BRL.push({ i, r, lx, lz, rx, rz, y, x: p[0], z: p[1] }); }
           pos.push(lx, y, lz, rx, y, rz); uv.push(0, dist / 0.42, 1, dist / 0.42);
-          if (n > 2 && n < run.length - 3) { const hx = hexAt(p[0], p[1]), urban = (hx && (hx.t === 'town' || hx.t === 'city' || hx.t === 'port')) || urbG(p[0], p[1]) > 0.35;       // 市區路段：隔一段放一組紅綠燈和斑馬線；郊外放路燈
+          if (n > 2 && n < run.length - 3 && !BR[i] && !BR[Math.max(0, i - 6)] && !BR[Math.min(S.length - 1, i + 6)]) { const hx = hexAt(p[0], p[1]), urban = (hx && (hx.t === 'town' || hx.t === 'city' || hx.t === 'port')) || urbG(p[0], p[1]) > 0.35;       // 市區路段：隔一段放一組紅綠燈和斑馬線；郊外放路燈
             if (urban && dist - lastBus > 0.75 && busN < 90) { lastBus = dist; busN++; const sgn = busN % 2 ? 1 : -1, qx = p[0] - tz * (wd / 2 + 0.016) * sgn, qz = p[1] + tx * (wd / 2 + 0.016) * sgn, qy = heightAt(qx, qz);       // 公車站：候車亭和站牌
               FUR.push([0.034, 0.003, 0.014, 0x2a7fc8, qx, qy + 0.021, qz], [0.03, 0.016, 0.002, 0xbfe3f2, qx + tz * 0.006 * sgn, qy + 0.011, qz - tx * 0.006 * sgn], [0.003, 0.02, 0.003, 0x6a6e72, qx - 0.015, qy + 0.01, qz], [0.003, 0.02, 0.003, 0x6a6e72, qx + 0.015, qy + 0.01, qz], [0.026, 0.002, 0.006, 0xe8e2d0, qx, qy + 0.005, qz], [0.0025, 0.034, 0.0025, 0x9aa0a6, qx + tx * 0.03, qy + 0.017, qz + tz * 0.03], [0.012, 0.01, 0.002, 0x2e8f4e, qx + tx * 0.03, qy + 0.034, qz + tz * 0.03]); }
             if (urban && dist - lastSig > (kind === 'city' ? 0.8 : 0.62) && sigN < 120) { lastSig = dist; sigN++; const ax = Math.abs(tx) > Math.abs(tz), dx = ax ? Math.sign(tx) : 0, dz = ax ? 0 : Math.sign(tz);
@@ -1550,6 +1558,12 @@ function make3D(el, MAP, cb) {
       const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals();
       const m = new T.Mesh(g, new T.MeshLambertMaterial({ map: roadTex(skin === 'tac', kind), emissive: skin === 'tac' ? 0x6a5a10 : 0x000000, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4, side: T.DoubleSide })); m.receiveShadow = true; m.userData.exp = exp; m.userData.kind = kind; scene.add(m); roadMeshes.push(m);
     }
+    { const P3 = [], C3 = [], col = new T.Color(), quad = (a, b, y0, y1, c) => { col.set(c); const v = [[a[0], y0, a[1]], [b[0], y0, b[1]], [a[0], y1, a[1]], [b[0], y1, b[1]]]; for (const k of [0, 1, 2, 2, 1, 3]) { P3.push(...v[k]); C3.push(col.r, col.g, col.b); } };
+      let pier = 0; for (let k = 1; k < BRL.length; k++) { const A = BRL[k - 1], B = BRL[k]; if (!A || !B) continue;
+        for (const sd of ['l', 'r']) { const a = [A[sd + 'x'], A[sd + 'z']], b = [B[sd + 'x'], B[sd + 'z']]; quad(a, b, A.y - 0.001, A.y + 0.008, skin === 'tac' ? 0xffffff : 0xf1efe8); quad(a, b, A.y - 0.016, A.y - 0.001, skin === 'tac' ? 0x5a6270 : 0x9a9a94); }
+        quad([A.lx, A.lz], [B.lx, B.lz], A.y + 0.008, A.y + 0.0095, 0xd23a2e);
+        if (++pier % 4 === 0 && A.y > 0.012) FUR.push([0.022, A.y - 0.014, 0.022, 0xb5b3ab, A.x, (A.y - 0.014) / 2, A.z]); }
+      if (P3.length) { const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(P3, 3)); g.setAttribute('color', new T.Float32BufferAttribute(C3, 3)); g.computeVertexNormals(); const m = new T.Mesh(g, new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide })); m.castShadow = true; scene.add(m); } }
     for (const [x, z, w] of JN) { const pd = new T.Mesh(new T.CircleGeometry(w * 0.47, 24), new T.MeshLambertMaterial({ color: skin === 'tac' ? 0xffd91a : 0x4a5056, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 })); pd.rotation.x = -Math.PI / 2;
       let y = 0; for (const [dx, dz] of [[0, 0], [w / 2, 0], [-w / 2, 0], [0, w / 2], [0, -w / 2]]) y = Math.max(y, heightAt(x + dx, z + dz)); pd.position.set(x, y + 0.0078, z); pd.receiveShadow = true; scene.add(pd); padMeshes.push(pd); }
     // 台61線的門架指示牌
@@ -2574,7 +2588,7 @@ function make3D(el, MAP, cb) {
       const w = Math.ceil(g.measureText(L.text).width) + 20; c.width = w; c.height = fs + 16; g.font = '800 ' + fs + 'px "Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
       g.lineWidth = 7; g.lineJoin = 'round'; g.strokeStyle = L.dark ? 'rgba(0,0,0,.85)' : 'rgba(255,255,255,.92)'; g.strokeText(L.text, w / 2, c.height / 2 + 1); g.fillStyle = L.color || '#14202b'; g.fillText(L.text, w / 2, c.height / 2 + 1);
       const sp = new T.Sprite(new T.SpriteMaterial({ map: new T.CanvasTexture(c), depthTest: false, transparent: true })); const k = 0.0062;
-      sp.scale.set(w * k, c.height * k, 1); sp.center.set(0.5, 1); sp.position.set(L.x / 100, heightAt(L.x / 100, L.y / 100) + (L.up || 0), L.y / 100 + (L.dz === undefined ? 0.42 : L.dz)); sp.renderOrder = 8; labels.add(sp);
+      sp.scale.set(w * k, c.height * k, 1); sp.center.set(0.5, 1); sp.position.set(L.x / 100, heightAt(L.x / 100, L.y / 100) + (L.up || 0), L.y / 100 + (L.dz === undefined ? 0.42 : L.dz)); sp.renderOrder = 20; labels.add(sp);
     }
     render();
   }
@@ -3108,7 +3122,7 @@ function drawMap() {
       if (l.type === 'ford') lb.push({ text: '渡河點', x: (a[0] + b[0]) / 2, y: (a[1] + b[1]) / 2 - 40, color: '#0b4f86' });
       else lb.push({ text: l.name + (L.state === 'blocked' ? '（阻絕）' : L.state === 'blown' ? '（已炸毀）' : (L.primed ? '（已備爆破）' : '')), x: (a[0] + b[0]) / 2, y: (a[1] + b[1]) / 2 - 42 - (l.id === 'tamkang' ? 30 : 0), big: true, dark: true, color: L.state === 'blown' ? '#ff8a80' : (L.state === 'blocked' ? '#ffb347' : (L.primed ? '#ffd866' : '#ffffff')), up: l.id === 'tamkang' ? 1.25 : (l.type === 'bridge' ? 0.55 : 0.3) }); }
     // 戰場外的地名（只是讓人認得出方位）
-    for (const [t, e, n] of [['台北市區', 303700, 2772600], ['士林', 302954, 2776181], ['天母', 303449, 2778620], ['社子島', 299419, 2777497], ['新莊', 295410, 2769840], ['板橋', 296730, 2767408], ['基隆河', 301100, 2775500], ['淡水河', 299900, 2773600]]) lb.push({ text: t, x: (e - MAP.geo.e0) / MAP.geo.mpp, y: (MAP.geo.n1 - n) / MAP.geo.mpp, color: /河$/.test(t) ? '#0b4f86' : '#3a4650' });
+    for (const [t, e, n] of [['台北市區', 303700, 2772600], ['士林', 302954, 2776181], ['天母', 303449, 2778620], ['社子島', 299419, 2777497], ['新莊', 295410, 2769840], ['板橋', 296730, 2767408], ['基隆河', 301100, 2775500], ['淡水河', 300440, 2772060]]) lb.push({ text: t, x: (e - MAP.geo.e0) / MAP.geo.mpp, y: (MAP.geo.n1 - n) / MAP.geo.mpp, color: /河$/.test(t) ? '#0b4f86' : '#3a4650' });
     for (const [t, e, n, up] of [['捷運淡水信義線', 301500, 2778750, 0.5], ['總統府', 301655, 2770306, 1.02], ['中正紀念堂', 302666, 2769711, 0.86], ['龍山寺', 300445, 2769991, 0.48], ['北門', 301591, 2771169, 0.44], ['台北車站', 302166, 2771172, 0.62], ['圓山大飯店', 303081, 2774576, 0.46]]) lb.push({ text: t, x: (e - MAP.geo.e0) / MAP.geo.mpp, y: (MAP.geo.n1 - n) / MAP.geo.mpp, small: true, color: '#5a2a10', up, dz: 0 });       // 名字浮在地標正上方       // 小地標的名字
     V3.setLabels(lb); V3.resize();
     st.fxQueue = null; if (ph) phaseWatch();
