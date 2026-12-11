@@ -474,7 +474,7 @@ function makeGame(MAP) {
     add('red', 'inf', '2,6', '步兵一營'); add('red', 'inf', '1,7', '步兵二營'); add('red', 'inf', '1,7', '步兵三營'); add('red', 'eng', '0,7', '工兵連');
     add('red', 'air', null, '空降一營', true); add('red', 'air', null, '空降二營', true); add('red', 'air', null, '空降三營', true); add('red', 'lav', null, '空降輕裝甲營', true);
     add('blue', 'gar', SITE.port, '守備一營', false, opt.portStr || 3); add('blue', 'gar', SITE.tkS, '守備二營'); add('blue', 'gar', SITE.tamsui, '守備三營');
-    add('blue', 'gar', '9,10', '守備四營'); add('blue', 'mech', SITE.tkN, '機步營'); add('blue', 'arm', SITE.gdE, '戰車營'); add('blue', 'eng', SITE.tkN, '工兵連');
+    add('blue', 'gar', '9,10', '守備四營'); add('blue', 'mech', SITE.tkN, '機步一營'); add('blue', 'arm', SITE.gdE, '戰車一營'); add('blue', 'eng', SITE.tkN, '工兵連');
     const links = {}; Object.keys(LINKS).forEach(id => { links[id] = { state: 'open', primed: false }; });
     const control = {}; OBJ.forEach(o => { control[o.k] = 'blue'; });
     const ft = opt.fireTurn || FIRE_TURN, sup = opt.sup || { red: { fire: ft.red, air: 2 }, blue: { fire: ft.blue, air: 1 } };       // 遠程火力每回合都有，空中支援整場有限
@@ -3929,7 +3929,7 @@ function makeCard() {
 const tutOn = () => safeGet('ts_tut') !== 'off';
 function tutSteps() {
   const side = st.side, o = () => (st.O && st.O[side]) || G.emptyOrders(), n = () => Object.keys(o().units).length, my = side === 'red' ? '紅色' : '藍色';
-  return (side === 'blue' ? [{ t: '<b>藍軍的開局任務。</b>紅軍一上岸就會全力打台北港，港口守不住是預期中的事，不用勉強。前兩回合該做的是：① 讓紅軍多付出代價；② 讓工兵開始準備爆破；③ 把機步營、戰車營擺到能反擊的位置。<br>第 2、3 回合增援會陸續趕到（預備隊、66 旅陸戰營、逆登陸的陸戰營、機降的特戰營），那時候才是反擊的時機。', done: () => false, skip: '知道了，開始下命令 ▸' }] : []).concat([
+  return (side === 'blue' ? [{ t: '<b>藍軍的開局任務。</b>紅軍一上岸就會全力打台北港，港口守不住是預期中的事，不用勉強。前兩回合該做的是：① 讓紅軍多付出代價；② 讓工兵開始準備爆破；③ 把機步一營、戰車一營擺到能反擊的位置。<br>第 2、3 回合增援會陸續趕到（預備隊、66 旅陸戰營、逆登陸的陸戰營、機降的特戰營），那時候才是反擊的時機。', done: () => false, skip: '知道了，開始下命令 ▸' }] : []).concat([
     { t: '<b>先選一個單位。</b>點地圖上自己的棋子（' + my + '牌子），或點下面「我的單位」清單裡的任何一列。', done: () => !!st.sel || n() > 0 },
     { t: '<b>替它下命令。</b>地圖上亮起來的格子，就是它這回合能做的事：<span class="tg mv">綠色</span>是走過去，<span class="tg rd">黃色</span>是沿大路快速前進，<span class="tg at">紅色</span>是攻擊那一格的對手。點其中一格就下好了。<small>（沒有亮起來？再點一次棋子。）</small>', done: () => n() > 0 },
     { t: '<b>命令下好了。</b>地圖上多了箭頭和一個半透明的「影子棋子」，那是它這回合要去的地方；清單上也寫著它的任務，下錯了就按那一列右邊的 ✕。<br>現在再替<b>另外兩個單位</b>下命令。好幾個單位攻擊同一格，戰力會加在一起。', done: () => n() >= 3 },

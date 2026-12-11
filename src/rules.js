@@ -68,7 +68,7 @@ function makeGame(MAP) {
     add('red', 'inf', '2,6', '步兵一營'); add('red', 'inf', '1,7', '步兵二營'); add('red', 'inf', '1,7', '步兵三營'); add('red', 'eng', '0,7', '工兵連');
     add('red', 'air', null, '空降一營', true); add('red', 'air', null, '空降二營', true); add('red', 'air', null, '空降三營', true); add('red', 'lav', null, '空降輕裝甲營', true);
     add('blue', 'gar', SITE.port, '守備一營', false, opt.portStr || 3); add('blue', 'gar', SITE.tkS, '守備二營'); add('blue', 'gar', SITE.tamsui, '守備三營');
-    add('blue', 'gar', '9,10', '守備四營'); add('blue', 'mech', SITE.tkN, '機步營'); add('blue', 'arm', SITE.gdE, '戰車營'); add('blue', 'eng', SITE.tkN, '工兵連');
+    add('blue', 'gar', '9,10', '守備四營'); add('blue', 'mech', SITE.tkN, '機步一營'); add('blue', 'arm', SITE.gdE, '戰車一營'); add('blue', 'eng', SITE.tkN, '工兵連');
     const links = {}; Object.keys(LINKS).forEach(id => { links[id] = { state: 'open', primed: false }; });
     const control = {}; OBJ.forEach(o => { control[o.k] = 'blue'; });
     const ft = opt.fireTurn || FIRE_TURN, sup = opt.sup || { red: { fire: ft.red, air: 2 }, blue: { fire: ft.blue, air: 1 } };       // 遠程火力每回合都有，空中支援整場有限
