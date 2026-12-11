@@ -1056,7 +1056,7 @@ function make3D(el, MAP, cb) {
   const W = MAP.imgW / 100, D = MAP.imgH / 100, hm = MAP.hm2, SP = hm.span / UM;
   const X0 = (hm.e0 - MAP.geo.e0) / UM, Z0 = (MAP.geo.n1 - hm.n1) / UM;
   const hb = atob(hm.data), hvRaw = (i, j) => hb.charCodeAt(Math.max(0, Math.min(hm.h - 1, j)) * hm.w + Math.max(0, Math.min(hm.w - 1, i))) / 255 * hm.max / UM * EX;
-  const CAMP = { x: (11.5 + 12.5) / 2 * MAP.hexW / 100, z: (MAP.hexS + 2 * 1.5 * MAP.hexS) / 100, ax: 1.25, az: 0.56 };       // 淡江大學：(11,2) 與 (12,2) 兩格
+  const CAMP = { x: (11.5 + 12.5) / 2 * MAP.hexW / 100, z: (MAP.hexS + 2 * 1.5 * MAP.hexS) / 100, ax: 1.28, az: 0.58 };       // 淡江大學：(11,2) 與 (12,2) 兩格
   const campE = (x, z) => ((x - CAMP.x) / CAMP.ax) ** 2 + ((z - CAMP.z) / CAMP.az) ** 2;
   { let s = 0, n = 0; for (let j = 0; j < hm.h; j++) for (let i = 0; i < hm.w; i++) { const x = X0 + i / (hm.w - 1) * SP, z = Z0 + j / (hm.h - 1) * SP; if (campE(x, z) < 1) { s += hvRaw(i, j); n++; } } CAMP.L = n ? s / n * 0.85 : 0.3; }
   const hv = (i, j) => { const h = hvRaw(i, j), x = X0 + Math.max(0, Math.min(hm.w - 1, i)) / (hm.w - 1) * SP, z = Z0 + Math.max(0, Math.min(hm.h - 1, j)) / (hm.h - 1) * SP, e = campE(x, z); if (e > 2.2) return h; const t = e <= 1.08 ? 1 : 1 - (e - 1.08) / 1.12, k = t * t * (3 - 2 * t); return h + (CAMP.L - h) * k; };
@@ -1692,92 +1692,115 @@ function make3D(el, MAP, cb) {
     if (skyMat) skyMat.color.copy(k3(0xffe0c8, 0xffffff, 0xffb98c));
     const hz = k3(0xe8d6c8, HAZE, 0xeec2a2); scene.background.copy(hz); scene.fog.color.copy(hz);
   }
-  // ---------- 淡江大學淡水校園：占兩格（純造景，對遊戲沒有影響）。驚聲紀念大樓、書卷廣場、宮燈大道、操場跑道 ----------
+  // ---------- 淡江大學淡水校園：占兩格（純造景，對遊戲沒有影響）。照空拍圖擺：西南角操場與大門，宮燈大道往東北爬坡，盡頭是書卷廣場，廣場東北是驚聲紀念大樓、東南是覺生紀念圖書館 ----------
+  const CP = { track: [-0.8, 0.12, -0.17], gate: [-0.5, 0.27], av0: [-0.45, 0.22], av1: [0.36, -0.1], plaza: [0.62, -0.2], cs: [0.84, -0.36], lib: [0.74, 0.06] };
   const campus = (() => {
     const C = CAMP, y0 = heightAt(C.x, C.z) + 0.002, root = new T.Group(); root.position.set(C.x, y0, C.z); scene.add(root);
-    const ML = {}, mat = (c, o) => ML[c + (o ? JSON.stringify(o) : '')] || (ML[c + (o ? JSON.stringify(o) : '')] = new T.MeshLambertMaterial(Object.assign({ color: c }, o || {})));
-    const add = (geo, m, x, y, z, ry) => { const o = new T.Mesh(geo, m); o.position.set(x, y, z); if (ry) o.rotation.y = ry; o.castShadow = o.receiveShadow = true; root.add(o); return o; };
+    const ML = {}, mat = (c, o) => { const k = c + (o ? JSON.stringify(o) : ''); return ML[k] || (ML[k] = new T.MeshLambertMaterial(Object.assign({ color: c }, o || {}))); };
+    const add = (geo, m, x, y, z, ry, par) => { const o = new T.Mesh(geo, m); o.position.set(x, y, z); if (ry) o.rotation.y = ry; o.castShadow = o.receiveShadow = true; (par || root).add(o); return o; };
     const cvTex = (w, h, f) => { const c = document.createElement('canvas'); c.width = w; c.height = h; f(c.getContext('2d'), w, h); const t = new T.CanvasTexture(c); t.anisotropy = 4; return t; };
-    // 窗戶貼圖：底色、窗色、幾欄幾層
+    const FONT = '"Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif';
     const winTex = (cols, rows, wall, glass, band) => cvTex(128, 256, (g, w, h) => { g.fillStyle = wall; g.fillRect(0, 0, w, h); const ch = h / rows, cw = w / cols;
-      for (let r = 0; r < rows; r++) { if (band) { g.fillStyle = glass; g.fillRect(4, r * ch + ch * 0.3, w - 8, ch * 0.42); continue; } for (let c = 0; c < cols; c++) { g.fillStyle = glass; g.fillRect(c * cw + cw * 0.22, r * ch + ch * 0.28, cw * 0.56, ch * 0.46); } } });
-    const blockB = (w, h, d, x, z, wall, side, roof, ry) => { const s = new T.MeshLambertMaterial({ map: side }), sd = new T.MeshLambertMaterial({ map: side }), r = mat(roof || 0xd8d8d0);
-      const o = add(new T.BoxGeometry(w, h, d), [sd, sd, r, r, s, s], x, h / 2, z, ry); return o; };
-    // 驚聲紀念大樓：前面圓形四層（白色鏤空花紋＝藝術），後面矩形十二層（＝科學）
-    { const X = -0.72, Z = -0.27;
-      const tw = 0.24, td = 0.11, th = 0.46;
-      const front = cvTex(256, 512, (g, w, h) => { g.fillStyle = '#efe6d4'; g.fillRect(0, 0, w, h); const fl = 12, ch = h / fl;
-        for (let r = 0; r < fl; r++) { g.fillStyle = '#5d7387'; g.fillRect(10, r * ch + ch * 0.32, w - 20, ch * 0.4); g.fillStyle = '#e8dcc4'; for (let c = 1; c < 8; c++) g.fillRect(c * w / 8 - 2, r * ch + ch * 0.3, 4, ch * 0.44); }
-        g.fillStyle = '#3b4a5a'; g.fillRect(w * 0.42, 0, w * 0.16, h); g.fillStyle = '#7fa3c4'; for (let r = 0; r < 24; r++) g.fillRect(w * 0.44, r * h / 24 + 3, w * 0.12, h / 24 - 6); });
-      const side = winTex(3, 12, '#e7dcc6', '#5d7387', true), fm = new T.MeshLambertMaterial({ map: front }), sm = new T.MeshLambertMaterial({ map: side }), rf = mat(0xcfc8bb);
-      add(new T.BoxGeometry(tw, th, td), [sm, sm, rf, rf, fm, sm], X, th / 2, Z);
-      add(new T.BoxGeometry(0.07, 0.05, 0.06), mat(0xbfb7a8), X + 0.05, th + 0.025, Z);                // 樓頂機房
-      add(new T.CylinderGeometry(0.003, 0.003, 0.12, 6), mat(0xdddddd), X - 0.06, th + 0.06, Z);        // 天線
-      // 直寫招牌「驚聲紀念大樓」
-      const sign = cvTex(64, 448, (g, w, h) => { g.fillStyle = '#ffffff'; g.fillRect(0, 0, w, h); g.fillStyle = '#9c2a2a'; g.font = '900 52px "Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; [...'驚聲紀念大樓'].forEach((ch, i) => g.fillText(ch, w / 2, 40 + i * 73)); });
-      const sp = add(new T.PlaneGeometry(0.03, 0.21), new T.MeshBasicMaterial({ map: sign }), X + tw / 2 - 0.028, th - 0.13, Z + td / 2 + 0.002); sp.castShadow = false;
-      // 前面的圓形四層樓：白色花格外牆
-      const lat = cvTex(512, 128, (g, w, h) => { g.fillStyle = '#9fb3c2'; g.fillRect(0, 0, w, h); g.strokeStyle = '#ffffff'; g.lineWidth = 7; const s = 32;
-        for (let x = -h; x < w + h; x += s) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x + h, h); g.stroke(); g.beginPath(); g.moveTo(x + h, 0); g.lineTo(x, h); g.stroke(); }
-        g.fillStyle = '#ffffff'; for (let r = 0; r <= 4; r++) g.fillRect(0, r * (h / 4) - 4, w, 8); });
+      for (let r = 0; r < rows; r++) { if (band) { g.fillStyle = glass; g.fillRect(4, r * ch + ch * 0.3, w - 8, ch * 0.42); continue; } for (let c = 0; c < cols; c++) { g.fillStyle = glass; g.fillRect(c * cw + cw * 0.25, r * ch + ch * 0.28, cw * 0.5, ch * 0.46); } } });
+    const solar = cvTex(128, 128, (g, w, h) => { g.fillStyle = '#9aa4ad'; g.fillRect(0, 0, w, h); for (let y = 6; y < h - 6; y += 12) for (let x = 6; x < w - 6; x += 20) { g.fillStyle = '#34506e'; g.fillRect(x, y, 18, 10); g.fillStyle = '#4c6d90'; g.fillRect(x, y, 18, 2); } });
+    const blockB = (w, h, d, x, z, side, roof, ry) => { const s = new T.MeshLambertMaterial({ map: side }), r = roof && roof.isTexture ? new T.MeshLambertMaterial({ map: roof }) : mat(roof || 0xd8d8d0); return add(new T.BoxGeometry(w, h, d), [s, s, r, r, s, s], x, h / 2, z, ry); };
+    const along = (a, b, t, off) => { const dx = b[0] - a[0], dz = b[1] - a[1], L = Math.hypot(dx, dz), nx = -dz / L, nz = dx / L; return [a[0] + dx * t + nx * off, a[1] + dz * t + nz * off]; };
+    // ---- 驚聲紀念大樓：正面朝西南、對著書卷廣場。左邊（西北）是圓形四層、白色花格外牆；右邊（東南）是十二層的白色主塔，邊上一條深色玻璃，牆上直寫「驚聲紀念大樓」 ----
+    { const [bx, bz] = CP.cs, face = Math.atan2(CP.plaza[0] - bx, CP.plaza[1] - bz), B = new T.Group(); B.position.set(bx, 0, bz); B.rotation.y = face; root.add(B);
+      const white = mat(0xf1eee6), tan = mat(0xc9a983), glassD = mat(0x23303c), rail = mat(0xffffff);
+      // 圓形四層：上下兩圈白色花格，中間是土黃色的牆
+      const lat = cvTex(512, 256, (g, w, h) => { g.fillStyle = '#c9a983'; g.fillRect(0, 0, w, h); const band = (y0, y1) => { g.fillStyle = '#8f8a80'; g.fillRect(0, y0, w, y1 - y0); g.strokeStyle = '#ffffff'; g.lineWidth = 6; const s = 26;
+          g.save(); g.beginPath(); g.rect(0, y0, w, y1 - y0); g.clip(); for (let x = -80; x < w + 80; x += s) { for (let y = y0; y < y1; y += s) { g.beginPath(); g.moveTo(x, y + s / 2); g.lineTo(x + s / 2, y); g.lineTo(x + s, y + s / 2); g.lineTo(x + s / 2, y + s); g.closePath(); g.stroke(); } } g.restore();
+          g.fillStyle = '#ffffff'; g.fillRect(0, y0 - 6, w, 8); g.fillRect(0, y1 - 2, w, 8); }; band(14, 96); band(150, 240); });
       lat.wrapS = T.RepeatWrapping; lat.repeat.x = 3;
-      const drum = add(new T.CylinderGeometry(0.11, 0.11, 0.11, 40), [new T.MeshLambertMaterial({ map: lat }), mat(0xf4f1ea), mat(0xf4f1ea)], X, 0.055, Z + td / 2 + 0.085);
-      add(new T.CylinderGeometry(0.118, 0.118, 0.012, 40), mat(0xffffff), X, 0.116, Z + td / 2 + 0.085);    // 屋簷
-      add(new T.BoxGeometry(0.07, 0.008, 0.04), mat(0xffffff), X, 0.035, Z + td / 2 + 0.205);              // 入口雨遮
-      add(new T.BoxGeometry(0.03, 0.03, 0.004), mat(0x8a4b2e), X, 0.015, Z + td / 2 + 0.196);              // 紅棕色大門
-      root.userData.top = [X, th + 0.12, Z]; }
-    // 書卷廣場（蛋捲廣場）：四片繞圈的白色竹卷
-    { const X = -0.72, Z = 0.1, scr = mat(0xfbfaf4);
-      for (let i = 0; i < 4; i++) { const g = new T.Group(); g.position.set(X, 0.004, Z); g.rotation.y = i * Math.PI / 2 + 0.4; root.add(g);
-        const t = new T.Mesh(new T.TorusGeometry(0.032, 0.007, 8, 24, Math.PI * 1.35), scr); t.position.set(0.018, 0.034, 0); t.rotation.z = -0.4; t.castShadow = true; g.add(t); }
-      add(new T.CylinderGeometry(0.03, 0.034, 0.006, 24), mat(0xd8d2c4), X, 0.003, Z); }
-    // 覺生紀念圖書館：寬寬的、有玻璃
-    blockB(0.2, 0.13, 0.13, -1.02, 0.08, 0, winTex(6, 5, '#e9e3d6', '#6f93b3'), 0xcfcabd);
-    // 宮燈大道：中間一條步道，兩邊一排宮燈，東側是綠色琉璃瓦屋頂的宮燈教室
-    { const X = -0.38, lamp = mat(0xd6453b, { emissive: 0x6a1a10 }), post = mat(0x3d3d3d), wall = mat(0xf4efe2), roofG = mat(0x3f9a68), col = mat(0xb23a30);
-      for (let i = 0; i < 8; i++) { const z = -0.33 + i * 0.09; for (const dx of [-0.045, 0.045]) { add(new T.CylinderGeometry(0.002, 0.002, 0.05, 5), post, X + dx, 0.025, z); add(new T.BoxGeometry(0.012, 0.016, 0.012), lamp, X + dx, 0.055, z); add(new T.ConeGeometry(0.011, 0.008, 4), post, X + dx, 0.067, z, Math.PI / 4); } }
-      for (let i = 0; i < 4; i++) { const z = -0.3 + i * 0.18; add(new T.BoxGeometry(0.11, 0.045, 0.12), wall, X + 0.12, 0.0225, z);
-        for (let k = 0; k < 4; k++) add(new T.BoxGeometry(0.006, 0.04, 0.006), col, X + 0.064, 0.02, z - 0.045 + k * 0.03);
-        const r = add(new T.ConeGeometry(0.1, 0.05, 4, 1), roofG, X + 0.12, 0.07, z, Math.PI / 4); r.scale.set(0.82, 1, 0.9); } }
-    // 商管大樓、工學大樓、游泳館、體育館、宿舍
-    blockB(0.14, 0.3, 0.12, -0.02, -0.3, 0, winTex(4, 11, '#f2f2ee', '#4f6f8e'), 0xc9c9c2);
-    blockB(0.16, 0.2, 0.1, 0.0, 0.3, 0, winTex(5, 8, '#dfe5ea', '#3f5f80'), 0xc9c9c2);
-    blockB(0.13, 0.06, 0.12, 0.08, -0.02, 0, winTex(6, 2, '#bfe3f2', '#4fa3c8', true), 0x8fc3d8);
-    { const g = add(new T.CylinderGeometry(0.1, 0.1, 0.24, 24, 1, false, 0, Math.PI), mat(0x6f8fb3), 0.64, 0.05, -0.36); g.rotation.set(0, 0, Math.PI / 2); g.scale.set(1, 1, 0.5);
-      add(new T.BoxGeometry(0.24, 0.05, 0.1), mat(0xeeeeea), 0.64, 0.025, -0.36); }
-    { const st = mat(0xd9d6cf), seat = mat(0x2f6fb0); for (let k = 0; k < 4; k++) add(new T.BoxGeometry(0.3, 0.012, 0.022), k % 2 ? seat : st, 0.66, 0.006 + k * 0.012, 0.395 + k * 0.022); add(new T.BoxGeometry(0.3, 0.004, 0.09), mat(0xffffff), 0.66, 0.075, 0.43); for (const dx of [-0.14, 0.14]) add(new T.BoxGeometry(0.006, 0.075, 0.006), mat(0x9a9a9a), 0.66 + dx, 0.037, 0.47); }
-    for (let i = 0; i < 3; i++) blockB(0.07, 0.12, 0.08, 1.04, -0.26 + i * 0.13, 0, winTex(3, 5, '#f3d8cc', '#6a7f96'), 0xb5523b);
-    // 大門：兩根柱子加一塊「淡江大學」橫匾，朝向淡水
-    { const X = -1.1, Z = 0.33, pm = mat(0xe9e4d8);
-      add(new T.BoxGeometry(0.02, 0.07, 0.02), pm, X, 0.035, Z - 0.06); add(new T.BoxGeometry(0.02, 0.07, 0.02), pm, X, 0.035, Z + 0.06);
-      const t = cvTex(256, 64, (g, w, h) => { g.fillStyle = '#1f4e8c'; g.fillRect(0, 0, w, h); g.fillStyle = '#fff'; g.font = '900 44px "Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('淡江大學', w / 2, h / 2 + 2); });
-      const bm = new T.MeshLambertMaterial({ map: t }); add(new T.BoxGeometry(0.02, 0.03, 0.15), [bm, bm, pm, pm, pm, pm], X, 0.08, Z); }
+      add(new T.CylinderGeometry(0.075, 0.075, 0.1, 40), [new T.MeshLambertMaterial({ map: lat }), white, white], -0.105, 0.05, 0.035, 0, B);
+      add(new T.CylinderGeometry(0.078, 0.078, 0.008, 40), rail, -0.105, 0.102, 0.035, 0, B);
+      add(new T.BoxGeometry(0.06, 0.09, 0.09), tan, -0.035, 0.045, 0.01, 0, B);                       // 土黃色的連接棟
+      // 中間的白色主體：一層層水平窗帶、往後退的陽台
+      const bands = winTex(1, 9, '#efece4', '#55636f', true), bm = new T.MeshLambertMaterial({ map: bands });
+      add(new T.BoxGeometry(0.13, 0.3, 0.07), [bm, bm, white, white, bm, bm], -0.02, 0.15, -0.07, 0, B);
+      add(new T.BoxGeometry(0.1, 0.25, 0.06), [bm, bm, white, white, bm, bm], -0.09, 0.125, -0.13, 0, B);
+      add(new T.BoxGeometry(0.05, 0.28, 0.05), white, -0.15, 0.14, -0.09, 0, B);
+      // 右邊的主塔：細長的窗、側邊一條深色玻璃、樓頂比較高的樓梯間
+      const tw = cvTex(128, 512, (g, w, h) => { g.fillStyle = '#f1eee6'; g.fillRect(0, 0, w, h); g.fillStyle = '#3b4652'; for (let r = 0; r < 12; r++) { g.fillRect(18, 20 + r * 40, 10, 18); g.fillRect(100, 20 + r * 40, 10, 18); }
+        g.fillStyle = '#2b2b2b'; g.font = '700 22px ' + FONT; g.textAlign = 'center'; [...'驚聲紀念大樓'].forEach((ch, i) => g.fillText(ch, 64, 250 + i * 26)); });
+      const twm = new T.MeshLambertMaterial({ map: tw });
+      add(new T.BoxGeometry(0.075, 0.42, 0.08), [white, white, white, white, twm, white], 0.075, 0.21, -0.02, 0, B);
+      add(new T.BoxGeometry(0.02, 0.4, 0.07), glassD, 0.122, 0.2, -0.02, 0, B);
+      add(new T.BoxGeometry(0.035, 0.05, 0.05), white, 0.09, 0.445, -0.03, 0, B);
+      add(new T.BoxGeometry(0.06, 0.03, 0.05), white, 0.03, 0.315, -0.05, 0, B);
+      // 入口：白色欄杆的雨遮、紅色門、台階
+      add(new T.BoxGeometry(0.085, 0.006, 0.035), rail, 0.02, 0.05, 0.075, 0, B);
+      for (let i = 0; i < 9; i++) add(new T.BoxGeometry(0.002, 0.01, 0.002), rail, -0.018 + i * 0.0095, 0.058, 0.092, 0, B);
+      add(new T.BoxGeometry(0.06, 0.032, 0.004), mat(0x7a2a22), 0.02, 0.016, 0.058, 0, B);
+      add(new T.BoxGeometry(0.09, 0.006, 0.03), mat(0xb9b2a5), 0.02, 0.003, 0.075, 0, B);
+      for (const [px, pz] of [[-0.05, 0.12], [0.06, 0.11], [0.12, 0.09]]) { add(new T.CylinderGeometry(0.002, 0.003, 0.09, 5), mat(0x8a7a5a), px, 0.045, pz, 0, B); for (let k = 0; k < 6; k++) { const l = add(new T.BoxGeometry(0.034, 0.002, 0.008), mat(0x3f8a3e), px + Math.cos(k) * 0.012, 0.09, pz + Math.sin(k) * 0.012, k * 1.05, B); l.rotation.z = -0.4; } }       // 大王椰子
+      B.updateMatrixWorld(true); const v = new T.Vector3(0.075, 0.49, -0.02); B.localToWorld(v); root.worldToLocal(v); root.userData.top = [v.x, v.y, v.z]; }
+    // ---- 書卷廣場（蛋捲廣場）：三層石階圓台上，四片高高低低的白色弧形板，俯看像轉動的馬達 ----
+    { const [X, Z] = CP.plaza, stone = mat(0xb9b2a5), wh = new T.MeshLambertMaterial({ color: 0xffffff, emissive: 0x3a3a3a, side: T.DoubleSide });
+      [0.055, 0.045, 0.036].forEach((r, i) => add(new T.CylinderGeometry(r, r, 0.006, 32), stone, X, 0.003 + i * 0.006, Z));
+      [[0.06, 0.03], [0.08, 0.032], [0.1, 0.03], [0.125, 0.034]].forEach(([h, r], i) => { const a = i * Math.PI / 2;
+        const p = add(new T.CylinderGeometry(r, r, h, 16, 1, true, 0, Math.PI * 0.42), wh, X + Math.cos(a) * 0.016, 0.018 + h / 2, Z + Math.sin(a) * 0.016, -a); p.castShadow = true; }); }
+    // ---- 宮燈大道：灰色石板步道，兩旁杜鵑花和龍柏，白色燈柱上橫桿掛兩盞宮燈；兩側是紅牆、深灰瓦的宮燈教室 ----
+    { const A = CP.av0, Bp = CP.av1, ang = Math.atan2(Bp[0] - A[0], Bp[1] - A[1]), L = Math.hypot(Bp[0] - A[0], Bp[1] - A[1]);
+      const post = mat(0xf2f2ee), gold = mat(0xd4a64a), frame = mat(0x4a3324), lan = mat(0xfff6dd, { emissive: 0x8a7a50 }), red = mat(0xa63a2c), roof = mat(0x4b4f52), base = mat(0xe2ddd2), jun = mat(0x2f5f3a);
+      for (let i = 0; i <= 9; i++) { const t = i / 9; for (const off of [-0.034, 0.034]) { const [x, z] = along(A, Bp, t, off), g = new T.Group(); g.position.set(x, 0, z); g.rotation.y = ang; root.add(g);
+          add(new T.CylinderGeometry(0.0022, 0.0028, 0.07, 6), post, 0, 0.035, 0, 0, g); add(new T.BoxGeometry(0.03, 0.003, 0.003), gold, 0, 0.068, 0, Math.PI / 2, g);
+          for (const s of [-0.012, 0.012]) { add(new T.BoxGeometry(0.009, 0.0025, 0.009), frame, s, 0.064, 0, Math.PI / 2, g); add(new T.BoxGeometry(0.007, 0.01, 0.007), lan, s, 0.057, 0, Math.PI / 2, g); } } }
+      for (let i = 0; i < 14; i++) for (const off of [-0.05, 0.05]) { const [x, z] = along(A, Bp, (i + 0.5) / 14, off); add(new T.ConeGeometry(0.008, 0.03, 6), jun, x, 0.015, z); }
+      for (let i = 0; i < 4; i++) for (const off of [-0.1, 0.1]) { const [x, z] = along(A, Bp, 0.12 + i * 0.25, off), g = new T.Group(); g.position.set(x, 0, z); g.rotation.y = ang; root.add(g);
+        add(new T.BoxGeometry(0.06, 0.006, 0.15), base, 0, 0.003, 0, 0, g); add(new T.BoxGeometry(0.052, 0.034, 0.14), red, 0, 0.023, 0, 0, g);
+        for (let k = 0; k < 6; k++) add(new T.BoxGeometry(0.004, 0.034, 0.004), mat(0x7a2620), (off < 0 ? 0.027 : -0.027), 0.023, -0.06 + k * 0.024, 0, g);
+        const rg = new T.Group(); rg.position.y = 0.054; rg.scale.set(0.64, 1, 1.66); g.add(rg); add(new T.ConeGeometry(0.0707, 0.03, 4, 1), roof, 0, 0, 0, Math.PI / 4, rg); add(new T.BoxGeometry(0.1, 0.004, 0.1), roof, 0, -0.014, 0, 0, rg);
+        add(new T.BoxGeometry(0.004, 0.005, 0.06), roof, 0, 0.07, 0, 0, g); }
+      // 最高處的海豚里程碑
+      { const [x, z] = along(A, Bp, 1.06, 0); add(new T.CylinderGeometry(0.018, 0.02, 0.012, 16), mat(0xb9b2a5), x, 0.006, z); const d = add(new T.TorusGeometry(0.014, 0.005, 8, 16, Math.PI), mat(0x3a8fd0), x, 0.014, z, ang + Math.PI / 2); } }
+    // ---- 大門：兩根柱子加一塊「淡江大學」橫匾，朝向學府路 ----
+    { const [X, Z] = CP.gate, pm = mat(0xe9e4d8), g = new T.Group(); g.position.set(X, 0, Z); g.rotation.y = Math.atan2(-1, 0.6); root.add(g);
+      add(new T.BoxGeometry(0.018, 0.07, 0.018), pm, -0.06, 0.035, 0, 0, g); add(new T.BoxGeometry(0.018, 0.07, 0.018), pm, 0.06, 0.035, 0, 0, g);
+      const t = cvTex(256, 64, (gg, w, h) => { gg.fillStyle = '#1f4e8c'; gg.fillRect(0, 0, w, h); gg.fillStyle = '#fff'; gg.font = '900 44px ' + FONT; gg.textAlign = 'center'; gg.textBaseline = 'middle'; gg.fillText('淡江大學', w / 2, h / 2 + 2); });
+      const bm = new T.MeshLambertMaterial({ map: t }); add(new T.BoxGeometry(0.15, 0.03, 0.016), [pm, pm, pm, pm, bm, bm], 0, 0.08, 0, 0, g); }
+    // ---- 其他建築：體育館、游泳館（屋頂都是太陽能板）、覺生紀念圖書館、守謙國際會議中心（屋頂草皮）、商管大樓、工學大樓 ----
+    blockB(0.26, 0.09, 0.17, -0.12, -0.38, winTex(8, 3, '#e8e8e4', '#6f8aa5'), solar, -0.35);
+    blockB(0.16, 0.06, 0.12, -0.48, -0.05, winTex(6, 2, '#d8e9f0', '#4f9cc4', true), solar, -0.35);
+    { const o = blockB(0.18, 0.2, 0.12, CP.lib[0], CP.lib[1], winTex(7, 9, '#ece7dc', '#5d7f9e'), 0xcfcabd, Math.atan2(CP.plaza[0] - CP.lib[0], CP.plaza[1] - CP.lib[1])); }
+    { const g = new T.Group(); g.position.set(0.44, 0, 0.12); g.rotation.y = -0.35; root.add(g); const gl = new T.MeshLambertMaterial({ map: winTex(10, 3, '#dfe6ea', '#7aa6c8', true) }), gr = mat(0x7fb455), wl = mat(0xeef0ef);
+      add(new T.BoxGeometry(0.2, 0.08, 0.13), [gl, gl, gr, gr, gl, gl], 0, 0.04, 0, 0, g); add(new T.BoxGeometry(0.12, 0.04, 0.09), [gl, gl, gr, gr, gl, gl], 0.02, 0.1, -0.01, 0, g); add(new T.BoxGeometry(0.21, 0.004, 0.14), wl, 0, 0.082, 0, 0, g); }
+    blockB(0.15, 0.28, 0.1, 0.26, -0.42, winTex(5, 11, '#f2f2ee', '#4f6f8e'), 0xc9c9c2, -0.35);
+    blockB(0.14, 0.22, 0.1, 1.08, -0.12, winTex(5, 8, '#dfe5ea', '#3f5f80'), 0xc9c9c2, -0.35);
+    blockB(0.12, 0.12, 0.09, 0.2, 0.34, winTex(5, 4, '#efe9dc', '#5d7f9e'), 0xb5523b, -0.35);      // 行政大樓
+    // 操場的看台
+    { const [tx, tz, tr] = CP.track, g = new T.Group(); g.position.set(tx, 0, tz); g.rotation.y = -tr; root.add(g); const st = mat(0xd9d6cf), seat = mat(0x2f6fb0);
+      for (let k = 0; k < 4; k++) add(new T.BoxGeometry(0.22, 0.01, 0.018), k % 2 ? seat : st, 0, 0.005 + k * 0.01, -0.2 - k * 0.018, 0, g);
+      add(new T.BoxGeometry(0.22, 0.004, 0.08), mat(0xffffff), 0, 0.065, -0.235, 0, g); }
     // 校園裡的樹
-    { const tg = new T.IcosahedronGeometry(0.022, 0), cs = [0x5f9a46, 0x6fa84e, 0x4f8a3e, 0x7fb455];
-      const P = []; for (let i = 0; i < 22; i++) P.push([-1.2 + i * 0.11, 0.5 + Math.sin(i) * 0.02], [-1.2 + i * 0.11, -0.5 + Math.cos(i) * 0.02]);
-      P.push([-0.92, -0.2], [-0.95, 0.28], [-0.5, 0.3], [-0.52, -0.42], [0.22, 0.2], [0.24, -0.2], [0.3, 0.42], [1.2, 0.2], [1.2, 0.0], [-0.2, 0.05], [-0.2, -0.1]);
-      P.forEach(([x, z], i) => { if (((x - 0) / 1.25) ** 2 + (z / 0.56) ** 2 > 1) return; add(new T.CylinderGeometry(0.003, 0.004, 0.02, 5), mat(0x7a5a3a), x, 0.01, z); const t = add(tg, mat(cs[i % 4]), x, 0.034, z); t.scale.y = 1.15; }); }
+    { const tg = new T.IcosahedronGeometry(0.02, 0), cs = [0x5f9a46, 0x6fa84e, 0x4f8a3e, 0x7fb455], P = [];
+      for (let i = 0; i < 60; i++) { const a = i / 60 * Math.PI * 2; P.push([Math.cos(a) * C.ax * 0.9, Math.sin(a) * C.az * 0.88]); }
+      P.push([0.5, -0.3], [0.95, 0.12], [0.58, 0.28], [-0.25, 0.06], [0.0, 0.12], [-0.3, -0.25], [0.5, -0.05], [0.9, -0.05]);
+      P.forEach(([x, z], i) => { add(new T.CylinderGeometry(0.003, 0.004, 0.02, 5), mat(0x7a5a3a), x, 0.01, z); const t = add(tg, mat(cs[i % 4]), x, 0.032, z); t.scale.y = 1.15; }); }
     return root; })();
-  // 校園地面（畫在地形貼圖上，所以格子的顏色標示仍然看得到）：草地、步道、廣場、操場跑道
+  // 校園地面（畫在地形貼圖上，所以格子的顏色標示仍然看得到）
   const campCv = (() => { const PX = 125, w = Math.round(CAMP.ax * 2 * PX), h = Math.round(CAMP.az * 2 * PX), c = document.createElement('canvas'); c.width = w * 2; c.height = h * 2; const g = c.getContext('2d'); g.scale(2, 2);
     const L = (x, z) => [(x + CAMP.ax) * PX, (z + CAMP.az) * PX];
-    g.save(); g.beginPath(); g.ellipse(w / 2, h / 2, w / 2 * 0.96, h / 2 * 0.94, 0, 0, Math.PI * 2); g.clip();
-    g.fillStyle = '#9cc77a'; g.fillRect(0, 0, w, h);
-    g.strokeStyle = '#e8e1cf'; g.lineCap = 'round'; g.lineWidth = 7; const line = (a, b) => { g.beginPath(); g.moveTo(...L(...a)); g.lineTo(...L(...b)); g.stroke(); };
-    line([-1.2, 0.33], [1.1, 0.12]); line([-0.38, -0.45], [-0.38, 0.45]); line([-1.0, -0.05], [0.25, -0.12]); line([0.25, -0.45], [0.25, 0.45]); g.lineWidth = 9; line([-0.38, -0.42], [-0.38, 0.42]);
-    g.fillStyle = '#e4dccb'; g.beginPath(); g.arc(...L(-0.72, 0.1), 0.15 * PX, 0, Math.PI * 2); g.fill(); g.strokeStyle = '#c9bea6'; g.lineWidth = 2; for (const r of [0.06, 0.1, 0.14]) { g.beginPath(); g.arc(...L(-0.72, 0.1), r * PX, 0, Math.PI * 2); g.stroke(); }
-    g.fillStyle = '#ddd5c2'; g.fillRect(...L(-0.86, -0.22), 0.28 * PX, 0.2 * PX);
-    // 操場：紅色 PU 跑道、白色分道線、中間足球場
-    const [tx, tz] = L(0.66, 0.08), R = 0.2 * PX, S = 0.2 * PX;
-    const stad = (r) => { g.beginPath(); g.arc(tx - S, tz, r, Math.PI / 2, Math.PI * 1.5); g.lineTo(tx + S, tz - r); g.arc(tx + S, tz, r, -Math.PI / 2, Math.PI / 2); g.closePath(); };
-    g.fillStyle = '#c9533c'; stad(R); g.fill(); g.fillStyle = '#4f9a45'; stad(R * 0.66); g.fill();
+    g.save(); g.beginPath(); g.ellipse(w / 2, h / 2, w / 2 * 0.97, h / 2 * 0.95, 0, 0, Math.PI * 2); g.clip();
+    g.fillStyle = '#93c172'; g.fillRect(0, 0, w, h);
+    const line = (a, b, wd, col) => { g.strokeStyle = col; g.lineWidth = wd; g.lineCap = 'round'; g.beginPath(); g.moveTo(...L(...a)); g.lineTo(...L(...b)); g.stroke(); };
+    line([-1.2, 0.38], [-0.45, 0.22], 6, '#cfc8b8'); line(CP.av1, CP.plaza, 6, '#cfc8b8'); line(CP.plaza, [1.15, -0.25], 6, '#cfc8b8'); line(CP.plaza, CP.lib, 5, '#cfc8b8'); line([-0.45, 0.22], [-0.1, -0.35], 5, '#cfc8b8'); line(CP.av1, [0.3, -0.45], 5, '#cfc8b8');
+    // 宮燈大道：中間灰色石板、兩邊粉紅杜鵑
+    line(CP.av0, CP.av1, 13, '#e48ab8'); line(CP.av0, CP.av1, 9, '#5d8f4a'); line(CP.av0, CP.av1, 6, '#c3c2bd');
+    // 書卷廣場：一大片鋪石圓形廣場，外圈一圈花崗石
+    const [px, pz] = L(...CP.plaza); g.fillStyle = '#d9d3c4'; g.beginPath(); g.arc(px, pz, 0.15 * PX, 0, Math.PI * 2); g.fill(); g.strokeStyle = '#b3aa96'; g.lineWidth = 2;
+    for (const r of [0.08, 0.15]) { g.beginPath(); g.arc(px, pz, r * PX, 0, Math.PI * 2); g.stroke(); } for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2; g.beginPath(); g.moveTo(px + Math.cos(a) * 0.08 * PX, pz + Math.sin(a) * 0.08 * PX); g.lineTo(px + Math.cos(a) * 0.15 * PX, pz + Math.sin(a) * 0.15 * PX); g.stroke(); }
+    // 驚聲大樓前的草坪與車道
+    { const [cx2, cz2] = L(...CP.cs); g.fillStyle = '#d3cdbf'; g.beginPath(); g.arc(cx2, cz2, 0.15 * PX, 0, Math.PI * 2); g.fill(); }
+    // 操場：紅色跑道、白色分道線、中間草地足球場
+    const [tx, tz] = L(CP.track[0], CP.track[1]), R = 0.15 * PX, S = 0.13 * PX; g.save(); g.translate(tx, tz); g.rotate(CP.track[2]);
+    const stad = r => { g.beginPath(); g.arc(-S, 0, r, Math.PI / 2, Math.PI * 1.5); g.lineTo(S, -r); g.arc(S, 0, r, -Math.PI / 2, Math.PI / 2); g.closePath(); };
+    g.fillStyle = '#b8513c'; stad(R); g.fill(); g.fillStyle = '#4f9a45'; stad(R * 0.66); g.fill();
     g.strokeStyle = 'rgba(255,255,255,.9)'; g.lineWidth = 1.4; for (let i = 1; i < 4; i++) { stad(R * (0.66 + i * 0.34 / 4)); g.stroke(); } g.lineWidth = 2; stad(R * 0.66); g.stroke(); stad(R * 0.995); g.stroke();
-    g.strokeStyle = '#ffffff'; g.lineWidth = 1.5; g.strokeRect(tx - S - R * 0.3, tz - R * 0.5, (S + R * 0.3) * 2, R); g.beginPath(); g.moveTo(tx, tz - R * 0.5); g.lineTo(tx, tz + R * 0.5); g.stroke(); g.beginPath(); g.arc(tx, tz, R * 0.16, 0, Math.PI * 2); g.stroke();
-    for (let i = 0; i < 9; i++) { g.fillStyle = i % 2 ? '#56a04a' : '#4a9241'; g.fillRect(tx - S - R * 0.3 + i * (S + R * 0.3) * 2 / 9, tz - R * 0.5, (S + R * 0.3) * 2 / 9, R); }
-    g.strokeRect(tx - S - R * 0.3, tz - R * 0.5, (S + R * 0.3) * 2, R); g.beginPath(); g.moveTo(tx, tz - R * 0.5); g.lineTo(tx, tz + R * 0.5); g.stroke(); g.beginPath(); g.arc(tx, tz, R * 0.16, 0, Math.PI * 2); g.stroke();
-    g.restore();
-    const out = document.createElement('canvas'); out.width = c.width; out.height = c.height; const o = out.getContext('2d'); const gr = o.createRadialGradient(0, 0, 0, 0, 0, 1);
-    o.drawImage(c, 0, 0); return out; })();
+    const fw = (S + R * 0.3) * 2; for (let i = 0; i < 8; i++) { g.fillStyle = i % 2 ? '#56a04a' : '#4a9241'; g.fillRect(-fw / 2 + i * fw / 8, -R * 0.5, fw / 8, R); }
+    g.strokeStyle = '#fff'; g.lineWidth = 1.5; g.strokeRect(-fw / 2, -R * 0.5, fw, R); g.beginPath(); g.moveTo(0, -R * 0.5); g.lineTo(0, R * 0.5); g.stroke(); g.beginPath(); g.arc(0, 0, R * 0.16, 0, Math.PI * 2); g.stroke(); g.restore();
+    g.restore(); return c; })();
   // ---------- 「你在這裡」：驚聲大樓頂上插一支會跳的大頭針 ----------
   const youPin = (() => { const tp = campus.userData.top, g = new T.Group(); g.position.set(campus.position.x + tp[0], campus.position.y + tp[1] - 0.05, campus.position.z + tp[2]); scene.add(g);
     const pole = new T.Mesh(new T.CylinderGeometry(0.008, 0.008, 0.7, 8), LAM(0xd9d9d9)); pole.position.y = 0.35; pole.visible = false; g.add(pole);
@@ -2941,7 +2964,7 @@ function drawMap() {
       V3.setFocus(fc); }
     const seenN = {}, lb = MAP.hexes.filter(h => h.name && h.t !== 'water' && !seenN[h.name] && (seenN[h.name] = 1)).map(h => { const c = ctr(G.K(h.c, h.r)); return { text: h.name, x: c[0], y: c[1] }; });
     for (const e of G.EXITS) { const c = ctr(e); lb.push({ text: '突破口 ➜ 往台北（每個單位 +' + G.VP_EXIT + ' 分）', x: c[0], y: c[1] - 70, big: true, dark: true, color: '#ffd0d0', up: 0.95 }); }
-    lb.push({ text: '★ 淡江大學｜你在這裡！', x: 12 * MAP.hexW, y: MAP.hexS * 4 - 62, big: true, dark: true, color: '#ffe066', up: 1.05 });
+    lb.push({ text: '★ 淡江大學｜你在這裡！', x: 12 * MAP.hexW, y: MAP.hexS * 4 - 62, big: true, dark: true, color: '#ffe066', up: 1.0 });
     lb.push({ text: '台61線', x: MAP.roadlines[0].pts[20][0], y: MAP.roadlines[0].pts[20][1] - 40, color: '#7a4a00' });
     for (const l of Object.values(LINKS)) { const a = ctr(l.a), b = ctr(l.b), L = S.links[l.id];
       if (l.type === 'ford') lb.push({ text: '渡河點', x: (a[0] + b[0]) / 2, y: (a[1] + b[1]) / 2 - 40, color: '#0b4f86' });

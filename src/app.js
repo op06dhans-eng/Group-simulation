@@ -406,7 +406,7 @@ function drawMap() {
       V3.setFocus(fc); }
     const seenN = {}, lb = MAP.hexes.filter(h => h.name && h.t !== 'water' && !seenN[h.name] && (seenN[h.name] = 1)).map(h => { const c = ctr(G.K(h.c, h.r)); return { text: h.name, x: c[0], y: c[1] }; });
     for (const e of G.EXITS) { const c = ctr(e); lb.push({ text: '突破口 ➜ 往台北（每個單位 +' + G.VP_EXIT + ' 分）', x: c[0], y: c[1] - 70, big: true, dark: true, color: '#ffd0d0', up: 0.95 }); }
-    lb.push({ text: '★ 淡江大學｜你在這裡！', x: 12 * MAP.hexW, y: MAP.hexS * 4 - 62, big: true, dark: true, color: '#ffe066', up: 1.05 });
+    lb.push({ text: '★ 淡江大學｜你在這裡！', x: 12 * MAP.hexW, y: MAP.hexS * 4 - 62, big: true, dark: true, color: '#ffe066', up: 1.0 });
     lb.push({ text: '台61線', x: MAP.roadlines[0].pts[20][0], y: MAP.roadlines[0].pts[20][1] - 40, color: '#7a4a00' });
     for (const l of Object.values(LINKS)) { const a = ctr(l.a), b = ctr(l.b), L = S.links[l.id];
       if (l.type === 'ford') lb.push({ text: '渡河點', x: (a[0] + b[0]) / 2, y: (a[1] + b[1]) / 2 - 40, color: '#0b4f86' });
