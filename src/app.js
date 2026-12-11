@@ -103,7 +103,7 @@ function histSave() { try { const a = document.createElement('a'); a.href = URL.
 function runTurn() {
   ['blue', 'red'].forEach(s => { if (st.ctl[s] === 'ai') st.O[s] = AI.plan(st.S, s); });
   const pre = histPre(st.O), S0 = JSON.stringify(Object.assign({}, st.S, { ai: {} }));
-  st.before = st.S.units.filter(u => u.str > 0 && !u.off).map(u => ({ id: u.id, k: u.k }));
+  st.before = st.S.units.filter(u => u.str > 0 && !u.off).map(u => ({ id: u.id, k: u.k, str: u.str }));
   st.lastO = st.O; st.lastTurn = st.S.turn;
   st.events = G.resolve(st.S, st.O); st.fxQueue = st.events.filter(e => e.fx).map(e => e.fx);
   histPost(pre);
@@ -201,6 +201,7 @@ function act(a, arg) {
   else if (a === 'trivx') { st.trivia = null; }
   else if (a === 'rp_key') { const km = keyMoment(); if (!km) return; rpStart(); st.rp.i = Math.max(0, st.rec.findIndex(r => r.turn === km.turn)); st.rp.step = 0; st.rp.q = km; rpApply(); return; }
   else if (a === 'passok') { st.side = 'red'; st.view = 'plan'; if (st.tut) st.tut = { n: 0 }; }
+  else if (a === 'recut') { if (V3 && V3.cut && !V3.busy()) V3.cut(st.events.filter(e => e.k === 'reinf' && e.fx && e.fx.how).map(e => e.fx)); return; }
   else if (a === 'next') { st.tut = null; if (ONLINE) { netAct('h_next'); return; } if (st.S.over) st.view = 'over'; else { beginTurn(); return; } }
   else if (a === 'demo') { runTurn(); return; }
   else if (a === 'sel') { st.sel = arg; st.pend = null; const u = S.units.find(x => x.id === arg); if (u && u.off && st.view === 'plan') st.pend = { kind: 'land', id: arg }; }       // 場外的空降單位：一選就亮出可以空降的格子
@@ -211,6 +212,7 @@ function act(a, arg) {
   else if (a === 'join') { const u = S.units.find(x => x.id === st.sel), op = G.options(S, u); if (fullMsg(arg, u.id)) return; if (op.normal[arg]) o.units[u.id] = { type: 'move', path: op.normal[arg] }; else if (op.road[arg]) o.units[u.id] = { type: 'road', path: op.road[arg] }; st.sel = null; }
   else if (a === 'adv') { const x = o.units[arg]; if (x && x.type === 'attack') x.hold = !x.hold; }
   else if (a === 'fordgo') { o.units[st.sel] = { type: 'ford', link: arg }; st.sel = null; }
+  else if (a === 'engx') { const [uid, rest] = arg.split('|'), [t, link] = rest.split(':'); st.sel = uid; st.pend = null; o.units[uid] = { type: t, link }; }
   else if (a === 'eng') { const [t, link] = arg.split(':'); o.units[st.sel] = { type: t, link }; }
   else if (a === 'land') { st.pend = { kind: 'land', id: st.sel }; }
   else if (a === 'sup') { st.pend = (st.pend && st.pend.type === arg) ? null : { kind: 'sup', type: arg }; st.sel = null; }
@@ -238,8 +240,15 @@ function act(a, arg) {
 }
 // 動畫播放時，畫面上方顯示現在播到哪一段，讓人看得出「火力先打、部隊後動、最後才交戰」
 let phaseI = null;
+// 增援登場的過場動畫：畫面上下壓黑邊，左下角打出這是哪一支部隊、用什麼方式進場
+const CUTTXT = { march: ['66 旅出動', '駐守林口的陸戰營離開營區，從紅軍灘頭的南邊投入戰鬥。'], landing: ['逆登陸', '別的防區派來的陸戰營走海路，繞到紅軍灘頭的南邊上岸——這就是「跨區增援」。'], heli: ['機降', '特戰營搭運輸直升機越過戰線，直接降落在淡水這一側，不用走被堵住的橋和路。'] };
+function showCut(c) {
+  let el = $('#cut'); if (!el) { el = document.createElement('div'); el.id = 'cut'; $('#mapwrap').appendChild(el); }
+  if (!c || !CUTTXT[c.how]) { el.className = ''; return; }
+  el.innerHTML = '<div class="cc"><span class="ck">藍軍增援</span><div class="ct">' + CUTTXT[c.how][0] + '<small>' + esc(c.label || '') + '</small></div><div class="cs">' + CUTTXT[c.how][1] + '</div></div>'; el.className = 'on';
+}
 function phaseWatch() {
-  const el = $('#phase'), txt = ['', '① 火力與空中支援：這時候雙方部隊都還在原地', '② 移動與空降：雙方部隊同時行動', '③ 交戰：雙方互相射擊，打完才後撤或前進'];
+  const el = $('#phase'), txt = ['', '① 火力與空中支援：這時候雙方部隊都還在原地', '② 移動與空降：雙方部隊同時行動', '③ 交戰：雙方互相射擊，打完才後撤或前進', '④ 藍軍增援抵達'];
   clearInterval(phaseI);
   const tick = () => { const p = V3 ? V3.phase() : 0; el.textContent = txt[p]; el.className = p ? 'on p' + p : ''; if (!p) clearInterval(phaseI); };
   tick(); phaseI = setInterval(tick, 120);
@@ -314,12 +323,12 @@ function unitSlots() {
   for (const u of S.units) { if (u.str > 0 && !u.off && !u.out) (by[u.k] = by[u.k] || []).push(u); }
   const atkN = {}; if (plan && st.O) Object.values(ord().units).forEach(x => { if (x.type === 'attack') atkN[x.target] = (atkN[x.target] || 0) + 1; });       // 每一格這回合被幾個己方單位攻擊
   // 剛結算完的那一次重畫：附上這回合走過的路，讓立體地圖上的棋子沿路移動過去，而不是瞬間換位置
-  const moving = !!st.fxQueue && st.lastO, was = {}; (st.before || []).forEach(b => { was[b.id] = b.k; });
+  const moving = !!st.fxQueue && st.lastO, was = {}, was0 = {}; (st.before || []).forEach(b => { was[b.id] = b.k; if (b.str != null) was0[b.id] = b.str; });
   const via = u => { if (!moving || !was[u.id] || was[u.id] === u.k) return null; const o = (st.lastO[u.side] || { units: {} }).units[u.id], p = o && o.path ? o.path : [], m = (S.mid || {})[u.id] || u.k; const i = p.indexOf(m); return (i >= 0 ? p.slice(0, i) : []).map(ctr); };
   const foe = S.units.filter(e => e.str > 0 && !e.off && !e.out), aim = u => { let b = null, bd = 1e9; for (const e of foe) { if (e.side === u.side) continue; const dd = G.dist(e.k, u.k); if (dd < bd) { bd = dd; b = e; } } return b ? ctr(b.k) : null; };       // 最近的對手在哪：剛出現的部隊朝那裡擺
   const mid = u => moving && S.mid && S.mid[u.id] && S.mid[u.id] !== u.k ? ctr(S.mid[u.id]) : null;       // 開打前站的那一格（和現在不同，表示打完後撤或前進了）
   for (const k of Object.keys(by)) by[k].forEach((u, i) => { const c = ctr(k), T = TYPES[u.type];
-    out.push({ via: via(u), mid: mid(u), aim: aim(u), id: u.id, k, side: u.side, type: u.type, ch: T.ch, str: u.str, max: T.str, exposed: u.exposed, sel: st.sel === u.id, has: !!(plan && u.side === st.side && ord().units[u.id]), slot: i, n: by[k].length, px: c[0], py: c[1], tgt: u.side !== st.side && tg.includes(k), atkN: u.side !== st.side ? (atkN[k] || 0) : 0 }); });
+    out.push({ via: via(u), mid: mid(u), aim: aim(u), id: u.id, k, side: u.side, type: u.type, ch: T.ch, str: u.str, str0: moving ? was0[u.id] : undefined, max: T.str, exposed: u.exposed, sel: st.sel === u.id, has: !!(plan && u.side === st.side && ord().units[u.id]), slot: i, n: by[k].length, px: c[0], py: c[1], tgt: u.side !== st.side && tg.includes(k), atkN: u.side !== st.side ? (atkN[k] || 0) : 0 }); });
   return out;
 }
 // 地圖各圖層。平面模式全部畫；立體模式只拿格子、道路、箭頭這些貼到地形上
@@ -390,7 +399,7 @@ let V3 = null, v3tried = false;
 function drawMap() {
   const S = st.S, svg = $('#map'), wrap = $('#mapwrap');
   if (!S) { svg.innerHTML = ''; return; }
-  if (st.v3d && !v3tried) { v3tried = true; try { V3 = window.make3D($('#gl'), MAP, { onPick: pick3, hexAt }); } catch (e) { V3 = null; window.__v3err = String(e && e.stack || e); } if (!V3) st.v3d = false; }
+  if (st.v3d && !v3tried) { v3tried = true; try { V3 = window.make3D($('#gl'), MAP, { onPick: pick3, hexAt, onCut: showCut }); } catch (e) { V3 = null; window.__v3err = String(e && e.stack || e); } if (!V3) st.v3d = false; }
   const use3 = st.v3d && !!V3; wrap.classList.toggle('m3d', use3);
   $('#mapctl').innerHTML = (st.view === 'plan' ? btn('thr', null, st.thr ? '隱藏對方威脅' : '對方威脅範圍', 'thrb' + (st.thr ? ' on' : '')) : '') + (V3 ? btn('cam', 'mode', use3 ? '改成平面' : '改成立體') : '') + (use3 ? btn('cam', 'l', '⟲') + btn('cam', 'r', '⟳') + btn('cam', 'up', '俯') + btn('cam', 'down', '仰') + btn('cam', 'in', '＋') + btn('cam', 'out', '－') + btn('cam', 'reset', '回正') + btn('cam', 'skip', '略過動畫') + btn('cam', 'skin', skinNow() === 'tac' ? '改成電玩風格' : '改成戰術圖台') : '');
   $('#maptip').textContent = use3 ? '拖曳：旋轉　滾輪或兩指：縮放　右鍵或兩指拖曳：平移' : '';
@@ -471,11 +480,44 @@ function orderText(S, u, o) {
 // 這回合已經排好的攻擊：每一處的戰力比預估，讓玩家知道夠不夠、還缺什麼
 function oddsBox() {
   const S = st.S, o = ord(), ts = [...new Set(Object.values(o.units).filter(x => x.type === 'attack').map(x => x.target))]; if (!ts.length) return '';
-  let s = '<div class="box odds"><b>這回合的攻擊預估</b>';
-  for (const t of ts) { const e = G.estimate(S, o, st.side, t); if (!e) continue;
-    const tip = e.ratio >= 4 ? '可望一舉擊潰守軍。' : e.ratio >= 2 ? '可望逼退守軍並占領。' : e.ratio >= 1 ? '只能互有損失，要 2 比 1 才能逼退：再加一個單位' + (e.sup ? '。' : '，或先用火力壓制（守方戰力會減半）。') : '戰力不足，硬打會吃虧：多集中幾個單位' + (e.sup ? '。' : '，並先用火力壓制。');
-    s += '<div class="od od' + e.idx + '"><div>打<b>' + G.hexName(t) + '</b>：' + e.n + ' 個單位，攻方戰力 ' + (Math.round(e.A * 10) / 10) + '、守方戰力 ' + (Math.round(e.D * 10) / 10) + '（' + e.text + '）</div><div class="ow">逼退守軍的機率 <b>' + Math.round(e.pWin * 100) + '%</b>（勝算' + winWord(e.pWin) + '）</div>' + oddsBar(e) + '<div class="dim">最可能是「' + e.name + '」。' + tip + (e.why.length ? '（' + e.why.join('、') + '）' : '') + (e.amb && e.pWin < 1 ? '舊市區巷戰：沒能逼退守軍時，攻方多損失 1 點。' : '') + '</div></div>'; }
-  return s + '<div class="dim">實際結果還要看對方這回合的移動與火力，並有小幅運氣成分。</div></div>';
+  let s = '<div class="box odds"><b>這回合的攻擊，打得下來嗎？</b><div class="dim">記一件事就好：<b>我方戰力要有對方的 2 倍</b>，才能把對方趕走、占領那一格。</div>';
+  for (const t of ts) { const e = G.estimate(S, o, st.side, t); if (!e) continue; s += oddsCard(t, e); }
+  return s + '<div class="dim">這是照目前的命令估的。實際結果還要看對方這回合怎麼動，另外有一點運氣成分。</div></div>';
+}
+const f1 = x => (Math.round(x * 10) / 10).toString();
+const VERD = [['打不下來', 'bad'], ['打不下來', 'bad'], ['只能互相消耗，占不到', 'mid'], ['打得下來', 'ok'], ['穩穩拿下', 'ok'], ['一舉擊潰', 'ok']];
+const WHY = { '步兵在開闊地打不動裝甲': '我方步兵在開闊地打戰車，戰力減半', '裝甲不利市區': '我方戰車開進市區，戰力減半', '裝甲衝擊開闊地': '我方戰車在開闊地衝鋒，戰力 1.5 倍', '隔河強渡': '我方隔著河打，戰力減半',
+  '攻方被壓制': '我方被壓制，戰力減半', '攻方兵力不足': '我方單位已經有損失，戰力跟著變少', '守方被壓制': '對方被火力壓制，戰力減半', '守方有地形掩蔽': '對方躲在市區或山地，戰力加倍' };
+const chanceWord = p => p >= 0.99 ? '幾乎確定' : p >= 0.8 ? '很高（6 次裡約 5 次）' : p > 0.1 ? '很低（6 次裡約 1 次）' : '幾乎沒有';
+const lossWord = n => n ? '損失 ' + n + ' 點' : '沒有損失';
+function oddsCard(t, e) {
+  const need = e.D * 2, v = VERD[e.idx], c = G.CRT[e.idx], lack = need - e.A;
+  let s = '<div class="od od' + e.idx + '"><div class="ot"><span>打<b>' + G.hexName(t) + '</b></span><span class="ov ' + v[1] + '">' + v[0] + '</span></div>';
+  s += '<div class="og"><i class="' + v[1] + '" style="width:' + Math.round(Math.min(1, e.A / need) * 100) + '%"></i></div>';
+  s += '<div class="on">我方戰力 <b>' + f1(e.A) + '</b>（' + e.n + ' 個單位合計）　要打下來需要 <b>' + f1(need) + '</b><small>（對方 ' + f1(e.D) + ' 的 2 倍）</small></div>';
+  s += '<div class="ol">最可能的結果：我方' + lossWord(c.a) + '、對方' + lossWord(c.d) + '，' + (c.r ? '<b class="g">對方被趕走，我方占領這一格。</b>' : '<b class="r">對方守住這一格。</b>') + '</div>';
+  s += '<div class="ol">成功占領的機會：<b>' + chanceWord(e.pWin) + '</b></div>';
+  if (e.idx < 3) { s += '<div class="oh"><b>怎樣才打得下來</b><ul><li>多派幾個單位一起打這一格（戰力會相加）：還差 <b>' + f1(lack) + '</b> 點。</li>';
+    if (!e.sup) s += '<li>先用「遠程火力」或「空中支援」打這一格：對方戰力減半，門檻降到 ' + f1(e.D) + '，' + (e.A >= e.D ? '<b class="g">照現在的兵力就夠了。</b>' : '還差 ' + f1(e.D - e.A) + ' 點。') + '</li>';
+    s += '</ul></div>'; }
+  const why = e.why.map(w => WHY[w] || w); if (e.amb && e.pWin < 1) why.push('舊市區巷戰：沒打下來的話，我方多損失 1 點');
+  if (why.length) s += '<div class="dim">這次的加減分：' + why.join('；') + '。</div>';
+  return s + '<details class="omore"><summary>看各種結果的機率</summary>' + oddsBar(e) + '</details></div>';
+}
+// 藍軍專用：炸橋。兩座橋目前各到哪一步、下一步按哪裡，固定列在這裡，不用先找到工兵連才看得到
+function bridgeBox() {
+  const S = st.S, o = ord(), engs = S.units.filter(u => u.side === 'blue' && u.type === 'eng' && u.str > 0 && !u.off && !u.out);
+  let s = '<div class="sec">炸橋</div><div class="box brg"><div class="dim">分兩步：① 工兵連先花一回合「準備爆破」　② 之後的回合按「引爆」。</div>';
+  for (const id of ['tamkang', 'guandu']) { const L = S.links[id], nm = LINKS[id].name; s += '<div class="bri"><b>' + nm + '</b>';
+    if (L.state === 'blown') { s += '<span class="bst x">已炸毀</span></div>'; continue; }
+    if (L.primed) { s += '<span class="bst ok">炸藥已裝好</span>' + bridgeCost(id) + btn('det', id, (o.detonate.includes(id) ? '✔ 這回合引爆（再按一次取消）' : '② 引爆' + nm), 'det' + (o.detonate.includes(id) ? ' on' : '')) + '</div>'; continue; }
+    const can = engs.find(u => G.options(S, u).eng.some(e => e.act === 'prime' && e.link === id)), doing = engs.find(u => o.units[u.id] && o.units[u.id].type === 'prime' && o.units[u.id].link === id);
+    if (doing) s += '<span class="bst go">這回合準備爆破中</span><div class="dim">工兵連這回合裝炸藥，下一回合起這裡會出現「引爆」按鈕。</div>';
+    else if (can) s += '<span class="bst">還沒準備</span>' + btn('engx', can.id + '|prime:' + id, '① 派工兵連準備爆破<small>花一回合裝炸藥；引爆時紅軍 +' + G.VP_BLOW + ' 分，橋從此不能通行</small>');
+    else if (engs.length) s += '<span class="bst">還沒準備</span><div class="dim">工兵連離這座橋太遠（要在橋頭 2 格內、而且和橋頭在同一岸）。先把工兵連移過去。</div>' + btn('sel', engs[0].id, '選取工兵連', 'sm');
+    else s += '<span class="bst x">沒有工兵</span><div class="dim">工兵連已經失去戰力，沒辦法再準備爆破。</div>';
+    s += '</div>'; }
+  return s + '</div>';
 }
 function planPanel() {
   const S = st.S, o = ord(), side = st.side;
@@ -518,22 +560,44 @@ function planPanel() {
   [['fire', '遠程火力'], ['air', '空中支援']].forEach(([t, n]) => { s += btn('sup', t, n + '<small>' + (t === 'fire' ? '每回合都有，這回合還能用 ' : '整場剩 ') + supLeft(t) + ' 次</small>', 'supb ' + t + (st.pend && st.pend.type === t ? ' on' : ''), supLeft(t) <= 0); });
   s += '</div>';
   o.support.forEach((p, i) => { s += '<div class="chip">' + { fire: '火力', air: '空中支援' }[p.type] + ' → ' + G.hexName(p.target) + btn('unsup', i, '取消', 'x') + '<small>' + fireEffect(p.target, p.type) + '</small></div>'; });
-  if (side === 'blue') for (const id of ['tamkang', 'guandu']) { const L = S.links[id]; if (L.primed && L.state !== 'blown') s += bridgeCost(id); if (L.primed && L.state !== 'blown') s += btn('det', id, (o.detonate.includes(id) ? '✔ 這回合引爆' : '引爆') + LINKS[id].name, 'det' + (o.detonate.includes(id) ? ' on' : '')); }
+  if (side === 'blue') s += bridgeBox();
   if (ONLINE && net.deadline) s += '<div class="cd">剩下 <b id="cd">' + fmt(remain()) + '</b></div>';
   s += btn('submit', null, '命令下完了，送出', 'primary ' + side);
   return s;
 }
 function cardHtml(key) { const c = CARDS[key]; return '<div class="card"><div class="ct">概念卡｜' + c[0] + '</div><div>' + c[1] + '</div>' + (c[2] ? '<div class="src">' + c[2] + '</div>' : '') + '</div>'; }
+// 部隊沒走到指定位置時，在那一則紀錄底下補一句原因
+const HALT = {
+  met: '對方部隊站著的格子不能直接走進去，要下「攻擊」命令把它趕走才過得去。',
+  zoc: '規則「接敵就停」——走進緊鄰對方部隊的格子就必須停下，不能從對方眼前穿過去。想繼續前進，要先把它打退。',
+  block: '橋被炸斷、路上有阻絕，或部隊被壓制時就過不去。可以改走別條路，或先派工兵排除。',
+  full: '一格最多站兩個單位。下令時讓前面的部隊先移開，或改走旁邊的格子。',
+  late: '攻擊之前要先走到目標旁邊。路上被擋住或距離太遠，這回合就打不到。' };
 function evList() {
   let s = '<div class="evs">';
   if (!st.events.some(e => e.k !== 'moved')) s += '<div class="ev">這回合雙方都沒有接觸。</div>';
-  st.events.forEach((e, i) => { if (e.k === 'moved') return; s += '<div class="ev k-' + e.k + '" data-a="hi" data-arg="' + i + '">' + esc(e.text) + (e.calc ? '<small class="calc">算式：' + esc(e.calc) + '</small>' : '') + '</div>'; });
+  st.events.forEach((e, i) => { if (e.k === 'moved') return; s += '<div class="ev k-' + e.k + (e.halt ? ' halt' : '') + '" data-a="hi" data-arg="' + i + '">' + (e.halt ? '<b class="hl">⚠ 沒走到指定位置</b>' : '') + esc(e.text) + (e.halt && HALT[e.halt] ? '<small class="calc">為什麼：' + HALT[e.halt] + '</small>' : '') + (e.calc ? '<small class="calc">算式：' + esc(e.calc) + '</small>' : '') + '</div>'; });
   return s + '</div><div class="dim">點一則紀錄，地圖上會標出位置。</div>';
+}
+// 增援登場的回合：把三支部隊是誰、在哪裡、怎麼來的、能做什麼，集中寫在一張卡上
+const RFTXT = {
+  march: ['從駐地出動', '林口在紅軍灘頭的南邊，中間隔著山地，趕到灘頭要好幾回合。它不一定要趕去決戰：光是出現在紅軍後方，紅軍就得分兵提防。'],
+  landing: ['逆登陸（跨區增援）', '別的防區派來的部隊走海路，繞到紅軍灘頭的南邊上岸。紅軍把兵力往前推的時候，後方的灘頭和港口就空了；從背後上岸，可以逼紅軍回頭。'],
+  heli: ['機降', '搭運輸直升機直接飛到淡水這一側落地，不用走被堵住的橋和路。好處是快；代價是只帶得了輕裝備，碰上戰車會吃虧。'] };
+function reinfBox() {
+  const es = st.events.filter(e => e.k === 'reinf' && e.fx && RFTXT[e.fx.how]); if (!es.length) return '';
+  let s = '<div class="box rf"><b>★ 藍軍增援登場</b><div class="dim">下面這幾支部隊在這回合結束時抵達，下一回合開始可以下令。</div>';
+  es.forEach((e, i) => { const T = TYPES[(st.S.units.find(u => u.id === e.fx.id) || {}).type] || {}, x = RFTXT[e.fx.how];
+    s += '<div class="rfi" data-a="hi" data-arg="' + st.events.indexOf(e) + '"><span class="rfk">' + (T.ch || '援') + '</span><div><b>' + esc(e.fx.label) + '</b>　' + x[0] + '<div class="rfw">位置：' + G.hexName(e.hexes[0]) + '　戰力 ' + (T.atk || 3) + '、兵力 ' + (T.str || 3) + '</div><div class="dim">' + x[1] + '</div></div></div>'; });
+  s += '<div class="dim"><b>怎麼用：</b>這幾個營人不多，正面硬碰重裝營會吃虧。拿來從背後牽制、搶回沒人守的要點，逼紅軍分兵回頭，最划算。</div>';
+  if (st.v3d && V3 && V3.cut) s += btn('recut', null, '▶ 再看一次登場動畫', 'sm');
+  return s + '</div>';
 }
 function resultPanel() {
   const S = st.S; let s = '<div class="who res">第 ' + st.lastTurn + ' 回合結算</div>' + scoreBox();
-  st.newCards.forEach(k => { s += cardHtml(k); });
-  s += evList();
+  const rfb = reinfBox();
+  st.newCards.forEach(k => { if (rfb && RFTXT[k]) return; s += cardHtml(k); });
+  s += rfb + evList();
   if (ONLINE && net.role !== 'ref') s += '<div class="box hint">等待老師進入下一回合。</div>';
   else s += btn('next', null, S.over ? '看戰後檢討' : '下一回合', 'primary');
   return s;
@@ -801,7 +865,8 @@ function atkPreview(sel, k, op) {
   const o = ord(), O2 = { units: Object.assign({}, o.units, { [sel.id]: { type: 'attack', target: k, path: op.atkPath[k] || [] } }), support: o.support, detonate: o.detonate };
   const e = G.estimate(st.S, O2, st.side, k); if (!e) return '';
   const blk = (op.atkPath[k] || []).some(h => !G.room(st.S, h, st.side));
-  return '<small>' + (blk ? '<b class="warn">要經過的格子目前站滿了自己人，除非他們先移走，否則可能來不及攻擊。</b>' : '') + '戰力比' + e.text.replace('約 ', '約') + '，逼退守軍的機率 <b>' + Math.round(e.pWin * 100) + '%</b>' + (e.n > 1 ? '（和其他 ' + (e.n - 1) + ' 個單位合計）' : '') + '</small>';
+  const need = e.D * 2, v = VERD[e.idx];
+  return '<small>' + (blk ? '<b class="warn">要經過的格子目前站滿了自己人，除非他們先移走，否則可能來不及攻擊。</b>' : '') + '我方戰力 ' + f1(e.A) + (e.n > 1 ? '（連同其他 ' + (e.n - 1) + ' 個單位）' : '') + '，需要 ' + f1(need) + ' → <b class="ov ' + v[1] + '">' + v[0] + '</b></small>';
 }
 
 // ---------- 火力效果預告 ----------
@@ -1015,7 +1080,7 @@ let sayRf = '';
 function sayReinf() {
   if (!V3 || !V3.say || st.view !== 'result' || !st.S) return; const key = st.S.turn + '|' + st.events.length; if (sayRf === key) return; sayRf = key;
   const L = { march: '66 旅出動！', landing: '陸戰隊，上岸！', heli: '特戰營機降完成！', reserve: '預備隊趕到！' };
-  st.events.filter(e => e.k === 'reinf' && L[e.card]).forEach((e, i) => G.unitsAt(st.S, e.hexes[0]).filter(u => u.side === 'blue' && (e.card === 'reserve' ? /二營$/.test(u.label) : e.text.includes(u.label))).forEach(u => V3.say(u.id, L[e.card], 4.5 + i * 0.4)));
+  st.events.filter(e => e.k === 'reinf' && L[e.card] && !(e.fx && st.v3d)).forEach((e, i) => G.unitsAt(st.S, e.hexes[0]).filter(u => u.side === 'blue' && (e.card === 'reserve' ? /二營$/.test(u.label) : e.text.includes(u.label))).forEach(u => V3.say(u.id, L[e.card], 4.5 + i * 0.4)));
 }
 function sayOrders() {
   if (!V3 || !V3.say || st.view !== 'plan' || !st.O || !st.S) return;

@@ -225,3 +225,46 @@ details.sites summary{cursor:pointer;list-style:none}details.sites summary::-web
 /* 地圖小知識、關鍵一刻 */
 .trivia{border:2px solid #7ddc8f;background:#16301f}.trivia .th{display:flex;justify-content:space-between;align-items:center;margin-bottom:.25rem}.trivia .th b{color:#a8f0b8}.trivia>div{line-height:1.6}
 .keym{border:2px solid #ffd866;background:#3a3214}.keym b{color:#ffe28a}.keym>div{margin:.3rem 0;line-height:1.6}
+
+/* 沒走到指定位置的戰報：亮黃框 */
+.ev.halt{border:2px solid #ffe838;border-left-width:.3rem;background:#3a3410;box-shadow:0 0 .7rem #ffe83855}
+.ev.halt:hover{background:#463f14}
+.ev.halt .hl{display:block;color:#ffe838;font-size:.82rem;letter-spacing:.03em;margin-bottom:.1rem}
+.ev.halt small.calc{color:#e9e2b4}
+/* 攻擊預估（白話版） */
+.box.odds .ot{display:flex;align-items:center;justify-content:space-between;gap:.4rem;font-size:1rem}
+.ov{display:inline-block;padding:.1rem .55rem;border-radius:1rem;font-weight:800;font-size:.92rem;color:#fff;white-space:nowrap}
+.ov.bad{background:#c0362c}.ov.mid{background:#d6a91e;color:#201800}.ov.ok{background:#1f9a5a}
+.og{height:.85rem;border-radius:.45rem;background:#0a141c;border:1px solid #ffffff38;overflow:hidden;margin:.35rem 0 .2rem}
+.og i{display:block;height:100%}.og i.bad{background:#c0362c}.og i.mid{background:#d6a91e}.og i.ok{background:#1f9a5a}
+.on{font-size:.9rem}.on b{font-size:1.1rem;color:#ffd866}.on small{color:#9fb3c4}
+.ol{font-size:.92rem;margin-top:.2rem}.ol b.g,.oh b.g{color:#5fe0a0}.ol b.r{color:#ff9a8f}
+.oh{margin-top:.35rem;padding:.3rem .5rem;border-radius:.4rem;background:#1d3142;font-size:.9rem}.oh ul{margin:.15rem 0 0;padding-left:1.1rem}.oh li{margin:.1rem 0}
+.omore{margin-top:.3rem;font-size:.85rem;color:#9fb3c4}.omore summary{cursor:pointer}
+.atkb small .ov{font-size:.8rem;padding:.02rem .4rem}
+
+/* 增援登場：過場動畫的黑邊與字幕 */
+#cut{position:absolute;inset:0;pointer-events:none;z-index:4;opacity:0;transition:opacity .35s}
+#cut.on{opacity:1}
+#cut:before,#cut:after{content:"";position:absolute;left:0;right:0;height:8%;background:#000}
+#cut:before{top:0}#cut:after{bottom:0}
+#cut .cc{position:absolute;left:4%;right:4%;bottom:10.5%;color:#fff;text-shadow:0 2px 8px #000,0 0 3px #000}
+#cut .ck{display:inline-block;background:#1f5fbf;border:2px solid #fff;border-radius:.4rem;padding:.08rem .6rem;font-weight:800;font-size:1rem;text-shadow:none}
+#cut .ct{font-size:2.3rem;font-weight:900;letter-spacing:.06em;margin:.15rem 0 .25rem;line-height:1.15}
+#cut .ct small{font-size:1.25rem;font-weight:700;margin-left:.8rem;color:#ffe838;letter-spacing:0}
+#cut .cs{display:inline-block;max-width:44rem;font-size:1.1rem;line-height:1.5;background:#0b1620d9;padding:.35rem .7rem;border-radius:.45rem;border-left:.3rem solid #ffe838;text-shadow:none}
+/* 增援說明卡 */
+.box.rf{border:2px solid #4d9cff;background:#16304a}
+.rfi{display:flex;gap:.55rem;margin-top:.45rem;padding:.4rem .5rem;border-radius:.45rem;background:#0f2233;cursor:pointer}
+.rfi:hover{background:#17304a}
+.rfk{flex:none;width:2rem;height:2rem;border-radius:.4rem;background:#1f5fbf;border:2px solid #fff;color:#fff;font-weight:900;display:flex;align-items:center;justify-content:center;font-size:1.1rem}
+.rfw{font-size:.86rem;color:#ffd866;margin:.1rem 0}
+
+/* 炸橋區塊 */
+.box.brg{border-left:.3rem solid #ff9f43}
+.bri{margin-top:.4rem;padding:.35rem .5rem;border-radius:.4rem;background:#12202b}
+.bri>b{font-size:1rem}
+.bst{display:inline-block;margin-left:.5rem;padding:.02rem .5rem;border-radius:1rem;font-size:.8rem;background:#3a4b5a;color:#dbe6ee}
+.bst.ok{background:#b3541e;color:#fff}.bst.go{background:#1f7a4f;color:#fff}.bst.x{background:#5a2626;color:#ffc9c9}
+.bri button{display:block;width:100%;margin-top:.3rem;text-align:left}
+.bri button small{display:block;margin-top:.1rem}

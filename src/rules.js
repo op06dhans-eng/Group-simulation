@@ -225,6 +225,9 @@ function makeGame(MAP) {
   function resolve(S, O) {
     const ev = [];
     const log = (k, text, hexes, card, fx) => ev.push({ k, text, hexes: hexes || [], card: card || null, fx: fx || null });
+    // 沒走到指定位置就停下的部隊：另外標記（halt），結算畫面會用亮黃框標出來，並說明原因。why：met 半路遇敵、zoc 接敵、block 被擋、full 站滿、late 來不及
+    const halt = (why, text, hexes, card) => { log('stop', text, hexes, card); ev[ev.length - 1].halt = why; };
+    const goal = m => m.atk ? '預定的攻擊發起位置' : hexName(m.path[m.path.length - 1]);
     const byId = id => S.units.find(u => u.id === id && u.str > 0);
     const roll = (atk, mod) => { const x = atk * mod / 3, b = Math.floor(x); return b + (rnd(S) < x - b ? 1 : 0); };
     const hurt = (u, d) => { d = Math.min(d, u.str); u.str -= d; S.stats.loss[u.side] += d; return d; };
@@ -258,8 +261,8 @@ function makeGame(MAP) {
     pend.forEach(p => {       // 雙方的火力同時落地：先全部記好，再一起扣
       const live = p.all.filter(e => e.str > 0); if (!live.length) return;
       // 火力打的是「一格」：那一格裡的每一個單位都受損、都被壓制。不看有沒有掩蔽，雙方算法完全一樣
-      const parts = live.map(t => { const d = hurt(t, p.d); t.suppressed = true; return uname(t) + ' 損失 ' + d + ' 點（剩 ' + t.str + '）'; });
-      log('fire', p.nm + '命中' + hexName(p.k) + '：' + parts.join('、') + '。' + (live.length > 1 ? '這一格的 ' + live.length + ' 個單位這回合都被壓制' : '這個單位這回合被壓制') + '（攻防都減半、最多走一格）。', [p.k], 'suppress', { t: p.type, side: p.side, k: p.k });
+      const lossF = {}; const parts = live.map(t => { const d = hurt(t, p.d); if (d) lossF[t.id] = d; t.suppressed = true; return uname(t) + ' 損失 ' + d + ' 點（剩 ' + t.str + '）'; });
+      log('fire', p.nm + '命中' + hexName(p.k) + '：' + parts.join('、') + '。' + (live.length > 1 ? '這一格的 ' + live.length + ' 個單位這回合都被壓制' : '這個單位這回合被壓制') + '（攻防都減半、最多走一格）。', [p.k], 'suppress', { t: p.type, side: p.side, k: p.k, loss: lossF });
       ev[ev.length - 1].calc = (p.type === 'fire' ? '遠程火力：被打的那一格，每個單位各損失 ' + FIRE_DMG : '空中支援：被打的那一格，每個單位各損失 ' + AIR_DMG) + ' 點，整格被壓制。'; live.forEach(died);
     });
 
@@ -282,21 +285,21 @@ function makeGame(MAP) {
           const u = m.u, nx = m.path[m.i];
           if (u.str <= 0 || !nx || (u.suppressed && m.i >= 1)) { m.done = true; continue; }
           if (m.mode === 'ford') {
-            if (u.suppressed) { m.done = true; log('stop', uname(u) + '被壓制，無法渡河。', [u.k]); continue; }
+            if (u.suppressed) { m.done = true; halt('block', uname(u) + '被壓制，無法渡河。', [u.k]); continue; }
           } else {
             const br = linkBetween(u.k, nx, 'bridge');
             if (br && S.links[br.id].state !== 'open') {
               m.done = true; u.nx = '被擋在橋頭';
-              log('stop', uname(u) + '被擋在' + br.name + (S.links[br.id].state === 'blown' ? '（橋已炸毀）' : '（橋上有阻絕）') + '，停在橋頭。', [u.k], 'block'); continue;
+              halt('block', uname(u) + '被擋在' + br.name + (S.links[br.id].state === 'blown' ? '（橋已炸毀）' : '（橋上有阻絕）') + '，停在橋頭，沒有走到' + goal(m) + '。', [u.k], 'block'); continue;
             }
             const ramp = m.mode === 'road' && m.i === 0 && !H[u.k].road && H[nx] && H[nx].road && steps(S, u.k, 'normal').some(s => s.to === nx);
             const ok = ramp || steps(S, u.k, m.mode).some(s => s.to === nx);
-            if (!ok) { m.done = true; if (m.mode === 'road' && linkBetween(u.k, nx, 'tunnel')) { u.nx = '被擋在隧道口'; log('stop', uname(u) + '被擋在觀音山隧道口。', [u.k], 'block'); } continue; }
+            if (!ok) { m.done = true; if (m.mode === 'road' && linkBetween(u.k, nx, 'tunnel')) { u.nx = '被擋在隧道口'; halt('block', uname(u) + '被擋在觀音山隧道口，沒有走到' + goal(m) + '。', [u.k], 'block'); } continue; }
             if (m.mode === 'normal') { const c = enterCost(nx); if (m.i > 0 && c > m.mp) { m.done = true; continue; } m.mp -= c; }
             if (m.mode === 'road') { const c = ramp ? RAMP : roadCost(nx); if (c > m.rc) { m.done = true; continue; } m.rc -= c; }
           }
           const occ = unitsAt(S, nx);
-          if (occ.length && occ[0].side !== u.side) { m.done = true; log('stop', uname(u) + '前進時遇到' + uname(occ[0]) + '，停在' + hexName(u.k) + '。', [u.k]); continue; }
+          if (occ.length && occ[0].side !== u.side) { m.done = true; halt('met', uname(u) + '原本要前往' + goal(m) + '，半路被' + uname(occ[0]) + '擋住去路，停在' + hexName(u.k) + '。', [u.k], 'zoc'); continue; }
           if (occ.length >= STACK && (m.i >= m.path.length - 1 || m.mode === 'ford')) { if (m.mode === 'normal') m.mp += enterCost(nx); if (m.mode === 'road') m.rc += roadCost(nx); m.full = nx; continue; }       // 終點站滿就等；只是路過則可以穿過去
           (m.hist = m.hist || [u.k]).push(nx); u.k = nx; m.i++; u.moved = true; moved.add(m); prog = true;
           if (m.mode === 'road') u.nx = '走大路';
@@ -310,9 +313,9 @@ function makeGame(MAP) {
       for (const m of movers) { const u = m.u; if (u.str <= 0 || !m.hist || m.hist.length < 2 || m.hist[m.hist.length - 1] !== u.k) continue;
         if (unitsAt(S, u.k).filter(e => e.side === u.side).length > STACK) { m.hist.pop(); u.k = m.hist[m.hist.length - 1]; m.met = false; m.back = true; fixed = true; } }
       if (!fixed) break; }
-    movers.forEach(m => { if (m.back && m.u.str > 0) log('stop', uname(m.u) + '前面的格子站滿了，停在' + hexName(m.u.k) + '。', [m.u.k]); });
-    movers.forEach(m => { if (!m.done && m.i < m.path.length && m.full && m.u.str > 0) log('stop', uname(m.u) + '要去的' + hexName(m.full) + '已經站滿（一格最多兩個單位），停在' + hexName(m.u.k) + '。', [m.u.k]); });
-    movers.forEach(m => { if (m.met && m.u.str > 0) log('stop', uname(m.u) + '在' + hexName(m.u.k) + '接敵，必須停下。', [m.u.k], 'zoc'); });
+    movers.forEach(m => { if (m.back && m.u.str > 0) halt('full', uname(m.u) + '前面的格子站滿了，停在' + hexName(m.u.k) + '，沒有走到' + goal(m) + '。', [m.u.k]); });
+    movers.forEach(m => { if (!m.done && m.i < m.path.length && m.full && m.u.str > 0) halt('full', uname(m.u) + '要去的' + hexName(m.full) + '已經站滿（一格最多兩個單位），停在' + hexName(m.u.k) + '。', [m.u.k]); });
+    movers.forEach(m => { if (m.met && m.u.str > 0) halt('zoc', uname(m.u) + '原本要前往' + goal(m) + '，走到' + hexName(m.u.k) + '時緊鄰對方部隊（接敵），必須停下。', [m.u.k], 'zoc'); });
     movers.forEach(m => { if (m.i > 0 && m.mode !== 'ford') log('moved', uname(m.u) + (m.mode === 'road' ? '走大路趕到' : '移動到') + hexName(m.u.k) + '。', [m.u.k]); });       // 一般的移動只寫進歷程紀錄，結算畫面不列，免得太長
     // 空降
     let drops = 0;
@@ -331,7 +334,7 @@ function makeGame(MAP) {
     for (const side of ['blue', 'red']) for (const id of Object.keys(O[side].units)) {
       const o = O[side].units[id], u = byId(id); if (!u || u.side !== side || o.type !== 'attack' || u.off) continue;
       const via = adjVia(S, u, o.target);
-      if (!via) { log('stop', uname(u) + '沒能推進到' + hexName(o.target) + '旁邊，這回合來不及攻擊。', [u.k]); continue; }
+      if (!via) { halt('late', uname(u) + '沒能推進到' + hexName(o.target) + '旁邊，這回合來不及攻擊。', [u.k]); continue; }
       u.nx = '發起攻擊';
       const key = side + '|' + o.target; (groups[key] = groups[key] || { side, t: o.target, as: [] }).as.push({ u, via, hold: !!o.hold });
     }
@@ -426,8 +429,8 @@ function makeGame(MAP) {
       const HOW = { march: ['從林口的駐地出動', 'march'], landing: ['跨區增援，從紅軍灘頭南邊逆登陸', 'landing'], heli: ['搭直升機機降', 'heli'] };
       due.forEach(x => { const [, type, label, at, how] = x, sp = at ? [at].concat(nbrs(at).filter(k => land(k) && H[k].bank === H[at].bank)) : spots, k = sp.find(q => room(S, q, 'blue'));
         if (!k) { x[0] = S.turn + 1; return; }       // 預定的地點被對方占住：晚一回合再來
-        S.units.push({ id: 'b' + S.units.length, side: 'blue', type, k, label, str: TYPES[type].str, exposed: false, suppressed: false, off: false, why: '' });
-        if (at) log('reinf', '藍軍' + label + HOW[how][0] + '，抵達' + hexName(k) + '。', [k], HOW[how][1]); else got.push(label); });
+        const nid = 'b' + S.units.length; S.units.push({ id: nid, side: 'blue', type, k, label, str: TYPES[type].str, exposed: false, suppressed: false, off: false, why: '' });
+        if (at) log('reinf', '藍軍' + label + HOW[how][0] + '，抵達' + hexName(k) + '。', [k], HOW[how][1], { t: 'reinf', how, k, id: nid, label }); else got.push(label); });
       if (got.length) log('reinf', '藍軍增援抵達：' + got.join('、') + '從後方趕到關渡大橋東端一帶。', [SITE.gdE], 'reserve');
     }
     if (S.control[SITE.port] === 'red' && !contested && S.portHeld >= 2 && S.reinf < (S.reinfMax || 99)) {

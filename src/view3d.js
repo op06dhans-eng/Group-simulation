@@ -1227,13 +1227,13 @@ function make3D(el, MAP, cb) {
   function cyl(g, r, len, c, x, y, z, axis) { const m = new T.Mesh(CYL, LAM(c)); m.scale.set(r, len, r); if (axis === 'x') m.rotation.z = Math.PI / 2; if (axis === 'z') m.rotation.x = Math.PI / 2; m.position.set(x, y, z); m.castShadow = true; g.add(m); return m; }
   function soldier(g, c, x, z, rot) {     // 小兵：腿、身體、背包、手臂、頭、鋼盔、步槍
     const s = new T.Group(); s.position.set(x, 0.05, z); s.rotation.y = rot || 0; g.add(s);
-    if (asset(s, 'inf', { size: 0.135, tint: c.main })) { const r = box(s, 0.09, 0.009, 0.009, DARK, 0.024, 0.082, 0.004); r.rotation.z = 0.55; r.rotation.y = 0.25; return; }       // 外部步兵模型，整個染成陣營色，再加一把步槍
+    if (asset(s, 'inf', { size: 0.135, tint: c.main })) { const r = box(s, 0.09, 0.009, 0.009, DARK, 0.024, 0.082, 0.004); r.rotation.z = 0.55; r.rotation.y = 0.25; return s; }       // 外部步兵模型，整個染成陣營色，再加一把步槍
     box(s, 0.018, 0.06, 0.02, c.dark, 0, 0.03, -0.013); box(s, 0.018, 0.06, 0.02, c.dark, 0, 0.03, 0.013);
     box(s, 0.034, 0.065, 0.05, c.main, 0, 0.093, 0); box(s, 0.022, 0.05, 0.036, c.dark, -0.028, 0.098, 0);
     box(s, 0.016, 0.05, 0.014, c.dark, 0.006, 0.095, -0.033); box(s, 0.016, 0.05, 0.014, c.dark, 0.006, 0.095, 0.033);
     const h = new T.Mesh(HEAD, LAM(0xd9b08c)); h.position.set(0, 0.145, 0); h.castShadow = true; s.add(h);
     const k = new T.Mesh(HELM, LAM(c.dark)); k.position.set(0, 0.146, 0); k.castShadow = true; s.add(k);
-    const r = box(s, 0.085, 0.01, 0.01, DARK, 0.035, 0.105, 0.022); r.rotation.z = 0.35;
+    const r = box(s, 0.085, 0.01, 0.01, DARK, 0.035, 0.105, 0.022); r.rotation.z = 0.35; return s;
   }
   function tracks(g, len, wz, k) { for (const z of [-wz, wz]) { box(g, len, 0.045 * k, 0.05 * k, DARK, 0, 0.073 * k, z); for (let i = 0; i < 5; i++) cyl(g, 0.024 * k, 0.052 * k, STEEL, -len / 2 + len * (i + 0.5) / 5, 0.07 * k, z, 'z'); box(g, len * 0.96, 0.014 * k, 0.06 * k, 0x3a3d3a, 0, 0.102 * k, z); } }
   function tank(g, c, k) {                  // 戰車：履帶、路輪、傾斜前裝甲、砲塔、砲管、車長艙蓋、天線
@@ -1249,7 +1249,7 @@ function make3D(el, MAP, cb) {
   function model(u) {
     const g = new T.Group(), c = SIDE[u.side], t = u.type;
     // 底座：一片薄薄的陣營色圓盤（原本是厚厚的米色底座加色邊，會搶走模型的注意力）
-    const rim = new T.Mesh(CYL, new T.MeshLambertMaterial({ color: c.main, transparent: true, opacity: 0.6 })); rim.scale.set(0.36, 0.012, 0.36); rim.position.y = 0.006; rim.receiveShadow = true; g.add(rim);
+    const rim = new T.Mesh(CYL, new T.MeshLambertMaterial({ color: c.main, transparent: true, opacity: 0.6 })); rim.scale.set(0.36, 0.012, 0.36); rim.position.y = 0.006; rim.receiveShadow = true; g.add(rim); g.userData.rim = rim;
     const m = new T.Group(); g.add(m); m.rotation.y = u.side === 'red' ? -0.5 : Math.PI + 0.5; m.scale.setScalar(1.42); m.position.y = -0.058;
     g.userData.m = m; g.userData.ry = m.rotation.y; g.userData.ph = Math.random() * 6.28;
     if (t === 'arm' && u.side === 'blue' && asset(m, 'm60', { size: 0.5, rot: Math.PI / 2, tint: c.main, hi: c.lite, low: 0.105, y: 0.05, x: -0.05 })) { /* 守方戰車：M60 */ }
@@ -1284,7 +1284,7 @@ function make3D(el, MAP, cb) {
       box(h, 0.3, 0.004, 0.014, DARK, 0, 0.18, 0); box(h, 0.014, 0.004, 0.3, DARK, 0, 0.18, 0);
       for (const z of [-0.045, 0.045]) { box(h, 0.14, 0.006, 0.006, DARK, 0, 0.012, z); box(h, 0.005, 0.03, 0.005, DARK, 0.04, 0.03, z); box(h, 0.005, 0.03, 0.005, DARK, -0.04, 0.03, z); }
       }
-      soldier(m, c, 0.15, 0.1, 0); soldier(m, c, 0.13, -0.08, 0.2); soldier(m, c, 0.05, 0.17, -0.2);
+      g.userData.men = [soldier(m, c, 0.15, 0.1, 0), soldier(m, c, 0.13, -0.08, 0.2), soldier(m, c, 0.05, 0.17, -0.2)];
     } else if (t === 'eng') {           // 工兵車：履帶底盤、推土鏟、挖斗手臂
       tracks(m, 0.28, 0.075, 0.9); box(m, 0.24, 0.06, 0.12, c.main, -0.01, 0.125, 0); box(m, 0.09, 0.06, 0.09, c.dark, -0.06, 0.185, 0);
       box(m, 0.025, 0.09, 0.2, 0xe8b530, 0.19, 0.09, 0); box(m, 0.06, 0.014, 0.014, DARK, 0.15, 0.1, 0.06); box(m, 0.06, 0.014, 0.014, DARK, 0.15, 0.1, -0.06);
@@ -1379,6 +1379,16 @@ function make3D(el, MAP, cb) {
     out.push(pts[pts.length - 1]); return out; };
   const mkLeg = (raw, v, t0) => { const pts = roundPath(raw), len = []; let L = 0; for (let i = 1; i < pts.length; i++) { L += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]); len.push(L); } return { pts, len, L, v, t0, dur: legDur(L, v) }; };
   const roofAt = (x, z, r) => { let t = -1; for (const b of BLD) { if (b[2] > 0.012 && b[3] > t && Math.hypot(b[0] - x, b[1] - z) < r + b[2]) t = b[3]; } return t; };       // 這一點附近最高的屋頂
+  const tagDraw = o => { if (!o.u) return; o.tag.material.map = tagTex(o.shown != null ? Object.assign({}, o.u, { str: o.shown }) : o.u); o.tag.material.needsUpdate = true; };
+  function hitNow(id, n) {       // 這個單位此刻被打掉 n 點：牌子上的圓點馬上少掉、閃紅，頭上浮出「−n」
+    const o = units.get(id); if (!o || !n || !o.u) return; const fin = o.dying ? 0 : o.fin; if (o.shown == null && o.dying) o.shown = o.u.str;
+    let d = n; if (o.shown != null) { d = Math.min(n, o.shown - fin); if (d <= 0) return; o.shown -= d; tagDraw(o); }
+    const p = o.g.position; floatText('−' + d, p.x, p.y + 1.15, p.z, '#ff5a4d', null, now(), 1.1, 0.4);
+    fxAdd({ t0: now(), update: t => { if (t >= 0.7) { o.tag.material.color.set(0xffffff); return false; } o.tag.material.color.set(Math.sin(t * 21) > 0 ? 0xff7a6e : 0xffffff); }, end: () => o.tag.material.color.set(0xffffff) });
+  }
+  const hitAll = loss => { for (const id of Object.keys(loss || {})) hitNow(id, loss[id]); };
+  const hitAt = (id, n, at) => fxAdd({ t0: at, update: () => false, end: () => hitNow(id, n) });
+  const tagSync = () => units.forEach(o => { if (o.shown != null) { o.shown = null; tagDraw(o); } });       // 動畫播完（或被略過）：牌子一律回到結算後的兵力
   function setUnits(list, anim, delay) {
     const seen = new Set(); let moveEnd = 0;
     for (const u of list) {
@@ -1388,7 +1398,8 @@ function make3D(el, MAP, cb) {
         const ring = new T.Mesh(RING, RM(0xffffff)); ring.rotation.x = -Math.PI / 2; ring.position.y = 0.012; ring.renderOrder = 5; g.add(ring);
         g.traverse(x => { x.userData.uid = u.id; }); scene.add(g); o = { g, tag, ring }; units.set(u.id, o);
       }
-      o.tag.material.map = tagTex(u); o.tag.material.needsUpdate = true; o.tag.scale.set(u.sel ? 0.8 : 0.6, u.sel ? 0.85 : 0.6375, 1); o.tag.renderOrder = u.sel ? 11 : 10;       // 選中的單位牌子放大
+      o.u = u; o.fin = u.str; if (anim) o.shown = u.str0 != null && u.str0 > u.str ? u.str0 : null; else if (o.shown != null && o.shown <= u.str) o.shown = null;       // 結算動畫：牌子先顯示開打前的兵力，被打中的那一刻才扣
+      o.tag.material.map = tagTex(o.shown != null ? Object.assign({}, u, { str: o.shown }) : u); o.tag.material.needsUpdate = true; o.tag.scale.set(u.sel ? 0.8 : 0.6, u.sel ? 0.85 : 0.6375, 1); o.tag.renderOrder = u.sel ? 11 : 10;       // 選中的單位牌子放大
       const rc = u.tgt ? 0xff2a1f : (u.sel ? 0 : (u.has ? 0x19c37d : 0)); o.ring.visible = !!rc; if (rc) o.ring.material = RM(rc);
       const x = u.px / 100, z = u.py / 100, mid = anim && u.mid ? [u.mid[0] / 100, u.mid[1] / 100] : null, e1 = mid || [x, z], v = SPD(u.type);       // mid：開打前站的位置。先走到那裡，交戰演完再走第二段（後撤或前進）
       o.type = u.type; o.side = u.side;
@@ -1574,7 +1585,7 @@ function make3D(el, MAP, cb) {
       fxAdd({ t0: t0 + d0, start: () => scene.add(m), update: t => { const k = t / dur; if (k >= 1) return false; at(k); m.position.copy(nx); at(Math.min(1, k + 0.02)); m.lookAt(nx);
           const fk = 0.8 + Math.random() * 0.5; m.userData.flame.scale.z = 0.1 * fk; m.userData.flame2.scale.z = 0.16 * fk; m.userData.flame.visible = m.userData.flame2.visible = k < 0.7;
           if (k < 0.75) puff(m.position.x, m.position.y, m.position.z, 0xf4f4f4, 0.055, 0.9, 0.02, 0); },
-        end: () => { scene.remove(m); boom(tx, tz, f.miss ? 0.9 : 1.4, 0); } });
+        end: () => { scene.remove(m); boom(tx, tz, f.miss ? 0.9 : 1.4, 0); if (i === 0) hitAll(f.loss); } });
     }
     return 3.0;
   }
@@ -1587,12 +1598,12 @@ function make3D(el, MAP, cb) {
       if (f.shot) { const kk = Math.min(k, 0.5) * 2; a.position.set(lerp(e.x, x - Math.cos(dir) * 2.2, kk), y + alt, lerp(e.z, z - Math.sin(dir) * 2.2, kk)); if (k > 0.5) { a.rotation.z = (k - 0.5) * 3; a.position.y = y + alt - (k - 0.5) * 2.2; if (!fired) { fired = true; for (let i = 0; i < 4; i++) puff(a.position.x + (Math.random() - 0.5) * 0.5, a.position.y + (Math.random() - 0.5) * 0.3, a.position.z + (Math.random() - 0.5) * 0.5, i % 2 ? 0xffffff : 0x55595e, 0.16, 0.8, 0.1, i * 0.08); puff(a.position.x, a.position.y, a.position.z, 0xff7a1a, 0.25, 0.5, 0, 0.2); } } return; }
       if (heli) { const kk = cl01(k / 0.35), back = cl01((k - 0.7) / 0.3); const hx = x - Math.cos(dir) * 1.8, hz = z - Math.sin(dir) * 1.8; a.position.set(lerp(lerp(e.x, hx, kk), e.x, back * 0.6), y + alt + Math.sin(t * 5) * 0.02, lerp(lerp(e.z, hz, kk), e.z, back * 0.6)); a.rotation.y = back > 0 ? -dir + Math.PI * back : -dir;
         if (k > 0.4 && !fired) { fired = true; for (let i = 0; i < 4; i++) { const r = new T.Mesh(SPH, new T.MeshBasicMaterial({ color: 0xfff1c8 })); r.scale.set(0.05, 0.015, 0.015); const sx = hx, sy = y + alt - 0.04, sz = hz, ex = x + (Math.random() - 0.5) * (f.miss ? 0.7 : 0.3), ez = z + (Math.random() - 0.5) * (f.miss ? 0.7 : 0.3); r.rotation.y = -dir;
-          fxAdd({ t0: now() + i * 0.18, start: () => scene.add(r), update: tt => { const q = tt / 0.4; if (q >= 1) return false; r.position.set(lerp(sx, ex, q), lerp(sy, y + 0.05, q), lerp(sz, ez, q)); puff(r.position.x, r.position.y, r.position.z, 0xeeeeee, 0.03, 0.3, 0, 0); }, end: () => { scene.remove(r); r.material.dispose(); boom(ex, ez, f.miss ? 0.8 : 1.2, 0); } }); } } }
+          fxAdd({ t0: now() + i * 0.18, start: () => scene.add(r), update: tt => { const q = tt / 0.4; if (q >= 1) return false; r.position.set(lerp(sx, ex, q), lerp(sy, y + 0.05, q), lerp(sz, ez, q)); puff(r.position.x, r.position.y, r.position.z, 0xeeeeee, 0.03, 0.3, 0, 0); }, end: () => { scene.remove(r); r.material.dispose(); boom(ex, ez, f.miss ? 0.8 : 1.2, 0); if (i === 0) hitAll(f.loss); } }); } } }
       else {       // 轟炸機：通過目標前投下一串炸彈
         a.position.set(lerp(e.x, far.x, k), y + alt, lerp(e.z, far.z, k)); a.rotation.z = Math.sin(t * 1.3) * 0.03; const kx = (x - e.x) / (far.x - e.x);
         if (k > kx - 0.115 && !fired) { fired = true; const px = a.position.x, py = a.position.y - 0.06, pz = a.position.z;
           for (let i = 0; i < 5; i++) { const bm = new T.Mesh(SPH, LAM(0x30343a)); bm.scale.set(0.035, 0.014, 0.014); bm.rotation.y = -dir; const sp = f.miss ? 0.75 : 0.34, ex = x + Math.cos(dir) * (i - 2) * 0.11 + (Math.random() - 0.5) * sp, ez = z + Math.sin(dir) * (i - 2) * 0.11 + (Math.random() - 0.5) * sp, ey = heightAt(ex, ez), fall = 0.42 + i * 0.05;
-            fxAdd({ t0: now() + i * 0.05, start: () => scene.add(bm), update: tt => { const q = tt / fall; if (q >= 1) return false; bm.position.set(lerp(px + Math.cos(dir) * i * 0.22, ex, q), lerp(py, ey, Math.pow(q, 1.5)), lerp(pz + Math.sin(dir) * i * 0.22, ez, q)); bm.rotation.z = -q * 1.1; }, end: () => { scene.remove(bm); boom(ex, ez, f.miss ? 0.8 : (i === 2 ? 1.5 : 1.0), 0); } }); } }
+            fxAdd({ t0: now() + i * 0.05, start: () => scene.add(bm), update: tt => { const q = tt / fall; if (q >= 1) return false; bm.position.set(lerp(px + Math.cos(dir) * i * 0.22, ex, q), lerp(py, ey, Math.pow(q, 1.5)), lerp(pz + Math.sin(dir) * i * 0.22, ez, q)); bm.rotation.z = -q * 1.1; }, end: () => { scene.remove(bm); boom(ex, ez, f.miss ? 0.8 : (i === 2 ? 1.5 : 1.0), 0); if (i === 0) hitAll(f.loss); } }); } }
       }
     }, end: () => scene.remove(a) });
     return dur + 0.4;
@@ -1642,15 +1653,15 @@ function make3D(el, MAP, cb) {
   }
   // 交戰：攻方面向目標往前壓，戰車開砲（砲口火光、砲彈、彈著爆炸）、步兵連發曳光彈；守方同時還擊；最後浮出各單位的損失和交戰結果
   const TRC = { red: 0xffb04a, blue: 0x9fe8ff }, ARMOR = /^(arm|heavy|lav|mech|mar)$/, DUR = 2.9, AIM = 0.5;       // AIM：開打前留給雙方轉向對手的時間
-  function fxClash(f, t0) {
-    const [tx, tz] = hexXZ(f.k), ty = heightAt(tx, tz);
-    fxAdd({ t0, update: t => t < DUR, start: () => {
-      const A = (f.as || []).map(id => units.get(id)).filter(Boolean), Dn = (f.ds || []).map(id => units.get(id)).filter(Boolean), jit = r => (Math.random() - 0.5) * r, T0 = now();
+  function fxClash(f, t0) {       // 一場交戰：攻方的單位一個一個輪流開火（順序隨機），守方每挨一輪就扣一點；攻方都打完，再換守方還擊
+    const [tx, tz] = hexXZ(f.k), ty = heightAt(tx, tz), nA = Math.max(1, (f.as || []).filter(id => units.get(id)).length), SLOT = 1.0, tRet = AIM + nA * SLOT, dur = tRet + 2.0;
+    fxAdd({ t0, update: t => t < dur, start: () => {
+      const aid = (f.as || []).filter(id => units.get(id)), did = (f.ds || []).filter(id => units.get(id)), A = aid.map(id => units.get(id)), Dn = did.map(id => units.get(id)), jit = r => (Math.random() - 0.5) * r, T0 = now(), loss = f.loss || {};
       const ap = A.map(o => o.g.position.clone()), dp = Dn.length ? Dn.map(o => o.g.position.clone()) : [new T.Vector3(tx, ty, tz)];
-      if (!ap.length) { for (let i = 0; i < 4; i++) puff(tx + jit(0.3), ty + 0.1, tz + jit(0.3), i % 2 ? 0x8a8478 : 0xb8b0a0, 0.2, 0.9, 0.3, i * 0.12); return; }
+      if (!ap.length) { for (let i = 0; i < 4; i++) puff(tx + jit(0.3), ty + 0.1, tz + jit(0.3), i % 2 ? 0x8a8478 : 0xb8b0a0, 0.2, 0.9, 0.3, i * 0.12); hitAll(loss); return; }
       const cA = ap.reduce((v, p) => v.add(p), new T.Vector3()).multiplyScalar(1 / ap.length);       // 攻方的中心，守方朝這裡還擊
-      A.forEach((o, i) => { const tg = dp[i % dp.length], dx = tg.x - ap[i].x, dz = tg.z - ap[i].z, L = Math.hypot(dx, dz) || 1; o.act = { t0: T0, t1: T0 + DUR, dx: dx / L, dz: dz / L }; });       // 攻方面向它瞄準的守軍
-      Dn.forEach((o, i) => { const dx = cA.x - dp[i].x, dz = cA.z - dp[i].z, L = Math.hypot(dx, dz) || 1; o.act = { t0: T0, t1: T0 + DUR, dx: dx / L, dz: dz / L }; });       // 守方面向攻方
+      A.forEach((o, i) => { const tg = dp[i % dp.length], dx = tg.x - ap[i].x, dz = tg.z - ap[i].z, L = Math.hypot(dx, dz) || 1; o.act = { t0: T0, t1: T0 + dur, dx: dx / L, dz: dz / L }; });       // 攻方面向它瞄準的守軍
+      Dn.forEach((o, i) => { const dx = cA.x - dp[i].x, dz = cA.z - dp[i].z, L = Math.hypot(dx, dz) || 1; o.act = { t0: T0, t1: T0 + dur, dx: dx / L, dz: dz / L }; });       // 守方面向攻方
       const volley = (o, from, to, col, t) => {       // 一個單位朝對方打一輪
         const sx = from.x, sy = from.y + 0.17, sz = from.z;
         if (ARMOR.test(o.type)) { const ix = to.x + jit(0.2), iz = to.z + jit(0.2), dx = ix - sx, dz = iz - sz, L = Math.hypot(dx, dz) || 1;
@@ -1658,22 +1669,96 @@ function make3D(el, MAP, cb) {
           tracer(sx + dx / L * 0.2, sy, sz + dz / L * 0.2, ix, to.y + 0.1, iz, 0xffd27a, T0 + t, 0.2, 0.034); boom(ix, iz, 0.55, t + 0.2); }
         else for (let b = 0; b < 5; b++) { const ix = to.x + jit(0.28), iz = to.z + jit(0.28); tracer(sx + jit(0.12), sy - 0.04, sz + jit(0.12), ix, to.y + 0.08, iz, col, T0 + t + b * 0.05, 0.19, 0.014); puff(ix, to.y + 0.07, iz, 0xfff0b0, 0.08, 0.2, 0.04, t + b * 0.05 + 0.19); if (b % 2 === 0) puff(ix, to.y + 0.05, iz, 0xa39c8e, 0.12, 0.7, 0.16, t + b * 0.05 + 0.2); }
       };
-      for (let v = 0; v < 5; v++) { const tv = AIM + v * 0.31;
-        A.forEach((o, i) => { if (!ARMOR.test(o.type) || v % 2 === 0) volley(o, ap[i], dp[i % dp.length], TRC[f.side], tv + i * 0.08); });       // 每個攻方單位固定打同一個目標，砲口才不用轉來轉去
-        Dn.forEach((o, i) => { if (!ARMOR.test(o.type) || v % 2 === 1) volley(o, dp[i], ap[(v + i) % ap.length], TRC[f.side === 'red' ? 'blue' : 'red'], tv + 0.16 + i * 0.08); }); }
+      // 誰先打：隨機排。守方這一場總共要扣幾點，就分給攻方的各輪射擊（點數不夠分時，隨機挑幾輪）
+      const order = A.map((o, i) => i).sort(() => Math.random() - 0.5), dTok = []; did.forEach(id => { for (let n = 0; n < (loss[id] || 0); n++) dTok.push(id); });
+      const slotTok = order.map(() => []); if (dTok.length >= order.length) dTok.forEach((id, j) => slotTok[j % order.length].push(id)); else { const pick = order.map((o, i) => i).sort(() => Math.random() - 0.5).slice(0, dTok.length).sort((x, y) => x - y); dTok.forEach((id, j) => slotTok[pick[j]].push(id)); }
+      order.forEach((ai, s) => { const o = A[ai], ts = AIM + s * SLOT, tgI = slotTok[s].length ? Math.max(0, did.indexOf(slotTok[s][0])) : ai % dp.length, arm = ARMOR.test(o.type);
+        for (let v = 0; v < (arm ? 2 : 3); v++) volley(o, ap[ai], dp[tgI % dp.length], TRC[f.side], ts + v * (arm ? 0.42 : 0.28));
+        say(aid[ai], pickW(arm ? LINES.atkArm : LINES.atk), ts);
+        slotTok[s].forEach((id, j) => hitAt(id, 1, T0 + ts + 0.5 + j * 0.3)); });
+      // 守方還擊：攻方該扣的點數在這時候扣
+      Dn.forEach((o, i) => { for (let v = 0; v < 2; v++) volley(o, dp[i], ap[(v + i) % ap.length], TRC[f.side === 'red' ? 'blue' : 'red'], tRet + 0.05 + v * 0.38 + i * 0.1); });
+      { let j = 0; aid.forEach(id => { for (let n = 0; n < (loss[id] || 0); n++) hitAt(id, 1, T0 + tRet + 0.5 + (j++) * 0.25); }); }
       for (let i = 0; i < 3; i++) puff(tx + jit(0.35), ty + 0.08, tz + jit(0.35), i % 2 ? 0x8a8478 : 0xb8b0a0, 0.2, 1.2, 0.35, 0.5 + i * 0.4);       // 目標格揚起的塵土
       { const ring = new T.Mesh(new T.RingGeometry(MAP.hexS / 100 * 0.84, MAP.hexS / 100 * 0.99, 6, 1), new T.MeshBasicMaterial({ color: 0xff5a1f, side: T.DoubleSide, transparent: true, opacity: 0.9, depthTest: false })); ring.rotation.x = -Math.PI / 2; ring.rotation.z = Math.PI / 6; ring.position.set(tx, ty + 0.05, tz); ring.renderOrder = 8;       // 交戰中的那一格：橘紅色的框一閃一閃
-        fxAdd({ t0: T0, start: () => { scene.add(ring); }, update: t => { if (t >= DUR - 0.3) return false; ring.material.opacity = 0.35 + 0.6 * Math.abs(Math.sin(t * 9)); ring.scale.setScalar(1 + 0.04 * Math.sin(t * 9)); }, end: () => { scene.remove(ring); ring.material.dispose(); ring.geometry.dispose(); } }); }
-      floatText('交戰', tx, ty + 0.75, tz, '#ffffff', '#d4380d', T0 + 0.02, AIM + 1.3, 0.34);
-      { const L2 = f.loss || {}; (f.as || []).forEach((id, i) => { const o = units.get(id); if (L2[id]) say(id, pickW(LINES.hurt), 2.0 + i * 0.15); else say(id, pickW(o && ARMOR.test(o.type) ? LINES.atkArm : LINES.atk), 0.05 + i * 0.25); if (!L2[id] && f.r) say(id, pickW(LINES.win), 2.3 + i * 0.15); });
-        (f.ds || []).forEach((id, i) => { if (f.r) say(id, pickW(LINES.retreat), 2.0 + i * 0.2); else if (L2[id]) say(id, pickW(LINES.hurt), 2.1 + i * 0.2); else say(id, pickW(LINES.def), 0.45 + i * 0.25); }); }
-      A.concat(Dn).forEach(o => { const id = [...units.entries()].find(e => e[1] === o); if (!id || !(f.loss || {})[id[0]]) return;       // 有損失的單位：牌子閃紅
-        fxAdd({ t0: T0 + AIM + 1.45, update: t => { if (t >= 0.9) { o.tag.material.color.set(0xffffff); return false; } o.tag.material.color.set(Math.sin(t * 21) > 0 ? 0xff7a6e : 0xffffff); } }); });
-      // 損失的點數浮在各單位頭上，結果浮在目標格上方
-      const loss = f.loss || {}; A.concat(Dn).forEach(o => { const id = [...units.entries()].find(e => e[1] === o); const n = id ? loss[id[0]] : 0; if (n) { const p = o.g.position; floatText('−' + n, p.x, p.y + 1.15, p.z, '#ff5a4d', null, T0 + AIM + 1.5, 1.25, 0.4); } });
-      if (f.name) floatText(f.name, tx, ty + 0.75, tz, f.r ? '#3a2a00' : '#ffffff', f.r ? '#ffd24d' : (f.name === '追擊' ? '#c0392b' : '#33475a'), T0 + AIM + 1.4, 1.35, 0.34);
+        fxAdd({ t0: T0, start: () => { scene.add(ring); }, update: t => { if (t >= dur - 0.3) return false; ring.material.opacity = 0.35 + 0.6 * Math.abs(Math.sin(t * 9)); ring.scale.setScalar(1 + 0.04 * Math.sin(t * 9)); }, end: () => { scene.remove(ring); ring.material.dispose(); ring.geometry.dispose(); } }); }
+      floatText('交戰', tx, ty + 0.75, tz, '#ffffff', '#d4380d', T0 + 0.02, AIM + 0.9, 0.34);
+      aid.forEach((id, i) => { if (loss[id]) say(id, pickW(LINES.hurt), tRet + 0.9 + i * 0.15); else if (f.r) say(id, pickW(LINES.win), tRet + 1.1 + i * 0.15); });
+      did.forEach((id, i) => { if (f.r) say(id, pickW(LINES.retreat), tRet + 0.9 + i * 0.2); else if (loss[id]) say(id, pickW(LINES.hurt), AIM + 0.9 + i * 0.2); else say(id, pickW(LINES.def), 0.45 + i * 0.25); });
+      if (f.name) floatText(f.name, tx, ty + 0.75, tz, f.r ? '#3a2a00' : '#ffffff', f.r ? '#ffd24d' : (f.name === '追擊' ? '#c0392b' : '#33475a'), T0 + tRet + 1.0, 1.35, 0.34);
     } });
-    return DUR;
+    return dur;
+  }
+
+  // ---------- 增援登場的過場動畫：鏡頭飛過去，看部隊怎麼進場，播完再飛回原本的視角 ----------
+  const smooth = k => { k = cl01(k); return k * k * (3 - 2 * k); };
+  function cutCam(a, b, k) { const e = smooth(k); let da = b.az - a.az; da = Math.atan2(Math.sin(da), Math.cos(da)); cam.az = a.az + da * e; cam.pol = lerp(a.pol, b.pol, e); cam.dist = lerp(a.dist, b.dist, e); cam.tx = lerp(a.tx, b.tx, e); cam.tz = lerp(a.tz, b.tz, e); }
+  const rot2 = (d, a) => [d[0] * Math.cos(a) - d[1] * Math.sin(a), d[0] * Math.sin(a) + d[1] * Math.cos(a)];
+  function seaDir(x, z) {       // 從這一格往哪個方向出去是一整片海（登陸艇從那裡來）
+    let best = [-0.94, 0.34], bs = -9;
+    for (let i = 0; i < 32; i++) { const a = i / 32 * Math.PI * 2, d = [Math.cos(a), Math.sin(a)]; let ok = true; for (let r = 0.8; r <= 2.5; r += 0.17) if (!wetS(x + d[0] * r, z + d[1] * r)) { ok = false; break; } if (!ok) continue; const sc = d[0] * -0.94 + d[1] * 0.34; if (sc > bs) { bs = sc; best = d; } }
+    return best;
+  }
+  function landDir(x, z) {       // 車隊從哪個方向開進來：偏向後方（東南），挑沿途樓房最少的一條
+    let best = [0.7, 0.7], bs = 1e9;
+    for (let i = -5; i <= 5; i++) { const d = rot2([0.707, 0.707], i * 0.2); let sc = Math.abs(i) * 0.3; for (let r = 0.2; r <= 1.15; r += 0.08) { const px = x + d[0] * r, pz = z + d[1] * r; if (wetS(px, pz)) sc += 5; if (roofAt(px, pz, 0.07) - heightAt(px, pz) > 0.03) sc += 1; } if (sc < bs) { bs = sc; best = d; } }
+    return best;
+  }
+  function fxReinf(f, t0, batch, last) {
+    const D = f.how === 'march' ? 4.6 : 5.4, [hx, hz] = hexXZ(f.k), S = {}; let o = null, from = null, to = null;
+    const show = v => { if (!o) return; o.tag.visible = v; if (o.g.userData.rim) o.g.userData.rim.visible = v; };
+    const finish = () => {       // 不管動畫有沒有播完（例如被略過），最後一定回到正常狀態
+      (S.props || []).forEach(p => scene.remove(p));
+      if (!o) return; o.g.visible = true; show(true); o.sink = 0; if (S.leg && o.mv === S.leg) o.mv = null;
+      const ud = o.g.userData; if (ud.heli && S.rest) { ud.heli.position.copy(S.rest); ud.heli.rotation.set(0, 0.3, 0); ud.rope.scale.y = S.ropeY; ud.rope.visible = S.ropeV; }
+      (ud.men || []).forEach(m => { m.visible = true; m.position.y = 0.05; m.scale.setScalar(1); }); };
+    const arrive = () => { if (S.arrived) return; S.arrived = true; show(true); say(f.id, { march: '66 旅出動！', landing: '陸戰隊，上岸！', heli: '特戰營機降完成！' }[f.how] || '', 0); };
+    fxAdd({ t0, start: () => {
+      o = units.get(f.id); if (!batch.saved) batch.saved = Object.assign({}, cam); from = Object.assign({}, cam);
+      batch.cur = f.id; if (cb.onCut) cb.onCut({ how: f.how, label: f.label });
+      to = { az: from.az, pol: 1.0, dist: 4.6, tx: hx, tz: hz }; if (!o) return;
+      const ud = o.g.userData; o.g.visible = true; show(false);
+      if (ud.heli) {       // 機降：直升機從東南方（後方）飛進來，懸停、放繩、人員滑下
+        const W = [2.9, 1.0, 1.9], th = o.h, c = Math.cos(th), sn = Math.sin(th), k = ud.m ? ud.m.scale.x : 1.42;
+        S.rest = ud.heli.position.clone(); S.ropeY = ud.rope.scale.y; S.ropeV = ud.rope.visible; ud.rope.visible = false; (ud.men || []).forEach(m => { m.visible = false; });
+        S.off = new T.Vector3((W[0] * c - W[2] * sn) / k, W[1] / k, (W[0] * sn + W[2] * c) / k); S.yaw = Math.atan2(W[2], -W[0]) - th; S.yaw = 0.3 + Math.atan2(Math.sin(S.yaw - 0.3), Math.cos(S.yaw - 0.3));
+        ud.heli.position.copy(S.rest).add(S.off); ud.heli.rotation.set(0, S.yaw, -0.15);
+        const d = [W[0] / Math.hypot(W[0], W[2]), W[2] / Math.hypot(W[0], W[2])], cd = rot2([-d[0], -d[1]], 0.55); to = { az: Math.atan2(cd[0], cd[1]), pol: 1.1, dist: 3.3, tx: o.d.x + d[0] * 0.35, tz: o.d.z + d[1] * 0.35 };
+      } else {       // 逆登陸：兩棲車從海上游上岸；駐地出動：車隊從後方開進來
+        const sea = f.how === 'landing', d = sea ? seaDir(o.d.x, o.d.z) : landDir(o.d.x, o.d.z), L = sea ? 2.3 : 1.1, sx = o.d.x + d[0] * L, sz = o.d.z + d[1] * L, dur = D - 2.2;
+        o.h = o.ht = headTo(sx, sz, o.d.x, o.d.z); S.leg = o.mv = mkLeg([[sx, sz], [o.d.x, o.d.z]], L / dur, t0 + 0.8); S.leg.turn = 0; S.end = 0.8 + S.leg.dur; S.sk = 0; S.puff = 0; S.wet = sea; S.d = d;
+        S.props = [0, 1].map(() => { const g = new T.Group(); if (!asset(g, 'lvtp', { size: 0.4, tint: SIDE.blue.main, low: 0.1, y: 0.05 })) box(g, 0.34, 0.12, 0.16, SIDE.blue.main, 0, 0.1, 0); g.scale.setScalar(1.15); g.visible = false; scene.add(g); return g; });
+        const cd = rot2([-d[0], -d[1]], sea ? 0.6 : 0.7); to = { az: Math.atan2(cd[0], cd[1]), pol: sea ? 1.02 : 1.0, dist: sea ? 4.5 : 4.2, tx: o.d.x + d[0] * (sea ? 0.7 : 0.3), tz: o.d.z + d[1] * (sea ? 0.7 : 0.3) };
+      }
+    }, update: t => {
+      if (t >= D) return false;
+      cutCam(from, to, t / 0.9); cam.az += 0.05 * Math.max(0, t - 0.9);
+      if (!o) return; const ud = o.g.userData;
+      if (ud.heli && S.rest) {
+        const k = cl01((t - 0.4) / 3.0), e = 1 - (1 - k) * (1 - k) * (1 - k), tr = smooth((t - 2.5) / 0.9);
+        ud.heli.position.copy(S.rest).addScaledVector(S.off, 1 - e); ud.heli.position.y += Math.sin(t * 3.1) * 0.006;
+        ud.heli.rotation.set(0, lerp(S.yaw, 0.3, tr), -0.15 * (1 - k) + 0.1 * Math.sin(Math.PI * cl01((t - 2.4) / 1.1)));
+        if (S.ropeV && t > 3.4) { ud.rope.visible = true; ud.rope.scale.y = Math.max(0.01, S.ropeY * cl01((t - 3.4) / 0.4)); }
+        (ud.men || []).forEach((m, i) => { const q = (t - 3.75 - i * 0.28) / 0.5; if (q <= 0) return; m.visible = true; if (S.ropeV) m.position.y = lerp(S.rest.y, 0.05, smooth(q)); else m.scale.setScalar(smooth(q)); });
+        if (t > 4.75) arrive();
+      } else if (S.leg) {
+        const p = o.g.position, wet = wetS(p.x, p.z), fw = [Math.cos(o.h), -Math.sin(o.h)], sd = [fw[1], -fw[0]], going = t > 0.8 && t < S.end;
+        S.sk += ((wet ? 0.1 : 0) - S.sk) * 0.18; o.sink = S.sk;
+        if (S.wet && !wet) { S.wet = false; for (let i = 0; i < 5; i++) puff(p.x + (Math.random() - 0.5) * 0.3, 0.03, p.z + (Math.random() - 0.5) * 0.3, 0xffffff, 0.13, 0.7, 0.08, i * 0.05); }       // 衝上沙灘：濺起一片水花
+        const gone = smooth((t - S.end - 0.15) / 0.45), all = [[p.x, p.z]];
+        S.props.forEach((g, i) => { const sgn = i ? -1 : 1, bx = p.x - fw[0] * 0.42 * (1 - gone) + sd[0] * 0.36 * sgn * (1 - gone), bz = p.z - fw[1] * 0.42 * (1 - gone) + sd[1] * 0.36 * sgn * (1 - gone), w2 = wetS(bx, bz);
+          g.visible = gone < 1; g.position.set(bx, heightAt(bx, bz) + 0.01 - 0.058 - (w2 ? 0.1 : 0), bz); g.rotation.y = o.h; g.scale.setScalar(1.15 * (1 - gone)); if (gone < 0.05) all.push([bx, bz]); });
+        if (going && t > S.puff) { S.puff = t + 0.11; for (const q of all) { const w2 = wetS(q[0], q[1]); puff(q[0] - fw[0] * 0.2 + (Math.random() - 0.5) * 0.05, w2 ? 0.012 : heightAt(q[0], q[1]) + 0.03, q[1] - fw[1] * 0.2 + (Math.random() - 0.5) * 0.05, w2 ? 0xffffff : 0xcdbb98, w2 ? 0.075 : 0.06, w2 ? 0.9 : 0.6, w2 ? 0 : 0.05, 0); } }
+        if (t > S.end + 0.5) arrive();
+      }
+    }, end: () => {
+      finish(); if (cb.onCut && batch.cur === f.id) cb.onCut(null);
+      if (last && batch.saved) { const a = Object.assign({}, cam), b = batch.saved; batch.saved = null; fxAdd({ t0: now(), update: t => { if (t >= 0.8) { Object.assign(cam, b); return false; } cutCam(a, b, t / 0.8); } }); }
+    } });
+    return D;
+  }
+  function cut(list, at) {       // 依序播放一批增援的過場；回傳全部播完的時間點
+    const batch = {}; let t = at || now() + 0.15; list.forEach((f, i) => { t += fxReinf(f, t, batch, i === list.length - 1); }); return t + 0.85;
   }
   // 一回合的動畫照結算順序分三段播：先是引爆、偵察、火力（這時候棋子還在原地），再是移動與空降，最後是交戰。回傳各段的時間，讓棋子知道什麼時候開始走
   let pend = null;
@@ -1687,15 +1772,17 @@ function make3D(el, MAP, cb) {
   }
   function playClash(moveEnd) {       // 第三段：等所有部隊都走到位（moveEnd 秒後）才開打；打完才後撤、前進
     if (!pend) return; const list = pend.list, clashAt = now() + moveEnd + 0.25; let tc = clashAt, ce = clashAt, seenClash = false; const done = {}, deadPre = [], deadPost = [];
-    for (const f of list) { if (f.t === 'dead') (seenClash ? deadPost : deadPre).push(f.id); else if (f.t === 'clash') { seenClash = true; if (!done[f.k + '|' + f.side]) { done[f.k + '|' + f.side] = 1; ce = tc + fxClash(f, tc); tc += 1.4; } } }       // 每場交戰錯開一點播
+    for (const f of list) { if (f.t === 'dead') (seenClash ? deadPost : deadPre).push(f.id); else if (f.t === 'clash') { seenClash = true; if (!done[f.k + '|' + f.side]) { done[f.k + '|' + f.side] = 1; ce = Math.max(ce, tc + fxClash(f, tc)); tc += 1.4; } } }       // 每場交戰錯開一點播
     let legs = 0; units.forEach((o, id) => { if (o.mv2) { o.mv2.t0 = ce + 0.1; legs = 1; }
       if (o.dying) { const at = deadPre.includes(id) ? pend.a + Math.max(0, pend.fireEnd - 0.2) : (deadPost.includes(id) ? ce + 0.2 : clashAt); fxAdd({ t0: at, update: () => false, end: () => { scene.remove(o.g); if (units.get(id) === o) units.delete(id); } }); } });
     phaseT = { a: pend.a, b: pend.a + pend.fireEnd, c: clashAt, d: ce + (legs ? 2.0 : 0.6), clash: ce > clashAt };
-    fxAdd({ t0: now(), update: () => now() < phaseT.d });       // 讓「動畫播放中」一直維持到最後一段
+    { const rf = list.filter(f => f.t === 'reinf' && f.how); if (rf.length) { rf.forEach(f => { const o = units.get(f.id); if (o) o.g.visible = false; }); phaseT.e = cut(rf, phaseT.d + 0.3); } }       // 第四段：增援登場的過場動畫（輪到之前先藏起來）
+    fxAdd({ t0: now(), update: () => now() < (phaseT.e || phaseT.d) });
+    fxAdd({ t0: phaseT.d - 0.05, update: () => false, end: tagSync });       // 讓「動畫播放中」一直維持到最後一段
     pend = null;
   }
   // 現在播到哪一段：1 偵察與火力、2 移動、3 交戰、0 沒在播
-  function phase() { if (!phaseT || !fxList.length) return 0; const t = now(); return t >= phaseT.d ? 0 : t < phaseT.b ? 1 : (t < phaseT.c || !phaseT.clash) ? 2 : 3; }
+  function phase() { if (!phaseT || !fxList.length) return 0; const t = now(); return t >= phaseT.d ? (phaseT.e && t < phaseT.e - 0.85 ? 4 : 0) : t < phaseT.b ? 1 : (t < phaseT.c || !phaseT.clash) ? 2 : 3; }
 
   // 地名與橋名：永遠面向鏡頭的小字牌，不會被山坡扭曲
   const labels = new T.Group(); scene.add(labels); let labelKey = '';
@@ -1743,7 +1830,7 @@ function make3D(el, MAP, cb) {
       if (o.act) { const a = o.act; if (tNow >= a.t1) o.act = null; else if (tNow >= a.t0 && !o.mv) o.ht = Math.atan2(-a.dz, a.dx); }       // 交戰中：轉向對手，位置不動
       const df = angd(o.ht, o.h); o.h += Math.max(-TURN * dt, Math.min(TURN * dt, df));       // 朝向用固定的速度慢慢轉過去，不會瞬間跳
       o.g.position.set(x + rx * off, y, z + rz * off); o.g.scale.setScalar(d.n > 2 ? 0.6 : d.n > 1 ? 0.76 : 1);
-      const ud = o.g.userData; if (ud.m) { ud.m.rotation.y = o.h; ud.m.position.y = -0.058; ud.m.scale.setScalar(d.n > 1 ? 1.14 : 1.42); } });       // 沒有任務的部隊完全靜止
+      const ud = o.g.userData; if (ud.m) { ud.m.rotation.y = o.h; ud.m.position.y = -0.058 - (o.sink || 0); ud.m.scale.setScalar(d.n > 1 ? 1.14 : 1.42); } });       // 沒有任務的部隊完全靜止
     { const fx = Math.sin(cam.az) * 0.24, fz = Math.cos(cam.az) * 0.24;       // 影子棋子排在那一格靠鏡頭的這一側，不擋住原本站在那裡的棋子
       ghosts.forEach(sp => { const d = sp.userData.d, off = (d.slot - (d.n - 1) / 2) * (d.n > 2 ? 0.31 : 0.45); sp.position.set(d.x + rx * off + fx, d.y + 0.03, d.z + rz * off + fz); }); }
     renderer.render(scene, camera);
@@ -1829,7 +1916,7 @@ function make3D(el, MAP, cb) {
   }
   resize();
   function screenOf(k) { const [x, z] = hexXZ(k), v = new T.Vector3(x, heightAt(x, z), z).project(camera), r = renderer.domElement.getBoundingClientRect(); return [r.left + (v.x + 1) / 2 * r.width, r.top + (1 - v.y) / 2 * r.height]; }       // 某一格在畫面上的位置（測試用）
-  return { dbg: () => [...units].map(([id, o]) => ({ id, h: o.h, x: o.g.position.x, z: o.g.position.z, y: o.g.userData.m ? o.g.userData.m.position.y : 0, ry: o.g.userData.m ? o.g.userData.m.rotation.y : 0 })), setOverlay, setUnits, setGhosts, setFocus, setLinks, setLabels, play, playClash, skip, phase, demo, screenOf, busy: () => fxList.length > 0, say, setTime, setSkin, skin: () => skin, shot: () => { renderer.render(scene, camera); return renderer.domElement; }, resize, render,
+  return { dbg: () => [...units].map(([id, o]) => ({ id, shown: o.shown, fin: o.fin, h: o.h, x: o.g.position.x, z: o.g.position.z, y: o.g.userData.m ? o.g.userData.m.position.y : 0, ry: o.g.userData.m ? o.g.userData.m.rotation.y : 0 })), setOverlay, setUnits, setGhosts, setFocus, setLinks, setLabels, play, playClash, cut, skip, phase, demo, screenOf, busy: () => fxList.length > 0, say, setTime, setSkin, skin: () => skin, shot: () => { renderer.render(scene, camera); return renderer.domElement; }, resize, render,
     turn: d => { cam.az += d; render(); }, zoom: f => { cam.dist *= f; render(); }, tilt: d => { cam.pol += d; render(); }, reset: () => { Object.assign(cam, home); render(); }, view: o => { Object.assign(cam, o); render(); }, getView: () => ({ tx: cam.tx, tz: cam.tz, dist: cam.dist }) };
 }
 root.make3D = make3D;
