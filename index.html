@@ -1120,7 +1120,9 @@ function make3D(el, MAP, cb) {
   // 捷運高架橋和挪過的台2線經過的地方，城鎮格的樓房不能蓋在上面
   const CLR = []; for (const m of MRT) for (const p of m.P) CLR.push([p[0], p[2], 0.035]);
   for (let i = RIV.a - 2; i < Math.min(R2S.length - 1, RIV.b + 3); i++) for (let k = 0; k < 4; k++) { const a = R2S[i], b = R2S[i + 1]; CLR.push([a[0] + (b[0] - a[0]) * k / 4, a[1] + (b[1] - a[1]) * k / 4, 0.09]); }
-  const blocked = (x, z, w, d) => { const r = Math.max(w, d) / 2; return CLR.some(c => Math.abs(c[0] - x) < r + c[2] && Math.abs(c[1] - z) < r + c[2]); };
+  // 捷運外側（靠河那一邊）是水筆仔的泥灘地，不能蓋房子
+  const riverSide = (x, z, r) => { let bi = -1, bd = 9; for (let i = RIV.a; i <= RIV.b; i++) { const d = Math.hypot(R2[i][0] - x, R2[i][1] - z); if (d < bd) { bd = d; bi = i; } } if (bi < 0 || bd > 0.6) return false; return (x - R2[bi][0]) * rivN[bi][0] + (z - R2[bi][1]) * rivN[bi][1] > -0.03 - r; };
+  const blocked = (x, z, w, d) => { const r = Math.max(w, d) / 2; return riverSide(x, z, r) || CLR.some(c => Math.abs(c[0] - x) < r + c[2] && Math.abs(c[1] - z) < r + c[2]); };
   // 城鎮：每個市區格一圈高高低低的樓房，中間留空給部隊站
   {
     const ROOF = ['#b5553c', '#a8483a', '#7d8a8f', '#5f8f7a', '#c9c2b6', '#8a6f5a', '#6f7f95'];
@@ -1229,7 +1231,7 @@ function make3D(el, MAP, cb) {
     const HCN = MAP.hexes.map(h => hexXZ(h.c + ',' + h.r)), GC = [0x5f9a46, 0x6fa84e, 0x4f8a3e, 0x7fb455, 0x8a9e3e, 0x3f7a3a];
     while (n < N && guard++ < 90000) {
       const x = rnd(-2, W + 3.5), z = rnd(-2.5, D + 3), y = heightAt(x, z); if (y < 0.0045) continue; const u = urbAt(x, z);
-      if (u > 0.3 && rnd(0, 1) > 0.06) continue; if (y > 0.07 && rnd(0, 1) > 0.25) continue;
+      if (u > 0.3 && rnd(0, 1) > 0.06) continue; if (riverSide(x, z, 0.02)) continue; if (y > 0.07 && rnd(0, 1) > 0.25) continue;
       if (RP.some(r => Math.abs(r[0] - x) < 0.11 && Math.abs(r[1] - z) < 0.11)) continue; if (HCN.some(h => Math.hypot(h[0] - x, h[1] - z) < 0.2)) continue;
       const k = rnd(0.6, 1.25); p.set(x, y + 0.028 * k, z); s2.set(k, k * rnd(0.8, 1.05), k); q.setFromEuler(new T.Euler(0, rnd(0, 6), 0)); m4.compose(p, q, s2); im.setMatrixAt(n, m4); im.setColorAt(n, col.set(GC[Math.floor(rnd(0, GC.length))])); n++;
     }
@@ -1418,6 +1420,26 @@ function make3D(el, MAP, cb) {
     g.translate(1900, 150); g.beginPath(); g.moveTo(0, -120); g.lineTo(46, 60); g.lineTo(0, 24); g.lineTo(-46, 60); g.closePath(); g.fill(); g.font = '900 86px ' + F; g.textAlign = 'center'; g.fillText('北', 0, 112);
     const m = new T.Mesh(new T.PlaneGeometry(20.48, 3.2), new T.MeshBasicMaterial({ map: new T.CanvasTexture(c), transparent: true, depthWrite: false })); m.rotation.x = -Math.PI / 2; m.position.set(cx, -0.012, Z0 + SP + th + 2.1); m.renderOrder = 1; scene.add(m);
   }
+  // 捷運外側的泥灘地與水筆仔（紅樹林）：一條灰褐色的泥灘，上面長滿低矮的深綠色灌叢，紅樹林到竹圍最密
+  {
+    const pos = [], idx = [], A = RIV.a + 3, B = RIV.b - 2;
+    for (let i = A; i <= B; i++) { const p = R2[i], n = rivN[i], w0 = 0.025, w1 = 0.2, k = (i - A) * 2;
+      pos.push(p[0] + n[0] * w0, 0, p[1] + n[1] * w0, p[0] + n[0] * w1, 0, p[1] + n[1] * w1);
+      pos[pos.length - 5] = Math.max(heightAt(p[0] + n[0] * w0, p[1] + n[1] * w0), 0) + 0.006; pos[pos.length - 2] = 0.004;
+      if (i > A) idx.push(k - 2, k, k - 1, k - 1, k, k + 1); }
+    const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
+    const mudTex = (() => { const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d'); x.fillStyle = '#7d7458'; x.fillRect(0, 0, 128, 128);
+      for (let i = 0; i < 900; i++) { x.fillStyle = ['rgba(90,84,60,.5)', 'rgba(140,130,96,.45)', 'rgba(70,96,70,.5)', 'rgba(120,150,150,.35)'][i % 4]; x.fillRect(rnd(0, 128), rnd(0, 128), rnd(1, 5), rnd(1, 3)); }
+      x.strokeStyle = 'rgba(120,160,170,.55)'; x.lineWidth = 2; for (let i = 0; i < 6; i++) { x.beginPath(); let a = rnd(0, 128), b = 0; x.moveTo(a, b); while (b < 128) { a += rnd(-8, 8); b += rnd(6, 14); x.lineTo(a, b); } x.stroke(); }       // 退潮時的小水道
+      const t = new T.CanvasTexture(c); t.wrapS = t.wrapT = T.RepeatWrapping; return t; })();
+    const uv = []; for (let i = A; i <= B; i++) uv.push((i - A) * 0.5, 0, (i - A) * 0.5, 1); g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2));
+    const mud = new T.Mesh(g, new T.MeshLambertMaterial({ map: mudTex, transparent: true, opacity: 0.95, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3, side: T.DoubleSide })); mud.receiveShadow = true; mud.userData.tree = 1; scene.add(mud);
+    const N = 900, im = new T.InstancedMesh(new T.IcosahedronGeometry(0.014, 0), LAM(0xffffff), N), m4 = new T.Matrix4(), q = new T.Quaternion(), sc = new T.Vector3(), pp = new T.Vector3(), col = new T.Color(); let n = 0;
+    for (let t = 0; t < N * 3 && n < N; t++) { const i = Math.floor(rnd(A, B)), f = rnd(0, 1), p = R2[i], p2 = R2[i + 1], nn = rivN[i], dense = i >= 23 && i <= 45;
+      if (!dense && rnd(0, 1) > 0.35) continue; const w = rnd(0.035, dense ? 0.19 : 0.12), x = p[0] + (p2[0] - p[0]) * f + nn[0] * w, z = p[1] + (p2[1] - p[1]) * f + nn[1] * w, k = rnd(0.7, 1.5);
+      pp.set(x, Math.max(0.004, heightAt(x, z)) + 0.006 * k, z); sc.set(k * rnd(1, 1.6), k * 0.6, k * rnd(1, 1.6)); q.setFromEuler(new T.Euler(0, rnd(0, 6), 0)); m4.compose(pp, q, sc); im.setMatrixAt(n, m4); im.setColorAt(n, col.set([0x2f5a34, 0x3d6b3a, 0x4a7a3e, 0x557f46][Math.floor(rnd(0, 4))])); n++; }
+    im.count = n; im.instanceColor.needsUpdate = true; im.castShadow = true; im.userData.tree = 1; scene.add(im);
+  }
   // 捷運的高架橋、車站與列車
   const trains = [];
   {
@@ -1465,7 +1487,7 @@ function make3D(el, MAP, cb) {
     const RP = []; for (const r of (MAP.roadlines || [])) for (let i = 0; i < r.pts.length; i += 2) RP.push([r.pts[i][0] / 100, r.pts[i][1] / 100]);
     const nearRoad = (x, z, d) => RP.some(p => Math.abs(p[0] - x) < d && Math.abs(p[1] - z) < d);
     const flatAt = (x, z) => Math.abs(heightAt(x + 0.05, z) - heightAt(x - 0.05, z)) + Math.abs(heightAt(x, z + 0.05) - heightAt(x, z - 0.05));
-    const okSpot = (x, z, maxH) => { const y = heightAt(x, z); if (y < 0.006 || y > maxH || flatAt(x, z) > 0.03 || urbAt2(x, z) > 0.2 || nearRoad(x, z, 0.12)) return false; const [d, t] = nearHex(x, z); if (d < 0.6 && (t === 'town' || t === 'city' || t === 'port' || d < 0.3)) return false; return true; };
+    const okSpot = (x, z, maxH) => { if (riverSide(x, z, 0.04)) return false; const y = heightAt(x, z); if (y < 0.006 || y > maxH || flatAt(x, z) > 0.03 || urbAt2(x, z) > 0.2 || nearRoad(x, z, 0.12)) return false; const [d, t] = nearHex(x, z); if (d < 0.6 && (t === 'town' || t === 'city' || t === 'port' || d < 0.3)) return false; return true; };
     const L = [], WALL = ['#efe7d6', '#e3d5bd', '#d9c2a2', '#c98f6e'], TILE = ['#b8532f', '#c4603a', '#a9472a'];
     let n = 0;
     for (let i = 0; i < 9000 && n < 70; i++) {       // 三合院：正身加左右護龍，紅瓦屋頂，中間是曬穀的埕
@@ -1487,7 +1509,7 @@ function make3D(el, MAP, cb) {
       t++; }
     // 道路沿線：公車亭、便利商店、加油站（只在郊外的路邊，一點一點）
     let st = 0;
-    for (const p of RP) { if (st >= 26 || rnd(0, 1) > 0.09) continue; const x = p[0] + rnd(-1, 1) * 0.14, z = p[1] + (rnd(0, 1) < 0.5 ? -1 : 1) * 0.15, y = heightAt(x, z); if (y < 0.006 || y > 0.12 || urbAt2(x, z) > 0.2) continue; const [d, ht] = nearHex(x, z); if (ht === 'town' || ht === 'city' || ht === 'port' || d < 0.3) continue;
+    for (const p of RP) { if (st >= 26 || rnd(0, 1) > 0.09) continue; const x = p[0] + rnd(-1, 1) * 0.14, z = p[1] + (rnd(0, 1) < 0.5 ? -1 : 1) * 0.15, y = heightAt(x, z); if (y < 0.006 || y > 0.12 || urbAt2(x, z) > 0.2 || riverSide(x, z, 0.04)) continue; const [d, ht] = nearHex(x, z); if (ht === 'town' || ht === 'city' || ht === 'port' || d < 0.3) continue;
       const k = rnd(0, 3);
       if (k < 1) L.push([0.03, 0.016, 0.026, '#f4f4f0', x, y + 0.008, z], [0.032, 0.004, 0.028, '#2e8f4e', x, y + 0.0165, z], [0.032, 0.003, 0.002, '#e8562a', x, y + 0.013, z + 0.0135], [0.032, 0.0015, 0.002, '#2a7fc8', x, y + 0.011, z + 0.0135]);       // 便利商店
       else if (k < 2) L.push([0.05, 0.002, 0.034, '#7b7f84', x, y + 0.001, z], [0.04, 0.004, 0.026, '#f2f2ee', x, y + 0.02, z], [0.04, 0.003, 0.026, '#2f6fbd', x, y + 0.0235, z], [0.004, 0.018, 0.004, '#d8d8d4', x - 0.015, y + 0.009, z], [0.004, 0.018, 0.004, '#d8d8d4', x + 0.015, y + 0.009, z], [0.005, 0.007, 0.004, '#d63a2e', x - 0.006, y + 0.0035, z], [0.005, 0.007, 0.004, '#d63a2e', x + 0.006, y + 0.0035, z], [0.004, 0.034, 0.004, '#9aa0a6', x + 0.03, y + 0.017, z + 0.014], [0.014, 0.014, 0.003, '#f2c230', x + 0.03, y + 0.036, z + 0.014]);       // 加油站
