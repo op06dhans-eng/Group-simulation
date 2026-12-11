@@ -268,3 +268,28 @@ details.sites summary{cursor:pointer;list-style:none}details.sites summary::-web
 .bst.ok{background:#b3541e;color:#fff}.bst.go{background:#1f7a4f;color:#fff}.bst.x{background:#5a2626;color:#ffc9c9}
 .bri button{display:block;width:100%;margin-top:.3rem;text-align:left}
 .bri button small{display:block;margin-top:.1rem}
+
+/* 炸橋：三步驟卡片 */
+.bri{border:1px solid #33475a}.bri.det{border-color:#ff7a1a;box-shadow:0 0 .5rem #ff7a1a66}
+.brh{display:flex;align-items:center;justify-content:space-between;gap:.4rem}.brh .bst{margin-left:0}
+.bsteps{display:flex;align-items:center;gap:.25rem;margin:.45rem 0 .35rem}
+.bsteps em{flex:1;height:2px;background:#3a4b5a}
+.bs{display:flex;align-items:center;gap:.3rem;font-size:.86rem;color:#7f93a5;white-space:nowrap}
+.bs i{font-style:normal;width:1.45rem;height:1.45rem;border-radius:50%;background:#2a3b4a;border:2px solid #4a5d6e;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:.8rem}
+.bs.done{color:#8fd9b0}.bs.done i{background:#1f7a4f;border-color:#5fe0a0;color:#fff}
+.bs.now{color:#fff;font-weight:800}.bs.now i{background:#ff9f43;border-color:#fff;color:#201000;box-shadow:0 0 .4rem #ff9f43}
+.bri button.go{background:#1d4f7a;border-color:#6fb7ff;font-weight:700}
+.bri button.sm{display:inline-block;width:auto}
+.bnow{margin-top:.25rem;padding:.3rem .5rem;border-radius:.35rem;background:#173a2a;color:#bff0d5;font-size:.9rem}
+.bwarn{margin-top:.25rem;padding:.3rem .5rem;border-radius:.35rem;background:#4a2020;color:#ffd0d0;font-size:.9rem}
+/* 引爆前的確認 */
+.detbox{border:2px solid #ff7a1a;background:#2b1c10}
+.detbox>b{font-size:1.1rem;color:#ffb36b}
+.dbr{margin-top:.5rem;padding:.45rem .55rem;border-radius:.45rem;background:#12202b}
+.dbt{font-weight:800;font-size:1.05rem;margin-bottom:.2rem}
+.dsec{margin-top:.3rem;padding:.3rem .5rem;border-radius:.35rem}.dsec.bad{background:#3a1d1d}.dsec.good{background:#16321f}
+.dsec>b{font-size:.9rem}.dsec.bad>b{color:#ff9a8f}.dsec.good>b{color:#7fe0a8}
+.dsec ul{margin:.2rem 0 0 1.1rem;padding:0}.dsec li{margin:.2rem 0;line-height:1.5;font-size:.92rem}
+.dbad{padding:.3rem .5rem;border-radius:.35rem;background:#4a2020;color:#ffd0d0}
+.detbox button{width:100%;margin-top:.5rem}
+button.primary.danger{background:#c0461a;border-color:#ffb36b}

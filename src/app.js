@@ -189,9 +189,13 @@ function act(a, arg) {
   if (a === 'menu') { if (ONLINE) { location.href = location.pathname; return; } clearTimeout(rpT); st.rp = null; st.tut = null; st.view = 'menu'; }
   else if (a.startsWith('h_') || a === 'unsend') { netAct(a, arg); return; }
   else if (a === 'start') { start({ pvb: { blue: 'human', red: 'ai' }, pvr: { blue: 'ai', red: 'human' }, hot: { blue: 'human', red: 'human' }, demo: { blue: 'ai', red: 'ai' } }[arg]); return; }
-  else if (a === 'submit') { if (st.view === 'plan' && !st.noAsk && safeGet('ts_noask') !== '1' && st.ctl[st.side] === 'human' && (idleUnits().length || supLeft('fire') > 0)) { st.ask = true; render(); return; } st.ask = false; submit(); return; }
-  else if (a === 'submit2') { st.ask = false; submit(); return; }
-  else if (a === 'askno') { st.ask = false; }
+  else if (a === 'submit') { if (st.view === 'plan' && !st.noAsk && safeGet('ts_noask') !== '1' && st.ctl[st.side] === 'human' && (idleUnits().length || supLeft('fire') > 0)) { st.ask = true; render(); return; } st.ask = false; if (st.view === 'plan' && st.ctl[st.side] === 'human' && detList().length) { st.askDet = true; render(); return; } submit(); return; }
+  else if (a === 'submit2') { st.ask = false; if (st.view === 'plan' && st.ctl[st.side] === 'human' && detList().length) { st.askDet = true; render(); return; } submit(); return; }
+  else if (a === 'submit3') { st.askDet = false; submit(); return; }
+  else if (a === 'detno') { st.askDet = false; o.detonate.length = 0; }
+  else if (a === 'enggo') { const [uid, id] = arg.split('|'), u = S.units.find(x => x.id === uid), r = u && engRoute(u, id); if (r) { o.units[uid] = r.order; st.sel = null; st.pend = null; } }
+  else if (a === 'hold1') { delete o.units[arg]; }
+  else if (a === 'askno') { st.ask = false; st.askDet = false; }
   else if (a === 'suptgt') { supTarget(arg); return; }
   else if (a === 'thr') { st.thr = !st.thr; }
   else if (a === 'sitesT') { st.sitesOpen = st.sitesOpen === false; }
@@ -506,23 +510,77 @@ function oddsCard(t, e) {
   if (why.length) s += '<div class="dim">這次的加減分：' + why.join('；') + '。</div>';
   return s + '<details class="omore"><summary>看各種結果的機率</summary>' + oddsBar(e) + '</details></div>';
 }
-// 藍軍專用：炸橋。兩座橋目前各到哪一步、下一步按哪裡，固定列在這裡，不用先找到工兵連才看得到
+// ---------- 藍軍專用：炸橋 ----------
+// 每座橋一張卡：上面一排三個步驟（工兵到位 → 裝炸藥 → 引爆），亮著的是現在該做的那一步；底下只放一顆「下一步」的按鈕
+const BANKN = { A: '左岸（八里、台北港這一側）', B: '右岸（淡水、關渡這一側）' };
+const blueEngs = () => st.S.units.filter(u => u.side === 'blue' && u.type === 'eng' && u.str > 0 && !u.off && !u.out);
+const inPrimeRange = (k, id) => { const l = LINKS[id]; return [l.a, l.b].some(e => H[e].bank === H[k].bank && G.dist(e, k) <= 2); };
+const redOnEnd = id => { const l = LINKS[id]; return [l.a, l.b].some(k => G.unitsAt(st.S, k).some(u => u.side === 'red')); };
+// 工兵連這回合往這座橋走：走得到橋頭 2 格內就停在那裡，走不到就盡量靠近
+function engRoute(u, id) {
+  const S = st.S, op = G.options(S, u), l = LINKS[id], ks = [...new Set(Object.keys(op.normal).concat(Object.keys(op.road)))].filter(k => plannedAt(k, u.id).length < G.STACK);
+  const home = [l.a, l.b].some(e => H[e].bank === H[u.k].bank);       // 橋有一端跟工兵在同一岸：就走那一端，不要過河跑到對岸去
+  const sc = k => { const same = [l.a, l.b].filter(e => H[e].bank === H[k].bank); return (same.length ? Math.min(...same.map(e => G.dist(e, k))) : 20 + Math.min(G.dist(l.a, k), G.dist(l.b, k))) + (home && H[k].bank !== H[u.k].bank ? 40 : 0); };
+  let best = null, bs = sc(u.k);
+  for (const k of ks) { const v = sc(k); if (v <= 2 && bs <= 2) { if (v > bs) { bs = v; best = k; } continue; } if (v < bs) { bs = v; best = k; } }       // 已經進到 2 格內就不用再貼近橋頭，留在比較安全的位置
+  return best ? { k: best, ok: bs <= 2, order: op.normal[best] ? { type: 'move', path: op.normal[best] } : { type: 'road', path: op.road[best] } } : null;
+}
 function bridgeBox() {
-  const S = st.S, o = ord(), engs = S.units.filter(u => u.side === 'blue' && u.type === 'eng' && u.str > 0 && !u.off && !u.out);
-  let s = '<div class="sec">炸橋</div><div class="box brg"><div class="dim">分兩步：① 工兵連先花一回合「準備爆破」　② 之後的回合按「引爆」。</div>';
-  for (const id of ['tamkang', 'guandu']) { const L = S.links[id], nm = LINKS[id].name; s += '<div class="bri"><b>' + nm + '</b>';
-    if (L.state === 'blown') { s += '<span class="bst x">已炸毀</span></div>'; continue; }
-    if (L.primed) { s += '<span class="bst ok">炸藥已裝好</span>' + bridgeCost(id) + btn('det', id, (o.detonate.includes(id) ? '✔ 這回合引爆（再按一次取消）' : '② 引爆' + nm), 'det' + (o.detonate.includes(id) ? ' on' : '')) + '</div>'; continue; }
-    const can = engs.find(u => G.options(S, u).eng.some(e => e.act === 'prime' && e.link === id)), doing = engs.find(u => o.units[u.id] && o.units[u.id].type === 'prime' && o.units[u.id].link === id);
-    if (doing) s += '<span class="bst go">這回合準備爆破中</span><div class="dim">工兵連這回合裝炸藥，下一回合起這裡會出現「引爆」按鈕。</div>';
-    else if (can) s += '<span class="bst">還沒準備</span>' + btn('engx', can.id + '|prime:' + id, '① 派工兵連準備爆破<small>花一回合裝炸藥；引爆時紅軍 +' + G.VP_BLOW + ' 分，橋從此不能通行</small>');
-    else if (engs.length) s += '<span class="bst">還沒準備</span><div class="dim">工兵連離這座橋太遠（要在橋頭 2 格內、而且和橋頭在同一岸）。先把工兵連移過去。</div>' + btn('sel', engs[0].id, '選取工兵連', 'sm');
-    else s += '<span class="bst x">沒有工兵</span><div class="dim">工兵連已經失去戰力，沒辦法再準備爆破。</div>';
+  const S = st.S, o = ord(), engs = blueEngs();
+  let s = '<div class="sec">炸橋</div><div class="box brg">';
+  for (const id of ['tamkang', 'guandu']) {
+    const L = S.links[id], nm = LINKS[id].name, blown = L.state === 'blown', near = engs.find(u => inPrimeRange(u.k, id)), eng = near || engs[0];
+    const xo = eng && o.units[eng.id], priming = engs.find(u => o.units[u.id] && o.units[u.id].type === 'prime' && o.units[u.id].link === id), det = o.detonate.includes(id);
+    const step = blown ? 4 : L.primed ? 3 : near ? 2 : 1;       // 現在該做第幾步
+    const dot = (n, t) => '<span class="bs' + (step > n ? ' done' : step === n ? ' now' : '') + '"><i>' + (step > n ? '✔' : n) + '</i>' + t + '</span>';
+    s += '<div class="bri' + (det ? ' det' : '') + '"><div class="brh"><b>' + nm + '</b><span class="bst ' + (blown ? 'x' : L.primed ? 'ok' : '') + '">' + (blown ? '已炸毀' : L.primed ? '炸藥已裝好，隨時可以引爆' : '橋還完好') + '</span></div>';
+    s += '<div class="bsteps">' + dot(1, '工兵到位') + '<em></em>' + dot(2, '裝炸藥') + '<em></em>' + dot(3, '引爆') + '</div>';
+    if (blown) s += '<div class="dim">這座橋已經斷了，雙方都不能再走。</div>';
+    else if (step === 3) {
+      if (redOnEnd(id)) s += '<div class="bwarn">紅軍已經占住橋頭，現在炸不了。要先把橋頭的紅軍打退。</div>';
+      else if (det) s += '<div class="bnow">✔ 已決定：這回合一開始就引爆。</div>' + btn('det', id, '取消引爆', 'sm');
+      else s += btn('det', id, '💥 引爆' + nm + '<small>回合一開始就炸；紅軍 +' + G.VP_BLOW + ' 分，橋永久不能通行。送出命令前會再跟你確認一次</small>', 'det');
+    } else if (!engs.length) s += '<div class="bwarn">工兵連已經失去戰力，沒辦法再裝炸藥。</div>';
+    else if (step === 2) {
+      if (priming) s += '<div class="bnow">✔ ' + esc(priming.label) + '這回合裝炸藥，下一回合起就能引爆。</div>' + btn('hold1', priming.id, '取消', 'sm');
+      else s += btn('engx', near.id + '|prime:' + id, '第 2 步：叫' + esc(near.label) + '裝炸藥<small>要花一整個回合，這回合工兵不能做別的事；下一回合起才能引爆</small>', 'go');
+    } else {
+      const r = engRoute(eng, id), going = xo && (xo.type === 'move' || xo.type === 'road') && r && xo.path[xo.path.length - 1] === r.k;
+      s += '<div class="dim">工兵連現在在' + G.hexName(eng.k) + '，離這座橋太遠。要走到橋頭 2 格內（而且跟橋頭同一岸）才能裝炸藥。</div>';
+      if (going) s += '<div class="bnow">✔ ' + esc(eng.label) + '這回合前往' + G.hexName(r.k) + (r.ok ? '，到了之後下一回合就能裝炸藥。' : '，還要再走一回合才到得了。') + '</div>' + btn('hold1', eng.id, '取消', 'sm');
+      else if (r) s += btn('enggo', eng.id + '|' + id, '第 1 步：派' + esc(eng.label) + '過去<small>' + (r.ok ? '這回合走得到' + G.hexName(r.k) + '，下一回合就能裝炸藥' : '這回合先走到' + G.hexName(r.k) + '，下一回合再繼續') + '</small>', 'go');
+      else s += '<div class="bwarn">工兵連這回合走不過去（路被擋住或被壓制）。</div>';
+    }
     s += '</div>'; }
-  return s + '</div>';
+  return s + '<div class="dim">炸橋擋得住紅軍的戰車，但自己人也過不去，而且紅軍會加分。工兵連也可以只「設置阻絕」（暫時封橋，之後能撤除）：先在上面的部隊清單點工兵連。</div></div>';
+}
+// 送出命令前：這回合決定引爆的橋，逐座說清楚會發生什麼
+function detList() { const S = st.S, o = st.O && st.O[st.side]; return st.side === 'blue' && o ? o.detonate.filter(id => S.links[id] && S.links[id].primed && S.links[id].state !== 'blown') : []; }
+function detBox() {
+  const S = st.S, o = ord(), dets = detList(), live = S.units.filter(u => u.str > 0 && !u.off && !u.out), names = us => us.map(u => esc(u.label)).join('、');
+  let s = '<div class="box detbox"><b>⚠ 你這回合下了引爆命令</b><div class="dim">橋一炸就回不去了。送出之前，先看清楚這個決定的利害。</div>';
+  for (const id of dets) { const l = LINKS[id], other = id === 'tamkang' ? 'guandu' : 'tamkang', OL = S.links[other], otherGone = OL.state === 'blown' || dets.includes(other);
+    const blueA = live.filter(u => u.side === 'blue' && H[u.k].bank === 'A'), blueB = live.filter(u => u.side === 'blue' && H[u.k].bank === 'B');
+    const redA = live.filter(u => u.side === 'red' && H[u.k].bank === 'A'), redArmA = redA.filter(u => TYPES[u.type].armor), redB = live.filter(u => u.side === 'red' && H[u.k].bank === 'B');
+    const crossing = live.filter(u => { if (u.side !== 'blue') return false; const x = o.units[u.id], p = x && x.path ? [u.k].concat(x.path) : []; for (let i = 1; i < p.length; i++) if ((p[i - 1] === l.a && p[i] === l.b) || (p[i - 1] === l.b && p[i] === l.a)) return true; return false; });
+    s += '<div class="dbr"><div class="dbt">💥 引爆' + l.name + '</div>';
+    if (redOnEnd(id)) { s += '<div class="dbad"><b>這回合炸不成：</b>紅軍已經占住橋頭。命令會白白落空。</div></div>'; continue; }
+    s += '<div class="dsec bad"><b>代價</b><ul>';
+    s += '<li>紅軍立刻得 <b>' + G.VP_BLOW + ' 分</b>。</li><li>這座橋<b>永久不能通行</b>，工兵也修不回來。</li>';
+    if (crossing.length) s += '<li><b>你自己的命令會被擋住：</b>' + names(crossing) + '這回合要過這座橋，但橋在回合一開始就炸了，他們會停在橋頭過不去。</li>';
+    if (blueA.length) s += '<li><b>友軍的退路：</b>' + BANKN.A + '還有 ' + blueA.length + ' 個藍軍單位（' + names(blueA) + '）。' + (otherGone ? '另一座橋' + (dets.includes(other) ? '這回合也要炸' : '也已經斷了') + '，他們<b>會被留在左岸、退不回右岸</b>，右岸的部隊也過不去支援。' : '這座橋一斷，他們只剩' + LINKS[other].name + '可以撤回右岸' + (OL.state === 'blocked' ? '（目前還設著阻絕）' : '') + '。') + '</li>';
+    else s += '<li>友軍的退路：' + BANKN.A + '目前沒有藍軍，沒有人會被切斷。</li>';
+    if (otherGone) s += '<li>兩座橋都斷了之後，兩岸只能靠渡河點往來：陸戰營、特戰營可以自己過，其他單位要有工兵連在渡河點旁邊才過得去。' + (blueB.length ? '右岸的 ' + blueB.length + ' 個藍軍單位很難再回頭反攻左岸。' : '') + '</li>';
+    s += '</ul></div><div class="dsec good"><b>好處</b><ul>';
+    s += '<li>紅軍在' + BANKN.A + '有 ' + redA.length + ' 個單位' + (redArmA.length ? '，其中 ' + redArmA.length + ' 個是戰車或重裝營（' + names(redArmA) + '）：它們不能再從這裡過河' + (otherGone ? '，兩座橋都斷了就只剩步兵能從渡河點強渡。' : '，只能繞去' + LINKS[other].name + '。') : '。') + '</li>';
+    if (redB.length) s += '<li>提醒：紅軍已經有 ' + redB.length + ' 個單位在' + BANKN.B + '（' + names(redB) + '），炸橋擋不住已經過河的部隊。</li>';
+    s += '</ul></div></div>'; }
+  return s + btn('submit3', null, '確定引爆，送出命令', 'primary danger') + btn('detno', null, '先不炸：取消引爆，回去改命令', 'ghost') + '</div>';
 }
 function planPanel() {
   const S = st.S, o = ord(), side = st.side;
+  if (st.askDet && !detList().length) st.askDet = false;
+  if (st.askDet) return '<div class="who ' + side + '">' + SIDE[side] + '下令</div>' + detBox();
   if (st.ask) return '<div class="who ' + side + '">' + SIDE[side] + '下令</div>' + confirmBox();
   let s = '<div class="who ' + side + '">' + SIDE[side] + '下令' + (st.ctl[other(side)] === 'human' ? '（請不要讓對方看到）' : '') + '</div>' + triviaBox() + scoreBox();
   const sel = st.sel && S.units.find(x => x.id === st.sel);
