@@ -1186,7 +1186,7 @@ function make3D(el, MAP, cb) {
   const UBG = hm.urb ? atob(hm.urb.data) : null, urbG = (x, z) => { if (!UBG) return 0; const i = Math.floor((x - X0) / SP * hm.urb.w), j = Math.floor((z - Z0) / SP * hm.urb.h); return i < 0 || j < 0 || i >= hm.urb.w || j >= hm.urb.h ? 0 : UBG.charCodeAt(j * hm.urb.w + i) / 255; };
   const ART = {"中山北路": [[302742, 2770897], [302719, 2771694], [302685, 2772824], [302691, 2773688], [302789, 2774630], [302907, 2775295], [303005, 2776071]], "承德路": [[302267, 2771194], [302210, 2772822], [302156, 2773852], [302049, 2775403]], "重慶北路": [[301813, 2771082], [301777, 2772821], [301701, 2774072], [301597, 2774958]], "延平北路": [[301509, 2771634], [301400, 2773628], [300938, 2775841]], "忠孝西東路": [[301057, 2771023], [302167, 2771005], [302975, 2770809], [303783, 2770535], [304893, 2770507], [306104, 2770489]], "南京西東路": [[301458, 2771745], [302669, 2771661], [303779, 2771643], [304889, 2771648], [306100, 2771597]], "民生西東路": [[301305, 2772243], [302667, 2772270], [303776, 2772308], [304886, 2772312], [306097, 2772317]], "民權西東路": [[301151, 2772818], [302664, 2772824], [303774, 2772817], [304884, 2772811], [306095, 2772816]], "民族西東路": [[301653, 2773463], [302662, 2773500], [303771, 2773526]], "新生北路": [[303277, 2770866], [303267, 2773413]], "建國北路": [[304236, 2770759], [304275, 2773639]], "復興北路": [[304893, 2770540], [304876, 2774749]], "敦化北路": [[305398, 2770487], [305285, 2773421]], "中山南路": [[302742, 2770897], [302576, 2769534]], "重慶南路": [[301814, 2770971], [301972, 2769199]], "重新路": [[298932, 2772677], [299940, 2772792], [300546, 2772849]], "新莊中正路": [[293695, 2769835], [295408, 2770505], [296919, 2771175], [298329, 2772066]], "蘆洲中正路": [[297409, 2775386], [298420, 2774725], [299231, 2773620]], "士林中正路": [[301946, 2776067], [303054, 2776293], [304466, 2776520]]};
   const XR = Object.entries(ART).map(([name, pts]) => ({ name, kind: 'city', P: pts.map(p => geoXZ(p[0], p[1])) }));
-  XR.push({ name: '台2線（淡金路）', kind: 'lk', P: TK.t2.map(q => geoXZ(q[0], q[1])) }); for (const [name, pts] of Object.entries(TK.roads)) XR.push({ name, kind: 'st', P: pts.map(q => geoXZ(q[0], q[1])) });
+  XR.push({ name: '台2線（淡金路）', kind: 'lk', P: TK.t2.slice(0, -1).map(q => geoXZ(q[0], q[1])) }); for (const [name, pts] of Object.entries(TK.roads)) XR.push({ name, kind: 'st', P: pts.map(q => geoXZ(q[0], q[1])) });
   {
     const R0 = (MAP.roadlines || []).map(r => r.pts.map(p => [p[0] / 100, p[1] / 100]));
     const nearOn = (pts, q) => { let bd = 1e9, best = pts[0]; pts.forEach(p => { const d = Math.hypot(p[0] - q[0], p[1] - q[1]); if (d < bd) { bd = d; best = p; } }); return best; };
@@ -1209,7 +1209,36 @@ function make3D(el, MAP, cb) {
     XR.push({ name: '林口往台64線', kind: 'lk', P: route(L1, nearOn(R0[3], [6.2, 7.6])) });
     XR.push({ name: '林口往五股', kind: 'lk', P: route(L4, hexXZ('8,12')) });
     XR.push({ name: '林口往南', kind: 'lk', P: route(L3, [L3[0] + 0.4, Z0 + SP - 0.6]) });
+    // 淡水東北的山區：台2線往三芝接下去、101 縣道經天元宮往陽明山、坪頂路從竿蓁林上小坪頂再下北投。沿著地形找坡度最緩的路
+    const viaR = pts => { let out = []; for (let i = 0; i < pts.length - 1; i++) { const seg = route(pts[i], pts[i + 1]); out = out.concat(i ? seg.slice(1) : seg); } return out; };
+    const T2E = TK.t2.slice(0, -1).map(q => geoXZ(q[0], q[1]));
+    XR.push({ name: '台2線往三芝', kind: 'lk', mtn: 1, P: viaR([T2E[T2E.length - 1], [10.2, -1.0], [11.0, -2.1], [11.7, -3.0]]) });
+    XR.push({ name: '101 縣道', kind: 'st', mtn: 1, P: viaR([geoXZ(TK.st[4][1], TK.st[4][2]), [10.6, 1.2], [11.7, 0.55], [12.7, 0.15], [14.4, 0.05], [16.0, -0.3], [17.4, -0.5]]) });
+    XR.push({ name: '坪頂路', kind: 'st', mtn: 1, P: viaR([geoXZ(TK.st[1][1], TK.st[1][2]), [10.9, 3.55], [11.8, 3.65], [12.6, 3.85], [13.0, 4.6], [13.1, 5.35]]) });
+    XR.push({ name: '天元宮往北新莊', kind: 'st', mtn: 1, P: viaR([[12.7, 0.15], [12.4, -0.9], [11.9, -1.9], [11.3, -2.4]]) });
   }
+  // 台北、新北市區再補幾條幹道（場景座標）：台北南邊的仁愛、信義、和平、羅斯福路與南北向幾條路，新莊、三重、板橋、永和的主要道路
+  for (const [name, P] of [['仁愛路', [[15.0, 14.15], [17.68, 14.42]]], ['信義路', [[14.95, 14.5], [17.68, 14.78]]], ['和平東西路', [[13.55, 15.3], [15.0, 15.4], [17.68, 15.62]]], ['羅斯福路', [[14.86, 14.77], [15.4, 15.6], [15.9, 16.5], [16.3, 17.3]]],
+      ['新生南路', [[15.42, 13.71], [15.45, 15.9]]], ['建國南路', [[16.19, 13.79], [16.24, 16.3]]], ['復興南路', [[16.71, 13.97], [16.76, 16.4]]], ['敦化南路', [[17.12, 14.01], [17.12, 15.3]]], ['基隆路', [[17.5, 14.9], [16.9, 15.9], [16.4, 16.9]]],
+      ['萬華西園路', [[13.75, 14.1], [13.8, 15.6], [14.1, 16.4]]], ['新北大道', [[6.9, 13.9], [9.0, 13.15], [11.0, 12.4], [11.9, 12.2]]], ['三重重陽路', [[11.2, 11.6], [12.2, 11.75], [13.3, 11.85]]],
+      ['板橋文化路', [[11.9, 14.7], [11.1, 15.6], [10.4, 16.5], [9.8, 17.3]]], ['板橋縣民大道', [[8.2, 16.25], [10.3, 16.2], [12.3, 16.0]]], ['板橋中山路', [[9.5, 15.3], [10.4, 16.1], [11.4, 16.9]]], ['新莊思源路', [[8.6, 13.6], [9.0, 14.5], [9.4, 15.5]]], ['永和中正路', [[13.1, 15.9], [13.6, 16.6], [14.2, 17.4]]]])
+    XR.push({ name, kind: 'city', P });
+  // 斷頭路：市區幹道的兩端順著原方向延伸，碰到別條路就接上去，碰到河就停在岸邊，碰到地圖邊緣就延伸到邊上（不進戰場的六角格範圍）
+  const ABUT = []; for (const [e1, n1, e2, n2] of (hm.bridges || [])) { const A = geoXZ(e1, n1), B = geoXZ(e2, n2), l = Math.hypot(B[0] - A[0], B[1] - A[1]) || 1, ux = (B[0] - A[0]) / l, uz = (B[1] - A[1]) / l;       // 橋頭接一小段路上岸，下面再往外延伸接到市區道路
+    for (const [P0, s0] of [[A, -1], [B, 1]]) { if (P0[0] < 12.96 && P0[1] < 10.95) continue; ABUT.push(P0); XR.push({ name: '引道', kind: 'city', P: [P0.slice(), [P0[0] + ux * s0 * 0.12, P0[1] + uz * s0 * 0.12]] }); } }
+  { const SAMP = [], R0b = (MAP.roadlines || []).map(r => r.pts.map(p => [p[0] / 100, p[1] / 100]));
+    XR.forEach((r, ri) => { for (let i = 0; i < r.P.length - 1; i++) { const a = r.P[i], b = r.P[i + 1], n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 0.04)); for (let k = 0; k <= n; k++) SAMP.push([a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n, ri]); } });
+    R0b.forEach(P => P.forEach(p => SAMP.push([p[0], p[1], -1])));
+    const field = (x, z) => x < 12.96 && z < 10.95, near = (x, z, ri, d) => SAMP.find(q => q[2] !== ri && Math.abs(q[0] - x) < d && Math.abs(q[1] - z) < d && Math.hypot(q[0] - x, q[1] - z) < d);
+    const ext = (r, ri, end) => { const P = r.P, a = end ? P[P.length - 1] : P[0], b = end ? P[P.length - 2] : P[1]; if (near(a[0], a[1], ri, 0.09)) return;
+      let dx = a[0] - b[0], dz = a[1] - b[1]; const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l; let x = a[0], z = a[1], hit = null, k = 1;
+      for (; k <= 90; k++) { const nx = a[0] + dx * 0.05 * k, nz = a[1] + dz * 0.05 * k;
+        if (nx < X0 + 0.2 || nz < Z0 + 0.2 || nx > X0 + SP - 0.2 || nz > Z0 + SP - 0.2) { hit = [x, z]; break; }
+        if (heightAt(nx, nz) <= 0.0006 && r.name !== '引道') { let bb = null, bd = 0.8; for (const q of ABUT) { const d = Math.hypot(q[0] - x, q[1] - z); if (d < bd && Math.hypot(q[0] - a[0], q[1] - a[1]) > 0.05) { bd = d; bb = q; } } hit = bb ? bb.slice() : k > 2 ? [x, z] : null; break; }
+        if (heightAt(nx, nz) <= 0.0006 || field(nx, nz)) { hit = k > 2 ? [x, z] : null; break; }
+        const q = near(nx, nz, ri, 0.06); if (q) { hit = [q[0], q[1]]; break; } x = nx; z = nz; }
+      if (!hit && k > 90) hit = [x, z]; if (hit) { if (end) P.push(hit); else P.unshift(hit); } };
+    XR.forEach((r, ri) => { if (r.kind !== 'city') return; ext(r, ri, true); ext(r, ri, false); }); }
   const XRP = []; for (const r of XR) for (let i = 0; i < r.P.length - 1; i++) { const a = r.P[i], b = r.P[i + 1], n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 0.05)); for (let k = 0; k < n; k++) XRP.push([a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n, r.kind === 'city' ? 0.075 : r.kind === 'st' ? 0.045 : 0.08]); }
   for (const p of XRP) CLR.push(p);
   // 城鎮：每個市區格一圈高高低低的樓房，中間留空給部隊站
@@ -1795,6 +1824,37 @@ function make3D(el, MAP, cb) {
     // ---- 大門管制站與驚聲銅像廣場 ----
     { const [X, Z] = CP.gate; add(new T.BoxGeometry(0.03, 0.025, 0.02), mat(0xe9e4d8), X, 0.0125, Z, RY); add(new T.BoxGeometry(0.036, 0.004, 0.026), mat(0x2f6fb0), X, 0.027, Z, RY);
       const [sx, sz] = CP.statue; add(new T.CylinderGeometry(0.05, 0.05, 0.004, 32), mat(0xd9d3c4), sx, 0.002, sz); add(new T.BoxGeometry(0.014, 0.02, 0.014), mat(0xcfc8b8), sx, 0.012, sz); add(new T.CylinderGeometry(0.004, 0.005, 0.02, 8), mat(0x6b4a2a), sx, 0.032, sz); add(new T.SphereGeometry(0.0045, 8, 6), mat(0x6b4a2a), sx, 0.045, sz); }
+    // ---- 西北角：溜冰場、停車場、地球村雕塑；南坡：覺軒花園、國祥亭、先覺亭、白樓、瀛苑、歐式花園、牧羊草坪的吉他雕塑（照官方地圖） ----
+    { const red = mat(0xa63a2c), roofD = mat(0x4b4f52), wall = mat(0xf4efe2), stone = mat(0xb9b2a5);
+      // 溜冰場旁的小看台
+      add(new T.BoxGeometry(0.14, 0.012, 0.02), mat(0xd9d6cf), -0.42, 0.006, -0.3, RY); add(new T.BoxGeometry(0.14, 0.012, 0.02), mat(0x2f6fb0), -0.42 + 0.005, 0.018, -0.318, RY);
+      // 停車場的車
+      const CC = [0xd23a2e, 0xf2f2f2, 0x2f6fb0, 0x3b3b3b, 0xe0b040, 0x9aa0a6]; for (let r = 0; r < 3; r++) for (let c = 0; c < 7; c++) { if ((r * 7 + c) % 4 === 3) continue; const g = new T.Group(); g.position.set(-0.78 + c * 0.034 * Math.cos(RY), 0, -0.22 + r * 0.06 - c * 0.034 * Math.sin(RY)); g.rotation.y = RY; root.add(g); add(new T.BoxGeometry(0.016, 0.01, 0.03), mat(CC[(r * 3 + c) % CC.length]), 0, 0.005, 0, 0, g); add(new T.BoxGeometry(0.014, 0.008, 0.016), mat(0x34485c), 0, 0.013, 0, 0, g); }
+      // 地球村雕塑
+      { const [x, z] = OM(550, 612); add(new T.CylinderGeometry(0.022, 0.025, 0.012, 16), stone, x, 0.006, z); add(new T.SphereGeometry(0.02, 16, 12), mat(0x3a8fd0), x, 0.034, z); add(new T.TorusGeometry(0.026, 0.003, 6, 24), mat(0xd4a64a), x, 0.034, z).rotation.x = 1.2; }
+      // 覺軒花園：水池、紅柱亭子、曲折迴廊
+      { const [x, z] = OM(480, 800), g = new T.Group(); g.position.set(x, 0, z); g.rotation.y = RY; root.add(g);
+        for (let k = 0; k < 4; k++) add(new T.CylinderGeometry(0.003, 0.003, 0.03, 6), red, (k % 2 ? 0.016 : -0.016), 0.015, (k < 2 ? 0.016 : -0.016), 0, g);
+        add(new T.ConeGeometry(0.035, 0.022, 4), roofD, 0, 0.041, 0, Math.PI / 4, g); add(new T.BoxGeometry(0.04, 0.004, 0.04), stone, 0, 0.002, 0, 0, g);
+        for (let i = 0; i < 5; i++) { const cx = 0.03 + i * 0.022, cz = (i % 2 ? 0.012 : -0.012) + 0.04; add(new T.BoxGeometry(0.024, 0.003, 0.012), roofD, cx, 0.028, cz, i % 2 ? 0.5 : -0.5, g); add(new T.CylinderGeometry(0.002, 0.002, 0.026, 5), red, cx, 0.013, cz, 0, g); } }
+      // 六角亭：國祥亭、先覺亭
+      for (const q of [[525, 840], [470, 935]]) { const [x, z] = OM(...q); for (let k = 0; k < 6; k++) add(new T.CylinderGeometry(0.0025, 0.0025, 0.026, 5), red, x + Math.cos(k * 1.047) * 0.014, 0.013, z + Math.sin(k * 1.047) * 0.014); add(new T.ConeGeometry(0.026, 0.02, 6), roofD, x, 0.036, z); add(new T.CylinderGeometry(0.019, 0.019, 0.004, 6), stone, x, 0.002, z); }
+      // 白樓、瀛苑
+      { const [x, z] = OM(470, 905); add(new T.BoxGeometry(0.06, 0.04, 0.04), mat(0xfafaf6), x + 0.04, 0.02, z - 0.02, RY); add(new T.BoxGeometry(0.064, 0.006, 0.044), mat(0xb5553c), x + 0.04, 0.043, z - 0.02, RY); }
+      { const [x, z] = OM(555, 982); add(new T.BoxGeometry(0.05, 0.026, 0.04), wall, x, 0.013, z, RY); const r = add(new T.ConeGeometry(0.042, 0.02, 4), roofD, x, 0.036, z, RY + Math.PI / 4); r.scale.set(1, 1, 0.8); }
+      // 歐式花園：圓形花壇和噴水池
+      { const [x, z] = OM(633, 1083); add(new T.CylinderGeometry(0.03, 0.03, 0.006, 24), stone, x, 0.003, z); add(new T.CylinderGeometry(0.022, 0.022, 0.007, 24), mat(0x5aa6d6), x, 0.0045, z); add(new T.CylinderGeometry(0.004, 0.006, 0.02, 8), mat(0xeeeeee), x, 0.012, z); }
+      // 牧羊草坪：石碑上的吉他雕塑（校園民歌的發源地）
+      { const [x, z] = OM(655, 1170), g = new T.Group(); g.position.set(x, 0, z); g.rotation.y = RY; root.add(g); add(new T.BoxGeometry(0.03, 0.014, 0.012), stone, 0, 0.007, 0, 0, g);
+        const wood = mat(0xc98b52); for (const [r, y] of [[0.009, 0.026], [0.007, 0.041]]) { const b = add(new T.CylinderGeometry(r, r, 0.004, 16), wood, 0, y, 0, 0, g); b.rotation.x = Math.PI / 2; }
+        add(new T.BoxGeometry(0.003, 0.03, 0.003), mat(0x5a3a22), 0, 0.064, 0, 0, g); }
+      // 南坡和西北角的樹林
+      const tg = new T.IcosahedronGeometry(0.018, 0), cs = [0x3f7f3a, 0x4f8a3e, 0x5f9a46, 0x2f6a35], keep = [[480, 800, 0.09], [525, 840, 0.04], [470, 935, 0.04], [470, 905, 0.07], [555, 982, 0.05], [633, 1083, 0.05], [655, 1170, 0.12], [550, 612, 0.05], [775, 575, 0.13], [447, 648, 0.09], [415, 598, 0.06]].map(([a, b, r]) => [...OM(a, b), r]);
+      const A = CP.av0, Bp = CP.av1, adx = Bp[0] - A[0], adz = Bp[1] - A[1], aL = Math.hypot(adx, adz);
+      let nt = 0; for (let t = 0; t < 2500 && nt < 150; t++) { const x = rnd(-1.0, 0.6), z = rnd(-0.55, 0.58); if (Math.sqrt((x / 1.32) ** 4 + (z / 0.62) ** 4) > 0.88) continue;
+        const off = ((x - A[0]) * -adz + (z - A[1]) * adx) / aL, along = ((x - A[0]) * adx + (z - A[1]) * adz) / aL / aL; const south = off > 0.15 && along > -0.3 && along < 1.15, nw = x < -0.25 && x > -1.05 && z < (x < -0.55 ? 0.3 : -0.02);
+        if (!south && !nw) continue; if (keep.some(k => Math.hypot(k[0] - x, k[1] - z) < k[2] + 0.02) || Math.hypot(x - CP.track[0], z - CP.track[1]) < 0.25 || (x > -0.9 && x < -0.62 && z > -0.33 && z < -0.08)) continue;
+        add(new T.CylinderGeometry(0.003, 0.004, 0.02, 5), mat(0x7a5a3a), x, 0.01, z); const tr = add(tg, mat(cs[nt % 4]), x, 0.03, z); tr.scale.set(1, 1.2, 1); nt++; } }
     // ---- 操場的看台（司令台） ----
     { const [tx, tz] = CP.track, g = new T.Group(); g.position.set(tx, 0, tz); g.rotation.y = 0.1; root.add(g); const st = mat(0xd9d6cf), seat = mat(0x2f6fb0);
       for (let k = 0; k < 4; k++) add(new T.BoxGeometry(0.2, 0.01, 0.016), k % 2 ? seat : st, 0.02, 0.005 + k * 0.01, -0.185 - k * 0.016, 0, g);
@@ -1825,6 +1885,12 @@ function make3D(el, MAP, cb) {
       const [px, pz] = L(...CP.plaza); g.fillStyle = '#9f9a90'; g.beginPath(); g.arc(px, pz, 0.075 * PX, 0, Math.PI * 2); g.fill();
       g.strokeStyle = '#d8d2c4'; g.setLineDash([2.2, 1.6]); g.lineWidth = 2.4; g.beginPath(); g.moveTo(...L(0.31, -0.03)); g.bezierCurveTo(...L(0.38, -0.12), ...L(0.42, -0.08), px - 0.07 * PX, pz + 0.02 * PX); g.stroke();
       g.beginPath(); g.moveTo(...L(0.57, -0.02)); g.bezierCurveTo(...L(0.52, -0.08), ...L(0.55, -0.14), px + 0.06 * PX, pz + 0.04 * PX); g.stroke(); g.setLineDash([]); }
+    // 溜冰場（深綠色橢圓場地）和旁邊的停車場
+    { const [rx, rz] = L(-0.42, -0.21); g.save(); g.translate(rx, rz); g.rotate(-RY); g.fillStyle = '#c9a26a'; g.fillRect(-0.1 * PX, -0.06 * PX, 0.2 * PX, 0.12 * PX); g.fillStyle = '#1f4f3a'; g.beginPath(); g.ellipse(0, 0, 0.085 * PX, 0.045 * PX, 0, 0, Math.PI * 2); g.fill(); g.strokeStyle = '#fff'; g.lineWidth = 1; g.beginPath(); g.ellipse(0, 0, 0.065 * PX, 0.03 * PX, 0, 0, Math.PI * 2); g.stroke(); g.restore(); }
+    { const [px2, pz2] = L(-0.68, -0.16); g.save(); g.translate(px2, pz2); g.rotate(-RY); g.fillStyle = '#8d9196'; g.fillRect(-0.15 * PX, -0.1 * PX, 0.27 * PX, 0.18 * PX); g.strokeStyle = '#f2f2f2'; g.lineWidth = 0.8; for (let r = 0; r < 3; r++) for (let c = 0; c <= 7; c++) { g.beginPath(); g.moveTo((-0.117 + c * 0.034) * PX, (-0.085 + r * 0.06) * PX); g.lineTo((-0.117 + c * 0.034) * PX, (-0.045 + r * 0.06) * PX); g.stroke(); } g.restore(); }
+    // 南坡的庭園：覺軒花園的水池、步道
+    { const [jx, jz] = L(...OM(480, 800)); g.fillStyle = '#5aa6d6'; g.beginPath(); g.ellipse(jx + 0.06 * PX, jz + 0.05 * PX, 0.05 * PX, 0.028 * PX, -RY, 0, Math.PI * 2); g.fill(); g.strokeStyle = '#c9c2b2'; g.lineWidth = 1.5; g.stroke(); }
+    road([[480, 800], [525, 840], [555, 982], [633, 1083], [655, 1170]], 2.5, '#d9d2c2'); road([[525, 840], [470, 905], [470, 935]], 2.5, '#d9d2c2');
     // 網球場
     g.save(); g.translate(...LO(822, 1000)); g.rotate(-RY); g.fillStyle = '#2f6b47'; g.fillRect(-0.075 * PX, -0.05 * PX, 0.15 * PX, 0.1 * PX); g.strokeStyle = '#ffffff'; g.lineWidth = 1; for (const dx of [-0.037, 0.037]) g.strokeRect((dx - 0.03) * PX, -0.04 * PX, 0.06 * PX, 0.08 * PX); g.restore();
     // 操場：紅色跑道、白色分道線、草地足球場
@@ -1851,6 +1917,13 @@ function make3D(el, MAP, cb) {
       const w = rnd(0.035, 0.065), d = rnd(0.035, 0.06); if (blocked(x, z, w, d) || nearRd(x, z) || campE(x, z) < 1.6 || MRT.some(m => m.P.some(p => Math.abs(p[0] - x) < 0.06 && Math.abs(p[2] - z) < 0.06))) continue;
       const hh = nearSt < 0.35 && n % 4 === 0 ? rnd(0.16, 0.3) : rnd(0.04, 0.09);
       L.push([w, hh, d, PAL[Math.floor(rnd(0, PAL.length))], x, y + hh / 2, z, 1]); if (n % 2) L.push([w * 1.06, 0.008, d * 1.06, ROOF[Math.floor(rnd(0, ROOF.length))], x, y + hh + 0.004, z]); n++; }
+    // 山區道路沿線：散居的小聚落，每隔一段路就有三五間紅瓦、灰瓦的平房和鐵皮屋，偶爾一間小廟
+    for (const r of XR) { if (!r.mtn) continue; let acc = 0.2; for (let i = 1; i < r.P.length; i++) { const a = r.P[i - 1], b = r.P[i]; acc += Math.hypot(b[0] - a[0], b[1] - a[1]); if (acc < 0.38) continue; acc = rnd(-0.12, 0.05); if (rnd(0, 1) > 0.75) continue;
+        const tx = b[0] - a[0], tz = b[1] - a[1], tl = Math.hypot(tx, tz) || 1, nx = -tz / tl, nz = tx / tl, side = rnd(0, 1) < 0.5 ? -1 : 1, m = 3 + Math.floor(rnd(0, 4));
+        for (let j = 0; j < m; j++) { const sd = j % 3 === 2 ? -side : side, off = rnd(0.07, 0.16) * sd, al = rnd(-0.1, 0.1), x = b[0] + nx * off + tx / tl * al, z = b[1] + nz * off + tz / tl * al, y = heightAt(x, z); if (y < 0.004 || nearRd(x, z) || campE(x, z) < 1.6) continue;
+          const w = rnd(0.028, 0.045), d = rnd(0.022, 0.035), hh = rnd(0.018, 0.035), temple = j === 0 && rnd(0, 1) < 0.15;
+          L.push([w, hh, d, temple ? '#c9483a' : ['#efe9dc', '#e2ded6', '#d8cfc0', '#cfd4da'][Math.floor(rnd(0, 4))], x, y + hh / 2, z]);
+          L.push([w * 1.12, 0.008, d * 1.15, temple ? '#e0a83a' : ['#b5553c', '#a8483a', '#7d8a8f', '#5f8f9f'][Math.floor(rnd(0, 4))], x, y + hh + 0.004, z]); } } }
     if (L.length) scene.add(merged(L)); }
   // ---------- 「你在這裡」：驚聲大樓頂上插一支會跳的大頭針 ----------
   const youPin = (() => { const tp = campus.localToWorld(new T.Vector3(...campus.userData.top)), g = new T.Group(); g.position.set(tp.x, tp.y - 0.02, tp.z); g.scale.setScalar(0.7); scene.add(g);
