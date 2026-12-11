@@ -358,7 +358,7 @@ function mapLayers(flat) {
     if (flat) s += '<text class="lk ' + L.state + (L.primed ? ' primed' : '') + '" x="' + mx + '" y="' + (my - 14) + '">' + label + '</text>';
   }
   if (flat) { const [x, y] = ctr(SITE.port); s += '<text class="anchor" x="' + x + '" y="' + (y + 16) + '">⚓</text>'; }
-  for (const o of OBJ) { const vs = G.VP_SITE.find(v => v[0] === o.k); if (!vs) continue; const [x, y] = ctr(o.k), t = '每回合 +' + vs[2];
+  if (flat) for (const o of OBJ) { const vs = G.VP_SITE.find(v => v[0] === o.k); if (!vs) continue; const [x, y] = ctr(o.k), t = '每回合 +' + vs[2];
     s += '<g class="obj c-' + S.control[o.k] + '"><rect x="' + (x - 30) + '" y="' + (y - 53) + '" width="60" height="22" rx="6"/><text x="' + x + '" y="' + (y - 36) + '">' + t + '</text></g>'; }
   if (flat) for (const h of MAP.hexes) { if (!h.name || h.t === 'water') continue; const [x, y] = ctr(G.K(h.c, h.r)); s += '<text class="pn" x="' + x + '" y="' + (y + 49) + '">' + esc(h.name) + '</text>'; }
   for (const e of G.EXITS) { const [x, y] = ctr(e); s += '<polygon class="exhx" points="' + hexPts(e) + '"/><polygon class="exhx2" points="' + hexPts(e) + '"/>' + (flat ? '<text class="pn exit" x="' + x + '" y="' + (y - 34) + '">突破口 ➜ 往台北</text>' : '<text class="exw" x="' + x + '" y="' + (y + 46) + '">突破口</text>'); }       // 突破口：紅軍單位走到這一格就算往台北突破
@@ -405,7 +405,9 @@ function drawMap() {
       if (st.sel && st.view === 'plan' && st.O) { const u = S.units.find(x => x.id === st.sel), g = ghostList().find(x => x.id === st.sel), x = ord().units[st.sel];
         if (u) fc = { id: u.off ? null : u.id, to: g ? [g.px / 100, g.py / 100] : null, atk: x && x.type === 'attack' ? ctr(x.target).map(v => v / 100) : null }; }
       V3.setFocus(fc); }
-    const seenN = {}, lb = MAP.hexes.filter(h => h.name && h.t !== 'water' && !seenN[h.name] && (seenN[h.name] = 1)).map(h => { const c = ctr(G.K(h.c, h.r)); return { text: h.name, x: c[0], y: c[1] }; });
+    const seenN = {}, lb = MAP.hexes.filter(h => h.name && h.t !== 'water' && !seenN[h.name] && (seenN[h.name] = 1)).map(h => { const c = ctr(G.K(h.c, h.r)); return { text: h.name, x: c[0], y: c[1], k: G.K(h.c, h.r) }; });
+    for (const v of G.VP_SITE) { const own = S.control[v[0]], sub = { text: '每回合 +' + v[2] + ' 分', bg: own === 'red' ? '#d0312d' : '#1f5fb4' }, L = lb.find(x => x.k === v[0]);       // 得分據點：地名下面掛一塊直立的小牌子，顏色是目前控制的一方
+      if (L) L.sub = sub; else { const c = ctr(v[0]); lb.push({ text: '', x: c[0], y: c[1], sub }); } }
     for (const e of G.EXITS) { const c = ctr(e); lb.push({ text: '突破口 ➜ 往台北（每個單位 +' + G.VP_EXIT + ' 分）', x: c[0], y: c[1] - 70, big: true, dark: true, color: '#ffd0d0', up: 0.95 }); }
     { const c = MAP.tk.campus; lb.push({ text: '★ 淡江大學｜你在這裡！', x: (c[0] - MAP.geo.e0) / MAP.geo.mpp, y: (MAP.geo.n1 - c[1]) / MAP.geo.mpp - 30, big: true, dark: true, color: '#ffe066', up: 0.55 }); }
     { const g = q => [(q[1] - MAP.geo.e0) / MAP.geo.mpp, (MAP.geo.n1 - q[2]) / MAP.geo.mpp], a = g(MAP.tk.st[4]), b = g(MAP.tk.st[1]); lb.push({ text: '淡海輕軌', x: a[0] + 60, y: a[1] - 10, color: '#1f7a45', small: true, up: 0.3 }); lb.push({ text: '台2線（淡金路）', x: b[0] + 70, y: b[1], color: '#7a4a00', small: true, up: 0.15 }); }

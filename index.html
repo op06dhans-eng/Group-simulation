@@ -2724,9 +2724,12 @@ function make3D(el, MAP, cb) {
     const key = JSON.stringify(list); if (key === labelKey) return; labelKey = key;
     while (labels.children.length) { const c = labels.children.pop(); c.material.map.dispose(); c.material.dispose(); }
     for (const L of list) {
-      const fs = L.big ? 34 : (L.small ? 21 : 28), c = document.createElement('canvas'), g = c.getContext('2d'); g.font = '800 ' + fs + 'px "Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif';
-      const w = Math.ceil(g.measureText(L.text).width) + 20; c.width = w; c.height = fs + 16; g.font = '800 ' + fs + 'px "Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
-      g.lineWidth = 7; g.lineJoin = 'round'; g.strokeStyle = L.dark ? 'rgba(0,0,0,.85)' : 'rgba(255,255,255,.92)'; g.strokeText(L.text, w / 2, c.height / 2 + 1); g.fillStyle = L.color || '#14202b'; g.fillText(L.text, w / 2, c.height / 2 + 1);
+      const FT = '"Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif', fs = L.big ? 34 : (L.small ? 21 : 28), c = document.createElement('canvas'), g = c.getContext('2d'); g.font = '800 ' + fs + 'px ' + FT;
+      const tw = L.text ? Math.ceil(g.measureText(L.text).width) + 20 : 0, th = L.text ? fs + 16 : 0; let pw = 0; if (L.sub) { g.font = '800 21px ' + FT; pw = Math.ceil(g.measureText(L.sub.text).width) + 30; }
+      const w = Math.max(tw, pw + 8, 8); c.width = w; c.height = th + (L.sub ? 40 : 0); g.textAlign = 'center'; g.textBaseline = 'middle';
+      if (L.text) { g.font = '800 ' + fs + 'px ' + FT; g.lineWidth = 7; g.lineJoin = 'round'; g.strokeStyle = L.dark ? 'rgba(0,0,0,.85)' : 'rgba(255,255,255,.92)'; g.strokeText(L.text, w / 2, th / 2 + 1); g.fillStyle = L.color || '#14202b'; g.fillText(L.text, w / 2, th / 2 + 1); }
+      if (L.sub) { const x0 = (w - pw) / 2, y0 = th + 3, ph = 32, r = 16; g.beginPath(); g.moveTo(x0 + r, y0); g.arcTo(x0 + pw, y0, x0 + pw, y0 + ph, r); g.arcTo(x0 + pw, y0 + ph, x0, y0 + ph, r); g.arcTo(x0, y0 + ph, x0, y0, r); g.arcTo(x0, y0, x0 + pw, y0, r); g.closePath();
+        g.fillStyle = L.sub.bg; g.fill(); g.lineWidth = 3; g.strokeStyle = '#ffffff'; g.stroke(); g.font = '800 21px ' + FT; g.fillStyle = '#ffffff'; g.fillText(L.sub.text, w / 2, y0 + ph / 2 + 1); }
       const sp = new T.Sprite(new T.SpriteMaterial({ map: new T.CanvasTexture(c), depthTest: false, transparent: true })); const k = 0.0062;
       sp.scale.set(w * k, c.height * k, 1); sp.center.set(0.5, 1); sp.position.set(L.x / 100, heightAt(L.x / 100, L.y / 100) + (L.up || 0), L.y / 100 + (L.dz === undefined ? 0.42 : L.dz)); sp.renderOrder = 20; labels.add(sp);
     }
@@ -3215,7 +3218,7 @@ function mapLayers(flat) {
     if (flat) s += '<text class="lk ' + L.state + (L.primed ? ' primed' : '') + '" x="' + mx + '" y="' + (my - 14) + '">' + label + '</text>';
   }
   if (flat) { const [x, y] = ctr(SITE.port); s += '<text class="anchor" x="' + x + '" y="' + (y + 16) + '">⚓</text>'; }
-  for (const o of OBJ) { const vs = G.VP_SITE.find(v => v[0] === o.k); if (!vs) continue; const [x, y] = ctr(o.k), t = '每回合 +' + vs[2];
+  if (flat) for (const o of OBJ) { const vs = G.VP_SITE.find(v => v[0] === o.k); if (!vs) continue; const [x, y] = ctr(o.k), t = '每回合 +' + vs[2];
     s += '<g class="obj c-' + S.control[o.k] + '"><rect x="' + (x - 30) + '" y="' + (y - 53) + '" width="60" height="22" rx="6"/><text x="' + x + '" y="' + (y - 36) + '">' + t + '</text></g>'; }
   if (flat) for (const h of MAP.hexes) { if (!h.name || h.t === 'water') continue; const [x, y] = ctr(G.K(h.c, h.r)); s += '<text class="pn" x="' + x + '" y="' + (y + 49) + '">' + esc(h.name) + '</text>'; }
   for (const e of G.EXITS) { const [x, y] = ctr(e); s += '<polygon class="exhx" points="' + hexPts(e) + '"/><polygon class="exhx2" points="' + hexPts(e) + '"/>' + (flat ? '<text class="pn exit" x="' + x + '" y="' + (y - 34) + '">突破口 ➜ 往台北</text>' : '<text class="exw" x="' + x + '" y="' + (y + 46) + '">突破口</text>'); }       // 突破口：紅軍單位走到這一格就算往台北突破
@@ -3262,7 +3265,9 @@ function drawMap() {
       if (st.sel && st.view === 'plan' && st.O) { const u = S.units.find(x => x.id === st.sel), g = ghostList().find(x => x.id === st.sel), x = ord().units[st.sel];
         if (u) fc = { id: u.off ? null : u.id, to: g ? [g.px / 100, g.py / 100] : null, atk: x && x.type === 'attack' ? ctr(x.target).map(v => v / 100) : null }; }
       V3.setFocus(fc); }
-    const seenN = {}, lb = MAP.hexes.filter(h => h.name && h.t !== 'water' && !seenN[h.name] && (seenN[h.name] = 1)).map(h => { const c = ctr(G.K(h.c, h.r)); return { text: h.name, x: c[0], y: c[1] }; });
+    const seenN = {}, lb = MAP.hexes.filter(h => h.name && h.t !== 'water' && !seenN[h.name] && (seenN[h.name] = 1)).map(h => { const c = ctr(G.K(h.c, h.r)); return { text: h.name, x: c[0], y: c[1], k: G.K(h.c, h.r) }; });
+    for (const v of G.VP_SITE) { const own = S.control[v[0]], sub = { text: '每回合 +' + v[2] + ' 分', bg: own === 'red' ? '#d0312d' : '#1f5fb4' }, L = lb.find(x => x.k === v[0]);       // 得分據點：地名下面掛一塊直立的小牌子，顏色是目前控制的一方
+      if (L) L.sub = sub; else { const c = ctr(v[0]); lb.push({ text: '', x: c[0], y: c[1], sub }); } }
     for (const e of G.EXITS) { const c = ctr(e); lb.push({ text: '突破口 ➜ 往台北（每個單位 +' + G.VP_EXIT + ' 分）', x: c[0], y: c[1] - 70, big: true, dark: true, color: '#ffd0d0', up: 0.95 }); }
     { const c = MAP.tk.campus; lb.push({ text: '★ 淡江大學｜你在這裡！', x: (c[0] - MAP.geo.e0) / MAP.geo.mpp, y: (MAP.geo.n1 - c[1]) / MAP.geo.mpp - 30, big: true, dark: true, color: '#ffe066', up: 0.55 }); }
     { const g = q => [(q[1] - MAP.geo.e0) / MAP.geo.mpp, (MAP.geo.n1 - q[2]) / MAP.geo.mpp], a = g(MAP.tk.st[4]), b = g(MAP.tk.st[1]); lb.push({ text: '淡海輕軌', x: a[0] + 60, y: a[1] - 10, color: '#1f7a45', small: true, up: 0.3 }); lb.push({ text: '台2線（淡金路）', x: b[0] + 70, y: b[1], color: '#7a4a00', small: true, up: 0.15 }); }

@@ -1674,9 +1674,12 @@ function make3D(el, MAP, cb) {
     const key = JSON.stringify(list); if (key === labelKey) return; labelKey = key;
     while (labels.children.length) { const c = labels.children.pop(); c.material.map.dispose(); c.material.dispose(); }
     for (const L of list) {
-      const fs = L.big ? 34 : (L.small ? 21 : 28), c = document.createElement('canvas'), g = c.getContext('2d'); g.font = '800 ' + fs + 'px "Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif';
-      const w = Math.ceil(g.measureText(L.text).width) + 20; c.width = w; c.height = fs + 16; g.font = '800 ' + fs + 'px "Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
-      g.lineWidth = 7; g.lineJoin = 'round'; g.strokeStyle = L.dark ? 'rgba(0,0,0,.85)' : 'rgba(255,255,255,.92)'; g.strokeText(L.text, w / 2, c.height / 2 + 1); g.fillStyle = L.color || '#14202b'; g.fillText(L.text, w / 2, c.height / 2 + 1);
+      const FT = '"Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif', fs = L.big ? 34 : (L.small ? 21 : 28), c = document.createElement('canvas'), g = c.getContext('2d'); g.font = '800 ' + fs + 'px ' + FT;
+      const tw = L.text ? Math.ceil(g.measureText(L.text).width) + 20 : 0, th = L.text ? fs + 16 : 0; let pw = 0; if (L.sub) { g.font = '800 21px ' + FT; pw = Math.ceil(g.measureText(L.sub.text).width) + 30; }
+      const w = Math.max(tw, pw + 8, 8); c.width = w; c.height = th + (L.sub ? 40 : 0); g.textAlign = 'center'; g.textBaseline = 'middle';
+      if (L.text) { g.font = '800 ' + fs + 'px ' + FT; g.lineWidth = 7; g.lineJoin = 'round'; g.strokeStyle = L.dark ? 'rgba(0,0,0,.85)' : 'rgba(255,255,255,.92)'; g.strokeText(L.text, w / 2, th / 2 + 1); g.fillStyle = L.color || '#14202b'; g.fillText(L.text, w / 2, th / 2 + 1); }
+      if (L.sub) { const x0 = (w - pw) / 2, y0 = th + 3, ph = 32, r = 16; g.beginPath(); g.moveTo(x0 + r, y0); g.arcTo(x0 + pw, y0, x0 + pw, y0 + ph, r); g.arcTo(x0 + pw, y0 + ph, x0, y0 + ph, r); g.arcTo(x0, y0 + ph, x0, y0, r); g.arcTo(x0, y0, x0 + pw, y0, r); g.closePath();
+        g.fillStyle = L.sub.bg; g.fill(); g.lineWidth = 3; g.strokeStyle = '#ffffff'; g.stroke(); g.font = '800 21px ' + FT; g.fillStyle = '#ffffff'; g.fillText(L.sub.text, w / 2, y0 + ph / 2 + 1); }
       const sp = new T.Sprite(new T.SpriteMaterial({ map: new T.CanvasTexture(c), depthTest: false, transparent: true })); const k = 0.0062;
       sp.scale.set(w * k, c.height * k, 1); sp.center.set(0.5, 1); sp.position.set(L.x / 100, heightAt(L.x / 100, L.y / 100) + (L.up || 0), L.y / 100 + (L.dz === undefined ? 0.42 : L.dz)); sp.renderOrder = 20; labels.add(sp);
     }
