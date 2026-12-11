@@ -98,6 +98,28 @@ function make3D(el, MAP, cb) {
     const m = new T.Mesh(g, VC); m.castShadow = true; m.receiveShadow = true; return m;
   }
   let seed = 20270108; const rnd = (a, b) => a + (seed = seed * 16807 % 2147483647) / 2147483647 * (b - a);
+  // ---------- 捷運淡水信義線（淡水河右岸）：淡水到關渡這一段，捷運貼著河岸走，台2線（中正東路）在它的內陸側 ----------
+  const MRT_ST = [['淡水', 294908, 2784427], ['紅樹林', 296264, 2782925], ['竹圍', 296341, 2781020], ['關渡', 297101, 2779771], ['忠義', 297725, 2780360], ['復興崗', 298932, 2781095], ['北投', 300275, 2780491], ['奇岩', 300530, 2779772], ['唭哩岸', 301056, 2779265], ['石牌', 301987, 2778570], ['明德', 302332, 2778029], ['芝山', 302708, 2777299], ['士林', 303075, 2776259], ['劍潭', 302958, 2775262], ['圓山', 302469, 2773776], ['民權西路', 302402, 2772845]];
+  const MRT_BR = [['北投', 300275, 2780491], ['新北投', 300717, 2781036]];
+  const R2 = ((MAP.roadlines || [])[1] || { pts: [] }).pts.map(p => [p[0] / 100, p[1] / 100]), RIV = { a: 18, b: 51 };
+  const rivN = (() => { const raw = R2.map((p, i) => { const a = R2[Math.max(0, i - 1)], b = R2[Math.min(R2.length - 1, i + 1)]; let tx = b[0] - a[0], tz = b[1] - a[1]; const l = Math.hypot(tx, tz) || 1; tx /= l; tz /= l; let nx = -tz, nz = tx;
+      const hp = heightAt(p[0] + nx * 0.22, p[1] + nz * 0.22) + heightAt(p[0] + nx * 0.35, p[1] + nz * 0.35), hn = heightAt(p[0] - nx * 0.22, p[1] - nz * 0.22) + heightAt(p[0] - nx * 0.35, p[1] - nz * 0.35); if (hp > hn) { nx = -nx; nz = -nz; } return [nx, nz]; });
+    return raw.map((_, i) => { let x = 0, z = 0; for (let k = -3; k <= 3; k++) { const q = raw[Math.max(0, Math.min(raw.length - 1, i + k))]; x += q[0]; z += q[1]; } const l = Math.hypot(x, z) || 1; return [x / l, z / l]; }); })();       // 每一點指向河的那一側
+  const rivW = i => i < RIV.a || i > RIV.b ? 0 : Math.min(1, (i - RIV.a) / 3, (RIV.b - i) / 3);
+  const R2S = R2.map((p, i) => [p[0] - rivN[i][0] * 0.13 * rivW(i), p[1] - rivN[i][1] * 0.13 * rivW(i)]);       // 立體畫面裡，這一段台2線往內陸挪，把河岸讓給捷運
+  const mrtPath = (ctrl, stations) => { const c = new T.CatmullRomCurve3(ctrl.map(([x, z]) => new T.Vector3(x, 0, z)), false, 'centripetal'), L = c.getLength(), n = Math.max(20, Math.round(L / 0.03)), P = c.getSpacedPoints(n);
+    let raw = P.map(p => { let h = 0; for (const [dx, dz] of [[0, 0], [0.04, 0], [-0.04, 0], [0, 0.04], [0, -0.04]]) h = Math.max(h, heightAt(p.x + dx, p.z + dz)); return h + 0.05; });
+    for (let k = 0; k < 6; k++) raw = raw.map((h, i) => Math.max(h - 0.006, (raw[Math.max(0, i - 1)] + h + raw[Math.min(raw.length - 1, i + 1)]) / 3));
+    const st = stations.map(s => { const [x, z] = geoXZ(s[1], s[2]); let bi = 0, bd = 9; P.forEach((p, i) => { const d = Math.hypot(p.x - x, p.z - z); if (d < bd) { bd = d; bi = i; } }); return bi; });
+    return { P: P.map((p, i) => [p.x, raw[i], p.z]), st, step: L / n }; };
+  const MAINC = [geoXZ(MRT_ST[0][1], MRT_ST[0][2])];
+  for (let i = RIV.a + 4; i <= RIV.b - 3; i += 3) MAINC.push([R2[i][0] + rivN[i][0] * 0.01, R2[i][1] + rivN[i][1] * 0.01]);       // 原本台2線的位置，稍微再靠河一點
+  for (const s2 of MRT_ST.slice(4)) MAINC.push(geoXZ(s2[1], s2[2]));
+  const MRT = [mrtPath(MAINC, MRT_ST), mrtPath(MRT_BR.map(s2 => geoXZ(s2[1], s2[2])), MRT_BR)];
+  // 捷運高架橋和挪過的台2線經過的地方，城鎮格的樓房不能蓋在上面
+  const CLR = []; for (const m of MRT) for (const p of m.P) CLR.push([p[0], p[2], 0.035]);
+  for (let i = RIV.a - 2; i < Math.min(R2S.length - 1, RIV.b + 3); i++) for (let k = 0; k < 4; k++) { const a = R2S[i], b = R2S[i + 1]; CLR.push([a[0] + (b[0] - a[0]) * k / 4, a[1] + (b[1] - a[1]) * k / 4, 0.09]); }
+  const blocked = (x, z, w, d) => { const r = Math.max(w, d) / 2; return CLR.some(c => Math.abs(c[0] - x) < r + c[2] && Math.abs(c[1] - z) < r + c[2]); };
   // 城鎮：每個市區格一圈高高低低的樓房，中間留空給部隊站
   {
     const ROOF = ['#b5553c', '#a8483a', '#7d8a8f', '#5f8f7a', '#c9c2b6', '#8a6f5a', '#6f7f95'];
@@ -106,7 +128,7 @@ function make3D(el, MAP, cb) {
       if (h.t === 'city') {      // 舊市區：整格擠滿低矮密集的房子
         const [x, z] = hexXZ(h.c + ',' + h.r), OLD = ['#d8d2c8', '#c9c2b6', '#b8b1a6', '#a9a39a', '#d6c9b4', '#bfb7aa', '#c98f80', '#8f9aa3'];
         for (let i = 0; i < 46; i++) {
-          const a = rnd(0, Math.PI * 2), r = Math.sqrt(rnd(0.03, 1)) * 0.44, bx = x + Math.cos(a) * r, bz = z + Math.sin(a) * r * 0.92, w = rnd(0.05, 0.09), d = rnd(0.05, 0.09), hh = i % 11 === 0 ? rnd(0.16, 0.26) : rnd(0.05, 0.12), y = heightAt(bx, bz);
+          const a = rnd(0, Math.PI * 2), r = Math.sqrt(rnd(0.03, 1)) * 0.44, bx = x + Math.cos(a) * r, bz = z + Math.sin(a) * r * 0.92, w = rnd(0.05, 0.09), d = rnd(0.05, 0.09), hh = i % 11 === 0 ? rnd(0.16, 0.26) : rnd(0.05, 0.12), y = heightAt(bx, bz); if (blocked(bx, bz, w, d)) continue;
           L.push([w, hh, d, OLD[Math.floor(rnd(0, OLD.length))], bx, y + hh / 2, bz, 1]);
           if (i % 3 !== 1) L.push([w * 1.08, 0.012, d * 1.08, ROOF[Math.floor(rnd(0, ROOF.length))], bx, y + hh + 0.006, bz]);       // 屋頂：紅瓦、灰瓦、綠鐵皮
         }
@@ -114,7 +136,7 @@ function make3D(el, MAP, cb) {
       }
       if (h.t !== 'town') continue; const [x, z] = hexXZ(h.c + ',' + h.r);
       for (let i = 0; i < 17; i++) {
-        const a = rnd(0, Math.PI * 2), r = rnd(0.2, 0.43), bx = x + Math.cos(a) * r, bz = z + Math.sin(a) * r * 0.92, w = rnd(0.07, 0.13), d = rnd(0.07, 0.13), hh = i % 5 === 0 ? rnd(0.3, 0.52) : rnd(0.08, 0.26), y = heightAt(bx, bz);
+        const a = rnd(0, Math.PI * 2), r = rnd(0.2, 0.43), bx = x + Math.cos(a) * r, bz = z + Math.sin(a) * r * 0.92, w = rnd(0.07, 0.13), d = rnd(0.07, 0.13), hh = i % 5 === 0 ? rnd(0.3, 0.52) : rnd(0.08, 0.26), y = heightAt(bx, bz); if (blocked(bx, bz, w, d)) continue;
         L.push([w, hh, d, PAL[Math.floor(rnd(0, PAL.length))], bx, y + hh / 2, bz, 1]);
         if (hh > 0.3) { L.push([w * 0.6, 0.03, d * 0.6, '#9aa3ad', bx, y + hh + 0.015, bz]); L.push([0.008, 0.07, 0.008, '#e8e8e8', bx + w * 0.2, y + hh + 0.065, bz]); }       // 高樓：樓頂機房和天線
         else { L.push([w * 1.05, 0.012, d * 1.05, ROOF[Math.floor(rnd(0, ROOF.length))], bx, y + hh + 0.006, bz]); if (i % 3 === 0) L.push([w * 0.3, 0.025, d * 0.3, '#8f979e', bx - w * 0.2, y + hh + 0.024, bz + d * 0.15]); }       // 一般樓房：不同顏色的屋頂，有些有水塔
@@ -143,15 +165,6 @@ function make3D(el, MAP, cb) {
   }
   // 可愛風的小地標：比實際大好幾倍、顏色鮮明的積木造型，讓人一眼認得出台北市區
   const LMK = [geoXZ(303081, 2774576).concat([0.2]), geoXZ(302166, 2771172).concat([0.2])];       // 地標周圍不放背景樓房
-  // ---------- 捷運淡水信義線（淡水河右岸）：高架橋、車站、會跑的列車；民權西路以南轉入地下 ----------
-  const MRT_ST = [['淡水', 294908, 2784427], ['紅樹林', 296264, 2782925], ['竹圍', 296341, 2781020], ['關渡', 297101, 2779771], ['忠義', 297725, 2780360], ['復興崗', 298932, 2781095], ['北投', 300275, 2780491], ['奇岩', 300530, 2779772], ['唭哩岸', 301056, 2779265], ['石牌', 301987, 2778570], ['明德', 302332, 2778029], ['芝山', 302708, 2777299], ['士林', 303075, 2776259], ['劍潭', 302958, 2775262], ['圓山', 302469, 2773776], ['民權西路', 302402, 2772845]];
-  const MRT_BR = [['北投', 300275, 2780491], ['新北投', 300717, 2781036]];
-  const mrtPath = list => { const c = new T.CatmullRomCurve3(list.map(s => { const [x, z] = geoXZ(s[1], s[2]); return new T.Vector3(x, 0, z); }), false, 'centripetal'), L = c.getLength(), n = Math.max(20, Math.round(L / 0.03)), P = c.getSpacedPoints(n);
-    let raw = P.map(p => { let h = 0; for (const [dx, dz] of [[0, 0], [0.04, 0], [-0.04, 0], [0, 0.04], [0, -0.04]]) h = Math.max(h, heightAt(p.x + dx, p.z + dz)); return h + 0.05; });
-    for (let k = 0; k < 6; k++) raw = raw.map((h, i) => Math.max(h - 0.006, (raw[Math.max(0, i - 1)] + h + raw[Math.min(raw.length - 1, i + 1)]) / 3));
-    const st = list.map(s => { const [x, z] = geoXZ(s[1], s[2]); let bi = 0, bd = 9; P.forEach((p, i) => { const d = Math.hypot(p.x - x, p.z - z); if (d < bd) { bd = d; bi = i; } }); return bi; });
-    return { P: P.map((p, i) => [p.x, raw[i], p.z]), st, step: L / n }; };
-  const MRT = [mrtPath(MRT_ST), mrtPath(MRT_BR)];
   for (const m of MRT) for (const p of m.P) LMK.push([p[0], p[2], 0.04]);       // 高架橋經過的地方不放背景樓房
   {
     const cone = (parent, r, h, seg, c, x, y, z, rot) => { const m = new T.Mesh(new T.ConeGeometry(r, h, seg), LAM(c)); m.position.set(x, y, z); m.rotation.y = rot || 0; m.castShadow = true; parent.add(m); return m; };
@@ -342,7 +355,7 @@ function make3D(el, MAP, cb) {
     const HC = MAP.hexes.map(h => [(h.c + 0.5 + 0.5 * (h.r & 1)) * 0.96, 0.554 + h.r * 0.831, h]), hexAt = (x, z) => { let best = null, bd = 1e9; for (const [hx, hz, h] of HC) { const d = (hx - x) * (hx - x) + (hz - z) * (hz - z); if (d < bd) { bd = d; best = h; } } return bd < 0.5 ? best : null; };
     const tn = MAP.tunnel, inTunnel = (x, z) => tn && x * 100 > Math.min(tn.a[0], tn.b[0]) && x * 100 < Math.max(tn.a[0], tn.b[0]) && Math.abs(z * 100 - tn.a[1]) < 14;
     for (const r of (MAP.roadlines || [])) {
-      const exp = r.cls === 'exp', wd = exp ? 0.22 : 0.165, P = r.pts.map(p => [p[0] / 100, p[1] / 100]), S = [];
+      const exp = r.cls === 'exp', wd = exp ? 0.22 : 0.165, P = r === MAP.roadlines[1] ? R2S : r.pts.map(p => [p[0] / 100, p[1] / 100]), S = [];
       for (let i = 0; i < P.length - 1; i++) { const [ax, az] = P[i], [bx, bz] = P[i + 1], n = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / 0.035)); for (let j = 0; j < n; j++) S.push([ax + (bx - ax) * j / n, az + (bz - az) * j / n]); }
       S.push(P[P.length - 1]);
       const runs = []; let cur = null;
