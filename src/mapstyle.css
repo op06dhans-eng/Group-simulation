@@ -77,3 +77,6 @@ text{font-family:"Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif;po
 .rdn{fill:none;stroke:#fff;stroke-width:1.1;stroke-dasharray:6 7;opacity:.8}
 
 .hx.o-land{fill:#c77dff;fill-opacity:.55;stroke:#5a189a;stroke-opacity:1;stroke-width:3}
+.hx.o-landr{fill:#ff7ab6;fill-opacity:.6;stroke:#a0105a;stroke-width:4;stroke-dasharray:10 6}
+.hx.o-thr{fill:#ff2a1f;fill-opacity:.6;stroke:#b30000;stroke-opacity:1;stroke-width:6;stroke-dasharray:14 7}
+.hx.o-thr2{fill:#ffb3ad;fill-opacity:.32;stroke:#ff8a80;stroke-opacity:.9;stroke-width:2.5}

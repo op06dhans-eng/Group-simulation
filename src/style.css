@@ -188,3 +188,40 @@ ul.ol{margin:.3rem 0 0;padding:0;list-style:none}ul.ol li{padding:.22rem 0;borde
 .tuthl{animation:tuthl 1.2s infinite;outline:3px solid #ffd866!important}
 .box.first{margin-top:.6rem}.box.first button{margin-left:.6rem}
 details.rules summary{cursor:pointer;font-weight:700;color:#ffd866;padding:.3rem 0}
+/* 勝算 */
+.ow{margin:.25rem 0 .2rem;font-size:1rem}.ow b{font-size:1.15rem;color:#ffd866}
+.obar{display:flex;height:.75rem;border-radius:.4rem;overflow:hidden;margin:.2rem 0;border:1px solid #ffffff30}.obar i{display:block}
+.olist{display:flex;flex-wrap:wrap;gap:.2rem .7rem;font-size:.8rem;color:#d5dfe6}.olist i{display:inline-block;width:.65rem;height:.65rem;border-radius:.15rem;margin-right:.25rem;vertical-align:-.05rem}
+button.atkb small b{color:#ffe28a}
+/* 火力目標清單 */
+button.tgtb{display:block;width:100%;text-align:left;margin:.25rem 0;background:#4a2a12;border-color:#ff9a4a}button.tgtb small{display:block;color:#ffd8b8;font-weight:400;margin-top:.15rem}
+.chip small{display:block;color:#ffd8b8;font-size:.8rem;margin-top:.1rem}
+/* 港口倒數 */
+.portl{margin:.35rem 0;padding:.35rem .5rem;border-radius:.45rem;background:#1f3550;border-left:.3rem solid #4d9bff;font-size:.92rem;line-height:1.5}.portl b{color:#bfe0ff}
+/* 空降與威脅的圖例 */
+i.lgland,i.lgthr{display:inline-block;width:.9rem;height:.9rem;border-radius:.2rem;vertical-align:-.12rem;margin:0 .25rem 0 .4rem}
+i.lgland{background:#c77dff}i.lgland.r{background:repeating-linear-gradient(45deg,#ff7ab6 0 4px,#c77dff 4px 8px)}
+i.lgthr.a{background:repeating-linear-gradient(45deg,#ff3b30 0 4px,#ffd0cc 4px 8px)}i.lgthr.r{background:#ff9c9480}
+.thrbox{border-left:.3rem solid #ff5a4d}.thrbox>div{margin-top:.25rem}
+button.thrb{background:#5a1f1a;border-color:#ff7a6e}button.thrb.on{background:#c0392b}
+/* 炸橋代價 */
+.costbox{border:2px solid #ffb347;background:#3a2a10}.costbox ul{margin:.3rem 0 0 1.1rem;padding:0}.costbox li{margin:.15rem 0}
+/* 據點一覽 */
+details.sites summary{cursor:pointer;list-style:none}details.sites summary::-webkit-details-marker{display:none}details.sites summary .dim{margin-left:.4rem;font-size:.8rem}
+.sites table{width:100%;border-collapse:collapse;margin-top:.3rem;font-size:.88rem}.sites td{padding:.25rem .2rem;border-top:1px solid #ffffff14;vertical-align:top}.sites tr{cursor:pointer}
+.sites td.st.ok{color:#7ddc8f}.sites td.st.warn{color:#ffd866}.sites td.st.bad{color:#ff7a6e;font-weight:700}.sites td.st.foe{color:#c8d6e0}
+/* 送出確認 */
+.askbox{border:2px solid #ffd866;background:#3d3410}.askbox ul{margin:.4rem 0 .6rem 1.1rem;padding:0}.askbox li{margin:.25rem 0;line-height:1.5}.askbox button{width:100%;margin-top:.4rem}
+/* 戰情快報 */
+#news{position:absolute;right:.6rem;top:.55rem;width:min(56%,42rem);display:flex;align-items:center;gap:.5rem;background:#0f1c27e6;border:1px solid #ffd86680;border-radius:.6rem;padding:.3rem .6rem;z-index:5;pointer-events:none;box-shadow:0 4px 14px #0007}
+#news b{flex:none;color:#111;background:#ffd866;border-radius:.3rem;padding:.05rem .4rem;font-size:.85rem}
+#news .nw{overflow:hidden;white-space:nowrap;flex:1;mask-image:linear-gradient(90deg,transparent,#000 4%,#000 96%,transparent);-webkit-mask-image:linear-gradient(90deg,transparent,#000 4%,#000 96%,transparent)}
+#news .nw span{display:inline-block;padding-left:100%;animation:newsrun linear infinite;color:#f2f5f7;font-size:.95rem}
+@keyframes newsrun{from{transform:translateX(0)}to{transform:translateX(-100%)}}
+/* 名詞解釋 */
+.term{border-bottom:2px dotted #8fd0ff;cursor:help;color:inherit}.term:hover{background:#8fd0ff22}
+#termpop{position:fixed;right:1rem;bottom:1rem;max-width:min(26rem,90vw);background:#17293a;border:2px solid #8fd0ff;border-radius:.7rem;padding:.7rem 2.2rem .7rem .8rem;line-height:1.6;z-index:50;box-shadow:0 8px 24px #000a;opacity:0;transform:translateY(.6rem);transition:.2s;pointer-events:none}
+#termpop.on{opacity:1;transform:none;pointer-events:auto}#termpop b{display:block;color:#8fd0ff;font-size:1.05rem}#termpop .x{position:absolute;right:.4rem;top:.4rem}
+/* 地圖小知識、關鍵一刻 */
+.trivia{border:2px solid #7ddc8f;background:#16301f}.trivia .th{display:flex;justify-content:space-between;align-items:center;margin-bottom:.25rem}.trivia .th b{color:#a8f0b8}.trivia>div{line-height:1.6}
+.keym{border:2px solid #ffd866;background:#3a3214}.keym b{color:#ffe28a}.keym>div{margin:.3rem 0;line-height:1.6}

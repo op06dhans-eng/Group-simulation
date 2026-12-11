@@ -19,13 +19,14 @@ function make3D(el, MAP, cb) {
   const geoXZ = (e, n) => [(e - MAP.geo.e0) / UM, (MAP.geo.n1 - n) / UM];       // 實際座標（公尺）換成場景座標
   const hexXZ = k => { const [c, r] = k.split(',').map(Number); return [(c + 0.5 + 0.5 * (r & 1)) * MAP.hexW / 100, (MAP.hexS + r * 1.5 * MAP.hexS) / 100]; };
   const HAZE = 0xcfdbe2, scene = new T.Scene(); scene.background = new T.Color(HAZE); scene.fog = new T.Fog(HAZE, 26, 62);
+  let skyMat = null;
   { // 天空：頭頂偏藍，地平線是霧色
     const g = new T.SphereGeometry(150, 24, 12), p = g.attributes.position, cols = [], top = new T.Color(0x7ea6cc), hor = new T.Color(HAZE), c = new T.Color();
     for (let i = 0; i < p.count; i++) { const y = Math.max(0, p.getY(i) / 150); c.copy(hor).lerp(top, Math.pow(y, 0.7)); cols.push(c.r, c.g, c.b); }
     g.setAttribute('color', new T.Float32BufferAttribute(cols, 3));
-    { const m0 = new T.Mesh(g, new T.MeshBasicMaterial({ vertexColors: true, side: T.BackSide, fog: false, depthWrite: false })); m0.userData.sky = 1; scene.add(m0); }
+    { skyMat = new T.MeshBasicMaterial({ vertexColors: true, side: T.BackSide, fog: false, depthWrite: false }); const m0 = new T.Mesh(g, skyMat); m0.userData.sky = 1; scene.add(m0); }
   }
-  scene.add(new T.HemisphereLight(0xfff6e6, 0x5a6b5c, 0.74));
+  const hemi = new T.HemisphereLight(0xfff6e6, 0x5a6b5c, 0.74); scene.add(hemi);
   const sun = new T.DirectionalLight(0xffe9c4, 0.82); sun.position.set(W / 2 - 9, 14, D / 2 - 7); sun.target.position.set(W / 2, 0, D / 2); scene.add(sun, sun.target);
   sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
   Object.assign(sun.shadow.camera, { left: -11, right: 11, top: 10, bottom: -10, near: 1, far: 50 }); sun.shadow.bias = -0.0012;
@@ -300,7 +301,7 @@ function make3D(el, MAP, cb) {
       const t = performance.now(), dt = Math.min(0.5, (t - last) / 1000); if (root.document.hidden || !el.clientWidth) { last = t; return; }
       if (slow > 6 && (skipN = (skipN + 1) % 4)) return;       // 裝置跑不動時，自動降成每秒三、四格
       last = t;
-      carTick(dt); trainTick(dt); for (const s2 of spin) { s2.a += s2.v * dt; s2.g.rotation.x = s2.a; }
+      carTick(dt); trainTick(dt); bubbleTick(); { const tt = performance.now() / 1000; youPin.head.position.y = 0.78 + 0.07 * Math.abs(Math.sin(tt * 2.6)); youPin.head.rotation.y = tt * 0.8; youPin.ring.scale.setScalar(1 + 0.25 * ((tt * 0.9) % 1)); youPin.ring.material.opacity = 0.8 * (1 - (tt * 0.9) % 1); } for (const s2 of spin) { s2.a += s2.v * dt; s2.g.rotation.x = s2.a; }
       for (const c of clouds) { const p = c.g.position; p.x -= c.v * dt; p.z += c.v * 0.62 * dt; if (p.x < CX0) { p.x = CX1; p.z = rnd(CZ0, CZ1); } if (p.z > CZ1) { p.z = CZ0; p.x = rnd(CX0, CX1); }
         const dc = p.distanceTo(camera.position), k = Math.max(0, Math.min(1, (dc - cam.dist * 0.65) / (cam.dist * 0.4))); c.mat.opacity = 0.17 + 0.53 * k * k * (3 - 2 * k); }       // 比鏡頭對準的地方還近的雲（會擋在棋盤前面）幾乎全透明，遠處的才看得清楚
       if (!need) { const t0 = performance.now(); need = true; requestAnimationFrame(() => { frame(); slow = performance.now() - t0 > 45 ? slow + 1 : Math.max(0, slow - 1); }); }
@@ -604,6 +605,54 @@ function make3D(el, MAP, cb) {
         p.set(x, y + 0.0045, z); sc.set(hid ? 0 : 0.0295, 0.004, 0.0145); m4.compose(p, q, sc); t.A.setMatrixAt(c * 2 + 1, m4); }
       t.A.instanceMatrix.needsUpdate = true; }
   }
+  // ---------- 部隊頭上的對話框（只有文字） ----------
+  const bubbles = [];
+  const pickW = a => a[Math.floor(Math.random() * a.length)];
+  const LINES = { atk: ['衝啊！', '火力掩護，往前推！', '跟緊，別脫隊！'], atkArm: ['開砲！', '裝甲前進！', '砲塔鎖定目標！'], def: ['頂住！', '守住陣地！', '別讓他們過來！'], hurt: ['請求支援！', '我們被打中了！', '醫護兵！'], retreat: ['先撤一步！', '撤退，重新整隊！'], win: ['陣地拿下了！', '前進占領！', '成功了！'], fire: ['砲擊！找掩護！', '趴下！', '頭抬不起來了…'], drop: ['著陸成功！', '傘降完成，集合！'] };
+  function bubbleTex(text) {
+    const c = document.createElement('canvas'), g = c.getContext('2d'), F = '800 38px "Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif'; g.font = F;
+    const w = Math.ceil(g.measureText(text).width) + 44, h = 64, tail = 18; c.width = w; c.height = h + tail;
+    g.font = F; g.fillStyle = '#ffffff'; g.strokeStyle = '#1d2733'; g.lineWidth = 4;
+    g.beginPath(); g.moveTo(24, 2); g.arcTo(w - 2, 2, w - 2, h, 22); g.arcTo(w - 2, h, 2, h, 22); g.lineTo(38, h); g.lineTo(14, h + tail - 2); g.lineTo(22, h); g.arcTo(2, h, 2, 2, 22); g.arcTo(2, 2, w - 2, 2, 22); g.closePath(); g.fill(); g.stroke();
+    g.fillStyle = '#1d2733'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, w / 2, h / 2 + 2);
+    return { tex: new T.CanvasTexture(c), w, h: h + tail };
+  }
+  function say(id, text, delay) {
+    const o = units.get(id); if (!o || !text) return;
+    const t0 = performance.now() / 1000 + (delay || 0), old = bubbles.findIndex(b => b.o === o && b.t0 <= t0 + 0.01 && b.t0 + b.dur > t0); if (old >= 0) { scene.remove(bubbles[old].sp); bubbles[old].sp.material.map.dispose(); bubbles[old].sp.material.dispose(); bubbles.splice(old, 1); }
+    const { tex, w, h } = bubbleTex(text), sp = new T.Sprite(new T.SpriteMaterial({ map: tex, depthTest: false, transparent: true, opacity: 0 })), HH = 0.27;
+    sp.scale.set(w / h * HH, HH, 1); sp.center.set(0.08, 0); sp.renderOrder = 16; sp.visible = false; scene.add(sp);
+    bubbles.push({ o, sp, t0, dur: 2.4 + text.length * 0.07 });
+  }
+  function bubbleTick() {
+    const t = performance.now() / 1000;
+    for (let i = bubbles.length - 1; i >= 0; i--) { const b = bubbles[i], k = (t - b.t0) / b.dur;
+      if (k >= 1 || !b.o.g.parent) { scene.remove(b.sp); b.sp.material.map.dispose(); b.sp.material.dispose(); bubbles.splice(i, 1); continue; }
+      if (k < 0) { b.sp.visible = false; continue; } b.sp.visible = true; const p = b.o.g.position, pop = k < 0.06 ? 0.7 + 0.3 * k / 0.06 : 1;
+      b.sp.position.set(p.x + 0.06, p.y + 1.22 + 0.06 * Math.min(1, k * 5), p.z); b.sp.material.opacity = k < 0.06 ? k / 0.06 : (k > 0.85 ? (1 - k) / 0.15 : 1); b.sp.scale.y = 0.27 * pop; b.sp.scale.x = b.sp.material.map.image.width / b.sp.material.map.image.height * 0.27 * pop; }
+  }
+  const nearUnits = (k, r) => { const [x, z] = hexXZ(k); return [...units.entries()].filter(([, o]) => Math.hypot(o.g.position.x - x, o.g.position.z - z) < (r || 0.55)).map(([id]) => id); };
+  // ---------- 一天的光影：第 1 回合清晨，最後一回合黃昏 ----------
+  let timeF = -1;
+  function setTime(f) {
+    if (Math.abs(f - timeF) < 0.001) return; timeF = f;
+    const L = (a, b, t) => new T.Color(a).lerp(new T.Color(b), t), k3 = (a, b, c) => f < 0.5 ? L(a, b, f * 2) : L(b, c, (f - 0.5) * 2), n3 = (a, b, c) => f < 0.5 ? a + (b - a) * f * 2 : b + (c - b) * (f - 0.5) * 2;
+    sun.color.copy(k3(0xffc490, 0xfff0d8, 0xff9a5c)); sun.intensity = n3(0.66, 0.86, 0.72);
+    sun.position.set(W / 2 + n3(13, 0, -13), n3(6, 16, 6), D / 2 + n3(1, -6, 2)); shadowDirty = true;
+    hemi.color.copy(k3(0xffe6cc, 0xfff6e6, 0xffcfa6)); hemi.intensity = n3(0.68, 0.76, 0.7);
+    if (skin === 'tac') return;
+    if (skyMat) skyMat.color.copy(k3(0xffe0c8, 0xffffff, 0xffb98c));
+    const hz = k3(0xe8d6c8, HAZE, 0xeec2a2); scene.background.copy(hz); scene.fog.color.copy(hz);
+  }
+  // ---------- 「你在這裡」：淡江大學的位置插一支會跳的大頭針 ----------
+  const youPin = (() => { const [x, z] = geoXZ(295338, 2785270), y = heightAt(x, z), g = new T.Group(); g.position.set(x, y, z); scene.add(g);
+    const pole = new T.Mesh(new T.CylinderGeometry(0.008, 0.008, 0.7, 8), LAM(0xd9d9d9)); pole.position.y = 0.35; g.add(pole);
+    const head = new T.Group(); head.scale.setScalar(1.6); head.position.y = 0.78; g.add(head);
+    const ball = new T.Mesh(new T.SphereGeometry(0.06, 18, 14), new T.MeshLambertMaterial({ color: 0xff3b5c, emissive: 0x551020 })); head.add(ball);
+    const tip = new T.Mesh(new T.ConeGeometry(0.045, 0.09, 16), ball.material); tip.rotation.x = Math.PI; tip.position.y = -0.065; head.add(tip);
+    const dot = new T.Mesh(new T.SphereGeometry(0.022, 12, 10), new T.MeshBasicMaterial({ color: 0xffffff })); dot.position.set(0, 0.012, 0.045); head.add(dot);
+    const ring = new T.Mesh(new T.RingGeometry(0.07, 0.1, 28), new T.MeshBasicMaterial({ color: 0xffe066, transparent: true, opacity: 0.8, side: T.DoubleSide, depthWrite: false })); ring.rotation.x = -Math.PI / 2; ring.position.y = 0.012; g.add(ring);
+    return { head, ring }; })();
   const ships = [];
   // ---------- 郊外與市區的造景：三合院、溫室、小廟、海邊的風力發電機、樓頂水塔與鐵皮加蓋、道路上跑的車 ----------
   const spin = [], cars = [];
@@ -1090,6 +1139,7 @@ function make3D(el, MAP, cb) {
     return 3.0;
   }
   function fxFire(f, t0) {       // 遠程火力：四枚火箭齊射，拖著尾焰和白煙沿拋物線飛到目標
+    nearUnits(f.k).forEach((id, i) => say(id, pickW(LINES.fire), Math.max(0, t0 - now()) + 1.4 + i * 0.2));
     const [x, z] = hexXZ(f.k), y = heightAt(x, z), src = f.side === 'red' ? { x: hexXZ('0,3')[0], z: hexXZ('0,3')[1], y: 0.14 } : { x: W + 2.5, z: 0.5, y: 0.4 }, spread = f.miss ? 0.75 : 0.32;
     for (let i = 0; i < 4; i++) {
       const tx = x + (Math.random() - 0.5) * spread, tz = z + (Math.random() - 0.5) * spread, m = mkRocket(), d0 = i * 0.3, dur = 1.25, sx = src.x + (i - 1.5) * 0.05, H = 2.6 + Math.random() * 0.4, nx = new T.Vector3();
@@ -1103,6 +1153,7 @@ function make3D(el, MAP, cb) {
     return 3.0;
   }
   function fxAir(f, t0) {
+    nearUnits(f.k).forEach((id, i) => say(id, pickW(LINES.fire), Math.max(0, t0 - now()) + 1.8 + i * 0.2));
     const [x, z] = hexXZ(f.k), y = heightAt(x, z), c = SIDE[f.side], heli = f.side === 'blue', a = heli ? mkHeli(c) : mkBomber(c, 'red'), e = EDGE(f.side), dir = Math.atan2(z - e.z, x - e.x), alt = heli ? 0.9 : 1.35, dur = heli ? 3.0 : 3.4;       // 藍軍：AH-64 攻擊直升機；紅軍：轟炸機
     const far = { x: x + Math.cos(dir) * 9, z: z + Math.sin(dir) * 9 }; a.rotation.y = -dir; let fired = false;
     fxAdd({ t0, start: () => scene.add(a), update: t => {
@@ -1121,6 +1172,7 @@ function make3D(el, MAP, cb) {
     return dur + 0.4;
   }
   function fxDrop(f, t0) {
+    say(f.id, pickW(LINES.drop), Math.max(0, t0 - now()) + 3.4);
     const [x, z] = hexXZ(f.k), y = heightAt(x, z), p = mkTransport(), alt = 1.7, dur = 3.6, x0 = -5, x1 = W + 6, c = SIDE.red, o = units.get(f.id); let dropped = 0; const N = 6, props = []; p.traverse(m => { if (m.userData.prop) props.push(m); });
     const kOver = (x - x0) / (x1 - x0);
     fxAdd({ t0, start: () => { scene.add(p); if (o) o.g.visible = false; }, update: t => {
@@ -1187,6 +1239,8 @@ function make3D(el, MAP, cb) {
       { const ring = new T.Mesh(new T.RingGeometry(MAP.hexS / 100 * 0.84, MAP.hexS / 100 * 0.99, 6, 1), new T.MeshBasicMaterial({ color: 0xff5a1f, side: T.DoubleSide, transparent: true, opacity: 0.9, depthTest: false })); ring.rotation.x = -Math.PI / 2; ring.rotation.z = Math.PI / 6; ring.position.set(tx, ty + 0.05, tz); ring.renderOrder = 8;       // 交戰中的那一格：橘紅色的框一閃一閃
         fxAdd({ t0: T0, start: () => { scene.add(ring); }, update: t => { if (t >= DUR - 0.3) return false; ring.material.opacity = 0.35 + 0.6 * Math.abs(Math.sin(t * 9)); ring.scale.setScalar(1 + 0.04 * Math.sin(t * 9)); }, end: () => { scene.remove(ring); ring.material.dispose(); ring.geometry.dispose(); } }); }
       floatText('交戰', tx, ty + 0.75, tz, '#ffffff', '#d4380d', T0 + 0.02, AIM + 1.3, 0.34);
+      { const L2 = f.loss || {}; (f.as || []).forEach((id, i) => { const o = units.get(id); if (L2[id]) say(id, pickW(LINES.hurt), 2.0 + i * 0.15); else say(id, pickW(o && ARMOR.test(o.type) ? LINES.atkArm : LINES.atk), 0.05 + i * 0.25); if (!L2[id] && f.r) say(id, pickW(LINES.win), 2.3 + i * 0.15); });
+        (f.ds || []).forEach((id, i) => { if (f.r) say(id, pickW(LINES.retreat), 2.0 + i * 0.2); else if (L2[id]) say(id, pickW(LINES.hurt), 2.1 + i * 0.2); else say(id, pickW(LINES.def), 0.45 + i * 0.25); }); }
       A.concat(Dn).forEach(o => { const id = [...units.entries()].find(e => e[1] === o); if (!id || !(f.loss || {})[id[0]]) return;       // 有損失的單位：牌子閃紅
         fxAdd({ t0: T0 + AIM + 1.45, update: t => { if (t >= 0.9) { o.tag.material.color.set(0xffffff); return false; } o.tag.material.color.set(Math.sin(t * 21) > 0 ? 0xff7a6e : 0xffffff); } }); });
       // 損失的點數浮在各單位頭上，結果浮在目標格上方
@@ -1337,7 +1391,7 @@ function make3D(el, MAP, cb) {
   }
   resize();
   function screenOf(k) { const [x, z] = hexXZ(k), v = new T.Vector3(x, heightAt(x, z), z).project(camera), r = renderer.domElement.getBoundingClientRect(); return [r.left + (v.x + 1) / 2 * r.width, r.top + (1 - v.y) / 2 * r.height]; }       // 某一格在畫面上的位置（測試用）
-  return { dbg: () => [...units].map(([id, o]) => ({ id, h: o.h, x: o.g.position.x, z: o.g.position.z, y: o.g.userData.m ? o.g.userData.m.position.y : 0, ry: o.g.userData.m ? o.g.userData.m.rotation.y : 0 })), setOverlay, setUnits, setGhosts, setFocus, setLinks, setLabels, play, playClash, skip, phase, demo, screenOf, busy: () => fxList.length > 0, setSkin, skin: () => skin, shot: () => { renderer.render(scene, camera); return renderer.domElement; }, resize, render,
+  return { dbg: () => [...units].map(([id, o]) => ({ id, h: o.h, x: o.g.position.x, z: o.g.position.z, y: o.g.userData.m ? o.g.userData.m.position.y : 0, ry: o.g.userData.m ? o.g.userData.m.rotation.y : 0 })), setOverlay, setUnits, setGhosts, setFocus, setLinks, setLabels, play, playClash, skip, phase, demo, screenOf, busy: () => fxList.length > 0, say, setTime, setSkin, skin: () => skin, shot: () => { renderer.render(scene, camera); return renderer.domElement; }, resize, render,
     turn: d => { cam.az += d; render(); }, zoom: f => { cam.dist *= f; render(); }, tilt: d => { cam.pol += d; render(); }, reset: () => { Object.assign(cam, home); render(); }, view: o => { Object.assign(cam, o); render(); }, getView: () => ({ tx: cam.tx, tz: cam.tz, dist: cam.dist }) };
 }
 root.make3D = make3D;

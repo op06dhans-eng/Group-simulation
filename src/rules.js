@@ -180,6 +180,8 @@ function makeGame(MAP) {
     { name: '攻擊受挫', d: 0, a: 2, r: false, min: 0 }, { name: '攻擊未果', d: 0, a: 1, r: false, min: 0.5 }, { name: '互有損失', d: 1, a: 1, r: false, min: 1 },
     { name: '逼退守軍', d: 1, a: 1, r: true, min: 2 }, { name: '擊退守軍', d: 1, a: 0, r: true, min: 3 }, { name: '擊潰守軍', d: 2, a: 0, r: true, min: 4 }];
   const column = x => { let i = 0; for (let j = 0; j < CRT.length; j++) if (x >= CRT[j].min) i = j; return i; };
+  // 實際結算時，結果有 1/6 機率降一級、1/6 機率升一級，其餘照戰力比那一欄：預估就照這個算機率
+  const oddsDist = idx => { const m = {}; const add = (i, p) => { i = Math.max(0, Math.min(CRT.length - 1, i)); m[i] = (m[i] || 0) + p; }; add(idx - 1, 1 / 6); add(idx, 4 / 6); add(idx + 1, 1 / 6); return Object.keys(m).map(Number).sort((a, b) => a - b).map(i => Object.assign({ idx: i, p: m[i] }, CRT[i])); };
   const fmt1 = x => (Math.round(x * 10) / 10).toString();
   const ratioText = x => x >= 1 ? '約 ' + fmt1(x) + ' 比 1' : '約 1 比 ' + fmt1(1 / Math.max(x, 0.05));
   // u 能不能打到 t：'land' 陸路相鄰（含通著的橋）、'ford' 紅軍步兵隔河強渡、null 打不到
@@ -212,7 +214,8 @@ function makeGame(MAP) {
     if (!as.length) return null;
     const sup = O.support.some(x => (x.type === 'fire' || x.type === 'air') && x.target === t);
     const st = strength(S, side, t, as, sup), idx = column(st.A / st.D);
-    return { A: st.A, D: st.D, ratio: st.A / st.D, text: ratioText(st.A / st.D), idx, name: CRT[idx].name, n: as.length, sup, why: st.why };
+    const dist = oddsDist(idx);
+    return { A: st.A, D: st.D, ratio: st.A / st.D, text: ratioText(st.A / st.D), idx, name: CRT[idx].name, n: as.length, sup, why: st.why, dist, pWin: dist.filter(x => x.r).reduce((a, x) => a + x.p, 0), amb: H[t].t === 'city' };
   }
 
   // 結算一回合。O = { blue: 命令, red: 命令 }；回傳事件清單並直接更新 S
@@ -448,7 +451,7 @@ function makeGame(MAP) {
     return ev;
   }
 
-  return { FIRE_TURN, FIRE_DMG, AIR_DMG, VP_GOAL, VP_SITE, VP_EXIT, VP_BLOW, VP_KILL, DROP_MAX, dropZone, MAP, H, K, P, LINKS, SITE, OBJ, TYPES, SIDE, EXITS, EXIT_NEED, roadCost, urban, PORT_TURNS, STACK, TURNS, RANGE, ADR, unitsAt, room, other, nbrs, dist, land, cover, steps, options, canFord, enterCost,
+  return { oddsDist, CRT, FIRE_TURN, FIRE_DMG, AIR_DMG, VP_GOAL, VP_SITE, VP_EXIT, VP_BLOW, VP_KILL, DROP_MAX, dropZone, MAP, H, K, P, LINKS, SITE, OBJ, TYPES, SIDE, EXITS, EXIT_NEED, roadCost, urban, PORT_TURNS, STACK, TURNS, RANGE, ADR, unitsAt, room, other, nbrs, dist, land, cover, steps, options, canFord, enterCost,
     newState, resolve, emptyOrders, estimate, strength, adjVia, CRT, alive, unitAt, score, engLinks, contact, anchors, inAD, inFireRange, farFromBase, hexName, uname, linkBetween, rnd };
 }
 root.makeGame = makeGame;
