@@ -387,7 +387,7 @@ let V3 = null, v3tried = false;
 function drawMap() {
   const S = st.S, svg = $('#map'), wrap = $('#mapwrap');
   if (!S) { svg.innerHTML = ''; return; }
-  if (st.v3d && !v3tried) { v3tried = true; try { V3 = window.make3D($('#gl'), MAP, { onPick: pick3, hexAt }); } catch (e) { V3 = null; } if (!V3) st.v3d = false; }
+  if (st.v3d && !v3tried) { v3tried = true; try { V3 = window.make3D($('#gl'), MAP, { onPick: pick3, hexAt }); } catch (e) { V3 = null; window.__v3err = String(e && e.stack || e); } if (!V3) st.v3d = false; }
   const use3 = st.v3d && !!V3; wrap.classList.toggle('m3d', use3);
   $('#mapctl').innerHTML = (st.view === 'plan' ? btn('thr', null, st.thr ? '隱藏對方威脅' : '對方威脅範圍', 'thrb' + (st.thr ? ' on' : '')) : '') + (V3 ? btn('cam', 'mode', use3 ? '改成平面' : '改成立體') : '') + (use3 ? btn('cam', 'l', '⟲') + btn('cam', 'r', '⟳') + btn('cam', 'up', '俯') + btn('cam', 'down', '仰') + btn('cam', 'in', '＋') + btn('cam', 'out', '－') + btn('cam', 'reset', '回正') + btn('cam', 'skip', '略過動畫') + btn('cam', 'skin', skinNow() === 'tac' ? '改成電玩風格' : '改成戰術圖台') : '');
   $('#maptip').textContent = use3 ? '拖曳：旋轉　滾輪或兩指：縮放　右鍵或兩指拖曳：平移' : '';

@@ -171,25 +171,36 @@ function make3D(el, MAP, cb) {
   // 台北、新北市區再補幾條幹道（場景座標）：台北南邊的仁愛、信義、和平、羅斯福路與南北向幾條路，新莊、三重、板橋、永和的主要道路
   for (const [name, P] of [['仁愛路', [[15.0, 14.15], [17.68, 14.42]]], ['信義路', [[14.95, 14.5], [17.68, 14.78]]], ['和平東西路', [[13.55, 15.3], [15.0, 15.4], [17.68, 15.62]]], ['羅斯福路', [[14.86, 14.77], [15.4, 15.6], [15.9, 16.5], [16.3, 17.3]]],
       ['新生南路', [[15.42, 13.71], [15.45, 15.9]]], ['建國南路', [[16.19, 13.79], [16.24, 16.3]]], ['復興南路', [[16.71, 13.97], [16.76, 16.4]]], ['敦化南路', [[17.12, 14.01], [17.12, 15.3]]], ['基隆路', [[17.5, 14.9], [16.9, 15.9], [16.4, 16.9]]],
-      ['萬華西園路', [[13.75, 14.1], [13.8, 15.6], [14.1, 16.4]]], ['新北大道', [[6.9, 13.9], [9.0, 13.15], [11.0, 12.4], [11.9, 12.2]]], ['三重重陽路', [[11.2, 11.6], [12.2, 11.75], [13.3, 11.85]]],
-      ['板橋文化路', [[11.9, 14.7], [11.1, 15.6], [10.4, 16.5], [9.8, 17.3]]], ['板橋縣民大道', [[8.2, 16.25], [10.3, 16.2], [12.3, 16.0]]], ['板橋中山路', [[9.5, 15.3], [10.4, 16.1], [11.4, 16.9]]], ['新莊思源路', [[8.6, 13.6], [9.0, 14.5], [9.4, 15.5]]], ['永和中正路', [[13.1, 15.9], [13.6, 16.6], [14.2, 17.4]]]])
+      ['萬華西園路', [[13.75, 14.1], [13.8, 15.6], [14.1, 16.4]]], ['新北大道', [[5.2, 14.5], [6.9, 13.9], [9.0, 13.15], [11.0, 12.4], [11.9, 12.2]]], ['三重重陽路', [[11.2, 11.6], [12.2, 11.75], [13.3, 11.85]]],
+      ['板橋文化路', [[11.9, 14.7], [11.1, 15.6], [10.4, 16.5], [9.8, 17.3]]], ['板橋縣民大道', [[6.2, 16.5], [8.2, 16.25], [10.3, 16.2], [12.3, 16.0]]], ['板橋中山路', [[10.9, 14.95], [10.1, 15.75], [9.2, 16.65], [8.6, 17.3]]], ['新莊思源路', [[8.6, 13.6], [9.0, 14.5], [9.4, 15.5]]], ['永和中正路', [[13.1, 15.9], [13.6, 16.6], [14.2, 17.4]]], ['大度路', [[13.94, 6.36], [14.25, 7.3], [14.4, 8.4], [14.357, 9.546]]]])
     XR.push({ name, kind: 'city', P });
-  // 斷頭路：市區幹道的兩端順著原方向延伸，碰到別條路就接上去，碰到河就停在岸邊，碰到地圖邊緣就延伸到邊上（不進戰場的六角格範圍）
-  const ABUT = []; for (const [e1, n1, e2, n2] of (hm.bridges || [])) { const A = geoXZ(e1, n1), B = geoXZ(e2, n2), l = Math.hypot(B[0] - A[0], B[1] - A[1]) || 1, ux = (B[0] - A[0]) / l, uz = (B[1] - A[1]) / l;       // 橋頭接一小段路上岸，下面再往外延伸接到市區道路
+  const WB = hm.wbits ? atob(hm.wbits.data) : null, wetS = (x, z) => { if (!WB) return heightAt(x, z) <= 0.0005; const N = hm.wbits.n, i = Math.max(0, Math.min(N - 1, Math.round((x - X0) / SP * N))), j = Math.max(0, Math.min(N - 1, Math.round((z - Z0) / SP * N))), k = j * N + i; return (WB.charCodeAt(k >> 3) >> (k & 7)) & 1; };
+  const ABUT = []; for (const [e1, n1, e2, n2] of (hm.bridges || [])) { const A = geoXZ(e1, n1), B = geoXZ(e2, n2), l = Math.hypot(B[0] - A[0], B[1] - A[1]) || 1, ux = (B[0] - A[0]) / l, uz = (B[1] - A[1]) / l;       // 橋頭接一小段引道上岸
     for (const [P0, s0] of [[A, -1], [B, 1]]) { if (P0[0] < 12.96 && P0[1] < 10.95) continue; ABUT.push(P0); XR.push({ name: '引道', kind: 'city', P: [P0.slice(), [P0[0] + ux * s0 * 0.12, P0[1] + uz * s0 * 0.12]] }); } }
-  { const SAMP = [], R0b = (MAP.roadlines || []).map(r => r.pts.map(p => [p[0] / 100, p[1] / 100]));
-    XR.forEach((r, ri) => { for (let i = 0; i < r.P.length - 1; i++) { const a = r.P[i], b = r.P[i + 1], n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 0.04)); for (let k = 0; k <= n; k++) SAMP.push([a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n, ri]); } });
-    R0b.forEach(P => P.forEach(p => SAMP.push([p[0], p[1], -1])));
-    const field = (x, z) => x < 12.96 && z < 10.95, near = (x, z, ri, d) => SAMP.find(q => q[2] !== ri && Math.abs(q[0] - x) < d && Math.abs(q[1] - z) < d && Math.hypot(q[0] - x, q[1] - z) < d);
-    const ext = (r, ri, end) => { const P = r.P, a = end ? P[P.length - 1] : P[0], b = end ? P[P.length - 2] : P[1]; if (near(a[0], a[1], ri, 0.09)) return;
-      let dx = a[0] - b[0], dz = a[1] - b[1]; const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l; let x = a[0], z = a[1], hit = null, k = 1;
-      for (; k <= 90; k++) { const nx = a[0] + dx * 0.05 * k, nz = a[1] + dz * 0.05 * k;
-        if (nx < X0 + 0.2 || nz < Z0 + 0.2 || nx > X0 + SP - 0.2 || nz > Z0 + SP - 0.2) { hit = [x, z]; break; }
-        if (heightAt(nx, nz) <= 0.0006 && r.name !== '引道') { let bb = null, bd = 0.8; for (const q of ABUT) { const d = Math.hypot(q[0] - x, q[1] - z); if (d < bd && Math.hypot(q[0] - a[0], q[1] - a[1]) > 0.05) { bd = d; bb = q; } } hit = bb ? bb.slice() : k > 2 ? [x, z] : null; break; }
-        if (heightAt(nx, nz) <= 0.0006 || field(nx, nz)) { hit = k > 2 ? [x, z] : null; break; }
-        const q = near(nx, nz, ri, 0.06); if (q) { hit = [q[0], q[1]]; break; } x = nx; z = nz; }
-      if (!hit && k > 90) hit = [x, z]; if (hit) { if (end) P.push(hit); else P.unshift(hit); } };
-    XR.forEach((r, ri) => { if (r.kind !== 'city') return; ext(r, ri, true); ext(r, ri, false); }); }
+  // 斷頭路：每一條路的兩端都要接到東西（別條路、橋頭或地圖邊緣），不能停在半路。戰場六角格範圍內的路照遊戲規則，不動它
+  { const R0b = (MAP.roadlines || []).map(r => ({ name: 'game', kind: 'game', P: r.pts.map(p => [p[0] / 100, p[1] / 100]) })), ALL = XR.concat(R0b);
+    const field = (x, z) => x < 12.96 && z < 10.95, wetP = wetS, edgeD = (x, z) => Math.min(x - X0, z - Z0, X0 + SP - x, Z0 + SP - z);
+    const clearLine = (a, b) => { const n = Math.max(2, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 0.03)); for (let k = 1; k < n; k++) { const x = a[0] + (b[0] - a[0]) * k / n, z = a[1] + (b[1] - a[1]) * k / n; if (wetP(x, z) || field(x, z) || campE(x, z) < 1.05) return false; } return true; };
+    const proj = (p, a, b) => { const dx = b[0] - a[0], dz = b[1] - a[1], L = dx * dx + dz * dz || 1e-9, t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dz) / L)); return [a[0] + dx * t, a[1] + dz * t]; };
+    const nearest = (p, skip) => { let best = null, bd = 1e9; ALL.forEach((r, ri) => { if (ri === skip) return; for (let i = 0; i < r.P.length - 1; i++) { const q = proj(p, r.P[i], r.P[i + 1]), d = Math.hypot(q[0] - p[0], q[1] - p[1]); if (d < bd) { bd = d; best = { q, d, ri }; } } }); return best; };
+    const JUN = [], hubFree = q => !JUN.some(j => Math.hypot(j[0] - q[0], j[1] - q[1]) < 0.22);
+    const ABx = ABUT.map(q => q.slice());
+    const fix = (r, ri, end) => { const P = r.P, a = end ? P[P.length - 1] : P[0], b = end ? P[P.length - 2] : P[1]; if (!b) return;
+      if (field(a[0], a[1]) || edgeD(a[0], a[1]) < 0.3) return; if (r.name === '引道' && !end) return;
+      const nb = nearest(a, ri); if (nb && nb.d < 0.08) return;       // 已經接上別條路
+      let dx = a[0] - b[0], dz = a[1] - b[1]; const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l; let tgt = null;
+      // 1. 往前直走，碰到別條路就成 T 字路口；走到地圖邊緣也算接好
+      for (let k = 1; k <= 50; k++) { const x = a[0] + dx * 0.05 * k, z = a[1] + dz * 0.05 * k; if (edgeD(x, z) < 0.25) { tgt = [x, z]; break; } if (wetP(x, z) || field(x, z) || campE(x, z) < 1.05) break;
+        const h = nearest([x, z], ri); if (h && h.d < 0.045) { if (hubFree(h.q)) tgt = h.q; break; } }
+      // 2. 前面接不到：找最近的別條路或橋頭，直線接過去（不能往回走、不能過河）
+      if (!tgt) { const cands = []; ALL.forEach((q, qi) => { if (qi === ri) return; for (let i = 0; i < q.P.length - 1; i++) cands.push(proj(a, q.P[i], q.P[i + 1])); }); ABx.forEach(q => cands.push(q));
+        cands.map(q => ({ q, d: Math.hypot(q[0] - a[0], q[1] - a[1]) })).filter(c => c.d > 0.05 && c.d < 1.4 && ((c.q[0] - a[0]) * dx + (c.q[1] - a[1]) * dz) / c.d > -0.2).sort((u, v) => u.d - v.d).some(c => { if (hubFree(c.q) && clearLine(a, c.q)) { tgt = c.q; return true; } return false; }); }
+      if (!tgt) { const ed = [[X0 + 0.2, a[1]], [X0 + SP - 0.2, a[1]], [a[0], Z0 + 0.2], [a[0], Z0 + SP - 0.2]].map(q => ({ q, d: Math.hypot(q[0] - a[0], q[1] - a[1]) })).sort((u, v) => u.d - v.d)[0]; if (ed.d < 1.2 && clearLine(a, ed.q)) tgt = ed.q; }       // 3. 靠近地圖邊緣就直接拉到邊上
+      if (tgt) { JUN.push(tgt.slice()); if (end) P.push(tgt.slice()); else P.unshift(tgt.slice()); } };
+    for (let pass = 0; pass < 2; pass++) XR.forEach((r, ri) => { if (r.kind === 'game') return; fix(r, ri, true); fix(r, ri, false); });
+    // 遊戲本身的公路在戰場外的那一端，也接一段造景道路出去
+    R0b.forEach(r => { for (const end of [0, 1]) { const P = r.P, a = end ? P[P.length - 1] : P[0], b = end ? P[P.length - 2] : P[1]; if (field(a[0], a[1]) || edgeD(a[0], a[1]) < 0.3) continue; const S = { name: '延伸', kind: 'city', P: [b.slice(), a.slice()] }; XR.push(S); ALL.push(S); fix(S, ALL.length - 1, true); if (S.P.length === 2) { XR.pop(); ALL.pop(); } else S.P.shift(); } });
+  }
   const XRP = []; for (const r of XR) for (let i = 0; i < r.P.length - 1; i++) { const a = r.P[i], b = r.P[i + 1], n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 0.05)); for (let k = 0; k < n; k++) XRP.push([a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n, r.kind === 'city' ? 0.075 : r.kind === 'st' ? 0.045 : 0.08]); }
   for (const p of XRP) CLR.push(p);
   // 城鎮：每個市區格一圈高高低低的樓房，中間留空給部隊站
