@@ -46,13 +46,13 @@ function makeGame(MAP) {
     mech:  { name: '機步營', ch: '機', atk: 3, str: 3, mp: 3, road: 6 },
     mar:   { name: '陸戰營', ch: '陸', atk: 3, str: 3, mp: 6, road: 12, ford: true },                   // 兩棲部隊：車輛的速度，而且可以從渡河點過河
     amph:  { name: '兩棲裝甲營', ch: '兩', atk: 2, str: 2, mp: 3, road: 6, armor: true, townHalf: true, amph: true },       // 紅軍：火力薄，但不靠橋也不靠渡河點，河岸任何地方都能過河
-    art:   { name: '砲兵營', ch: '砲', atk: 1, str: 2, mp: 2, road: 4, soft: true, art: true },       // 藍軍：只要還在，每回合多兩次遠程火力；本身很脆弱
+    art:   { name: '砲兵營', ch: '砲', atk: 1, str: 2, mp: 2, road: 4, soft: true, art: true },       // 藍軍：只要還在，每回合多一次遠程火力；本身很脆弱
     res:   { name: '後備營', ch: '後', atk: 1, str: 1, mp: 2, road: 4, soft: true },       // 藍軍：臨時動員的後備部隊，只有 1 點兵力
     sof:   { name: '特戰營', ch: '特', atk: 3, str: 3, mp: 6, road: 8, ford: true, soft: true },     // 輕裝精銳：翻山越嶺跟車輛一樣快，但沒有重裝備
   };
   const BLUE_REINF = [[2, 'mech', '機步二營'], [2, 'arm', '戰車二營'], [3, 'mar', '66旅陸戰一營', '3,11', 'march'], [3, 'mar', '99旅陸戰一營', '0,8', 'landing'], [3, 'sof', '特戰營', '7,0', 'heli'], [4, 'arm', '戰車三營', '9,10', 'rear'],
     [5, 'res', '後備一營', '10,10', 'mobil'], [5, 'res', '後備二營', '11,12', 'mobil'], [6, 'res', '後備三營', '12,7', 'mobil']];
-  const ART_FIRE = 2, RED_AMPH = [3, 4];       // 砲兵營還在時，藍軍每回合多幾次遠程火力；紅軍兩棲裝甲營在哪幾回合結束時上岸
+  const ART_FIRE = 1, RED_AMPH = [3, 4];       // 砲兵營還在時，藍軍每回合多幾次遠程火力；紅軍兩棲裝甲營在哪幾回合結束時上岸
   const SIDE = { red: '紅軍', blue: '藍軍' };
   const other = s => s === 'red' ? 'blue' : 'red';
   const NAMED = Object.keys(H).filter(k => H[k].name && land(k)).map(k => [k, H[k].name]).concat(OBJ.map(o => [o.k, o.name]), [[SITE.beach, '灘頭']]);
@@ -73,7 +73,7 @@ function makeGame(MAP) {
     add('red', 'inf', '2,6', '步兵一營'); add('red', 'inf', '1,7', '步兵二營'); add('red', 'inf', '1,7', '步兵三營'); add('red', 'eng', '0,7', '工兵連');
     add('red', 'air', null, '空降一營', true); add('red', 'air', null, '空降二營', true); add('red', 'air', null, '空降三營', true); add('red', 'lav', null, '空降輕裝甲營', true);
     add('blue', 'gar', SITE.port, '守備一營', false, opt.portStr || 3); add('blue', 'gar', SITE.tkS, '守備二營'); add('blue', 'gar', SITE.tamsui, '守備三營');
-    add('blue', 'gar', '9,10', '守備四營'); add('blue', 'mech', SITE.tkN, '機步一營'); add('blue', 'arm', SITE.gdE, '戰車一營'); add('blue', 'eng', SITE.tkN, '工兵連'); if (opt.art !== 0) add('blue', 'art', '9,2', '砲兵營');
+    add('blue', 'gar', '9,10', '守備四營'); add('blue', 'mech', SITE.tkN, '機步一營'); add('blue', 'arm', SITE.gdE, '戰車一營'); add('blue', 'eng', SITE.tkN, '工兵連'); if (opt.art !== 0) add('blue', 'art', '10,0', '砲兵營');       // 淡江大學北邊、台2線旁的山坡上
     const links = {}; Object.keys(LINKS).forEach(id => { links[id] = { state: 'open', primed: false }; });
     const control = {}; OBJ.forEach(o => { control[o.k] = 'blue'; });
     const ft = opt.fireTurn || FIRE_TURN, sup = opt.sup || { red: { fire: ft.red, air: 2 }, blue: { fire: ft.blue + (opt.art !== 0 ? (opt.artFire === undefined ? ART_FIRE : opt.artFire) : 0), air: 1 } };       // 遠程火力每回合都有，空中支援整場有限
@@ -458,7 +458,7 @@ function makeGame(MAP) {
     { const i = (S.amph || []).indexOf(S.turn); if (i >= 0) { const spot = [SITE.beach].concat(nbrs(SITE.beach)).find(k => land(k) && H[k].bank === H[SITE.beach].bank && room(S, k, 'red'));
         if (spot) { const label = '兩棲裝甲' + ('一二三四'[i] || (i + 1)) + '營'; S.units.push({ id: 'r' + S.units.length, side: 'red', type: 'amph', k: spot, label, str: TYPES.amph.str, exposed: true, suppressed: false, off: false, why: '剛上岸' });
           log('reinf', '紅軍' + label + '在' + hexName(spot) + '上岸。它不靠橋、也不靠渡河點，河岸任何地方都能過河。', [spot], 'amph'); } } }
-    for (const sd of ['red', 'blue']) S.sup[sd].fire = (S.fireTurn || FIRE_TURN)[sd] + (sd === 'blue' && alive(S, 'blue').some(u => TYPES[u.type].art) ? (S.artFire === undefined ? ART_FIRE : S.artFire) : 0);       // 砲兵營還在，藍軍每回合多兩次       // 遠程火力每回合補滿
+    for (const sd of ['red', 'blue']) S.sup[sd].fire = (S.fireTurn || FIRE_TURN)[sd] + (sd === 'blue' && alive(S, 'blue').some(u => TYPES[u.type].art) ? (S.artFire === undefined ? ART_FIRE : S.artFire) : 0);       // 砲兵營還在，藍軍每回合多一次       // 遠程火力每回合補滿
     // 戰果結算：據點（每回合）、突破、藍軍炸橋的代價、雙方被殲滅的單位
     const parts = [];
     for (const [k, nm, v] of VP_SITE) if (S.control[k] === 'red') parts.push([nm, v]);
