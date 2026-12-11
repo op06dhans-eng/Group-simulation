@@ -206,7 +206,8 @@ function act(a, arg) {
   else if (a === 'rp_key') { const km = keyMoment(); if (!km) return; rpStart(); st.rp.i = Math.max(0, st.rec.findIndex(r => r.turn === km.turn)); st.rp.step = 0; st.rp.q = km; rpApply(); return; }
   else if (a === 'passok') { st.side = 'red'; st.view = 'plan'; if (st.tut) st.tut = { n: 0 }; }
   else if (a === 'recut') { if (V3 && V3.cut && !V3.busy()) V3.cut(st.events.filter(e => e.k === 'reinf' && e.fx && e.fx.how).map(e => e.fx)); return; }
-  else if (a === 'next') { st.tut = null; if (ONLINE) { netAct('h_next'); return; } if (st.S.over) st.view = 'over'; else { beginTurn(); return; } }
+  else if (a === 'next') { st.tut = null; if (V3 && V3.flush) V3.flush();       // 動畫還沒播完就按下一回合：剩下的直接收掉，不要拖到下令階段
+    if (ONLINE) { netAct('h_next'); return; } if (st.S.over) st.view = 'over'; else { beginTurn(); return; } }
   else if (a === 'demo') { runTurn(); return; }
   else if (a === 'sel') { st.sel = arg; st.pend = null; const u = S.units.find(x => x.id === arg); if (u && u.off && st.view === 'plan') st.pend = { kind: 'land', id: arg }; }       // 場外的空降單位：一選就亮出可以空降的格子
   else if (a === 'hold') { delete o.units[st.sel]; if (st.pend && st.pend.kind === 'land') { st.pend = null; st.sel = null; } }
@@ -246,6 +247,15 @@ function act(a, arg) {
 let phaseI = null;
 // 增援登場的過場動畫：畫面上下壓黑邊，左下角打出這是哪一支部隊、用什麼方式進場
 const CUTTXT = { march: ['66 旅出動', '駐守林口的陸戰營離開營區，從紅軍灘頭的南邊投入戰鬥。'], landing: ['逆登陸', '別的防區派來的陸戰營走海路，繞到紅軍灘頭的南邊上岸——這就是「跨區增援」。'], heli: ['機降', '特戰營搭運輸直升機越過戰線，直接降落在淡水這一側，不用走被堵住的橋和路。'] };
+// 立體地圖出狀況時的退路：繪圖環境被系統收回就等它恢復，等不到或畫面一直出錯就改用平面地圖，遊戲照常進行
+let v3FailT = null;
+function v3Fail(why) {
+  clearTimeout(v3FailT);
+  const toFlat = msg => { if (!st.v3d) return; st.v3d = false; drawMap(); toast(msg); };
+  if (why === 'back') { toast('立體地圖恢復了。'); return; }
+  if (why === 'lost') { toast('立體地圖暫時中斷，正在恢復……'); v3FailT = setTimeout(() => toFlat('立體地圖沒能恢復，先改用平面地圖繼續。之後可以按「改成立體」再試一次。'), 4000); return; }
+  toFlat('立體地圖出了問題，先改用平面地圖繼續。可以按「改成立體」再試一次。');
+}
 function showCut(c) {
   let el = $('#cut'); if (!el) { el = document.createElement('div'); el.id = 'cut'; $('#mapwrap').appendChild(el); }
   if (!c || !CUTTXT[c.how]) { el.className = ''; return; }
@@ -401,19 +411,20 @@ function mapLayers(flat) {
     s += '<g class="ghostu ' + g.side + (g.sel ? ' sel' : '') + '" transform="translate(' + x.toFixed(1) + ',' + (g.py + 30).toFixed(1) + ')"><rect x="-23" y="-17" width="46" height="34" rx="8" stroke="' + g.color + '"/><text y="8">' + g.text + '</text>' + (g.atk ? '<circle class="ga" cx="23" cy="-17" r="10"/><text class="gat" x="23" y="-12">攻</text>' : '') + '</g>'; }
   return s;
 }
-let V3 = null, v3tried = false;
+let V3 = null, v3tried = false, v3Key = '';
 function drawMap() {
   const S = st.S, svg = $('#map'), wrap = $('#mapwrap');
   if (!S) { svg.innerHTML = ''; return; }
-  if (st.v3d && !v3tried) { v3tried = true; try { V3 = window.make3D($('#gl'), MAP, { onPick: pick3, hexAt, onCut: showCut }); } catch (e) { V3 = null; window.__v3err = String(e && e.stack || e); } if (!V3) st.v3d = false; }
+  if (st.v3d && !v3tried) { v3tried = true; try { V3 = window.make3D($('#gl'), MAP, { onPick: pick3, hexAt, onCut: showCut, onFail: v3Fail }); } catch (e) { V3 = null; window.__v3err = String(e && e.stack || e); } if (!V3) st.v3d = false; }
   const use3 = st.v3d && !!V3; wrap.classList.toggle('m3d', use3);
   $('#mapctl').innerHTML = (st.view === 'plan' ? btn('thr', null, st.thr ? '隱藏對方威脅' : '對方威脅範圍', 'thrb' + (st.thr ? ' on' : '')) : '') + (V3 ? btn('cam', 'mode', use3 ? '改成平面' : '改成立體') : '') + (use3 ? btn('cam', 'l', '⟲') + btn('cam', 'r', '⟳') + btn('cam', 'up', '俯') + btn('cam', 'down', '仰') + btn('cam', 'in', '＋') + btn('cam', 'out', '－') + btn('cam', 'reset', '回正') + btn('cam', 'skip', '略過動畫') + btn('cam', 'skin', skinNow() === 'tac' ? '改成電玩風格' : '改成戰術圖台') : '');
-  $('#maptip').textContent = use3 ? '拖曳：旋轉　滾輪或兩指：縮放　右鍵或兩指拖曳：平移' : '';
+  $('#maptip').textContent = use3 ? '拖曳：旋轉　滾輪或兩指：縮放　右鍵或兩指拖曳：平移　畫面不對勁就按「回正」' : '';
   $('#maptip').style.display = use3 ? '' : 'none';
   $('#maplegend').innerHTML = (use3 ? '' : '<span><i class="lt"></i>市區</span><span><i class="lc"></i>舊市區</span><span><i class="lp"></i>港區</span>') + '<span><i class="lr"></i>道路</span><span><i class="lu"></i>隧道</span><span><i class="lf"></i>渡河點</span>';
   if (use3) {
     V3.setSkin(skinNow()); wrap.classList.toggle('tac', skinNow() === 'tac');
     V3.setOverlay('<svg xmlns="http://www.w3.org/2000/svg" width="' + MAP.imgW + '" height="' + MAP.imgH + '" viewBox="0 0 ' + MAP.imgW + ' ' + MAP.imgH + '"><style>' + window.MAPCSS + (skinNow() === 'tac' ? tacCss() : '') + '</style>' + mapLayers(false) + '</svg>');
+    { const vk = st.view + '|' + (st.S ? st.S.turn : 0) + '|' + st.side; if (vk !== v3Key) { if (v3Key && st.view === 'plan' && !st.fxQueue && V3.flush) V3.flush(); v3Key = vk; } }       // 進入下令階段時，上一回合的動畫一律已經收完（連線對抗由老師換回合時也一樣）
     const ph = st.fxQueue ? V3.play(st.fxQueue) : null;       // 先排動畫（回傳火力階段多長），棋子等火力打完才開始移動
     const moveEnd = V3.setUnits(unitSlots(), !!st.fxQueue, ph ? ph.fireEnd : 0); if (ph) V3.playClash(moveEnd);       // 移動要多久就等多久，全部到位才開打
     V3.setGhosts(ghostList()); V3.setLinks(S.links);
