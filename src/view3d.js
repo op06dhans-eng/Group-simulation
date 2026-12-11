@@ -94,7 +94,7 @@ function make3D(el, MAP, cb) {
   const box = (parent, w, h, d, c, x, y, z) => { const m = new T.Mesh(BOX, LAM(c)); m.scale.set(w, h, d); m.position.set(x, y, z); m.castShadow = true; parent.add(m); return m; };
   let onRoad = null; const BLD = [];       // onRoad：道路占用格網（道路全部定案後才建立）；BLD：實際擺上去的樓房，給檢查程式用
   function merged(list, filt) {          // 把很多上了色的方塊合成一個物件，畫起來才快；filt 不是 false 時，壓到路面的方塊一律不放
-    if (filt !== false && onRoad) list = list.filter(e => { if (e.keep) return true; const rr = Math.min(e[0], e[2]) * 0.42; if (onRoad(e[4], e[6], rr)) return false; if (e[1] > 0.012) BLD.push([e[4], e[6], rr]); return true; });
+    if (filt !== false && onRoad) list = list.filter(e => { if (e.keep) return true; const rr = Math.min(e[0], e[2]) * 0.42; if (onRoad(e[4], e[6], rr)) return false; if (e[1] > 0.012) BLD.push([e[4], e[6], rr, e[5] + e[1] / 2]); return true; });
     const P = [], N = [], C = [], U = [], col = new T.Color(), src = BOX.toNonIndexed(), p = src.attributes.position.array, n = src.attributes.normal.array, uv = src.attributes.uv.array;
     for (const [w, h, d, c, x, y, z, win] of list) {       // 第八個值是 1 的才是有窗戶的樓房；其他（橋墩、貨櫃、屋頂）整面素色
       col.set(c);
@@ -359,7 +359,7 @@ function make3D(el, MAP, cb) {
       if (rnd(0, 1) < 0.025) { for (let t = 0; t < 4; t++) ptree.push([x + rnd(-0.04, 0.04), z + rnd(-0.04, 0.04), rnd(0.7, 1.1)]); continue; }       // 巷弄裡的小公園
       const bw = rnd(0.03, 0.062), bd = rnd(0.03, 0.062), ry = rnd(0, 0.5), y0 = heightAt(x, z) + hh, gy = heightAt(x, z), fx = Math.sin(ry) * bd / 2, fz = Math.cos(ry) * bd / 2;
       const tallB = hh > 0.09, glass = tallB && rnd(0, 1) < 0.45;
-      if (onRoad(x, z, Math.max(bw, bd) * 0.5)) continue; BLD.push([x, z, Math.max(bw, bd) * 0.45]);
+      if (onRoad(x, z, Math.max(bw, bd) * 0.5)) continue; BLD.push([x, z, Math.max(bw, bd) * 0.45, gy + hh]);
       items.push([bw, hh, bd, x, gy + hh / 2, z, ry, glass ? GLASS[Math.floor(rnd(0, 4))] : BC[Math.floor(rnd(0, BC.length))]]);
       if (tallB && rnd(0, 1) < 0.55) items.push([bw * 1.45, 0.024, bd * 1.45, x, gy + 0.012, z, ry, BC[Math.floor(rnd(0, BC.length))]]);       // 大樓底下的裙樓
       if (tallB && rnd(0, 1) < 0.4) top.push([bw * 0.62, 0.016, bd * 0.62, x, y0 + 0.008, z, ry, 0xb8bec4]);       // 樓頂的機房、造型頂
@@ -427,7 +427,7 @@ function make3D(el, MAP, cb) {
       const t = performance.now(), dt = Math.min(0.5, (t - last) / 1000); if (root.document.hidden || !el.clientWidth) { last = t; return; }
       if (slow > 6 && (skipN = (skipN + 1) % 4)) return;       // 裝置跑不動時，自動降成每秒三、四格
       last = t;
-      carTick(dt); trainTick(dt); bubbleTick(); { const tt = performance.now() / 1000; youPin.head.position.y = 0.2 + 0.07 * Math.abs(Math.sin(tt * 2.6)); youPin.head.rotation.y = tt * 0.8; youPin.ring.scale.setScalar(1 + 0.25 * ((tt * 0.9) % 1)); youPin.ring.material.opacity = 0.8 * (1 - (tt * 0.9) % 1); } for (const s2 of spin) { s2.a += s2.v * dt; s2.g.rotation.x = s2.a; }
+      carTick(dt); trainTick(dt); bubbleTick(); { const tt = performance.now() / 1000; youPin.head.position.y = 0.2 + 0.07 * Math.abs(Math.sin(tt * 2.6)); youPin.head.rotation.y = tt * 0.8; youPin.ring.scale.setScalar(1 + 0.25 * ((tt * 0.9) % 1)); youPin.ring.material.opacity = 0.8 * (1 - (tt * 0.9) % 1); } for (let si = spin.length - 1; si >= 0; si--) { const s2 = spin[si]; if (s2.unit) { let q = s2.g; while (q.parent) q = q.parent; if (q !== scene) { if (++s2.gone > 40) spin.splice(si, 1); continue; } s2.gone = 0; } s2.a += s2.v * dt; if (s2.ax) { s2.g.rotation[s2.ax] = s2.a; continue; } s2.g.rotation.x = s2.a; }
       for (const c of clouds) { const p = c.g.position; p.x -= c.v * dt; p.z += c.v * 0.62 * dt; if (p.x < CX0) { p.x = CX1; p.z = rnd(CZ0, CZ1); } if (p.z > CZ1) { p.z = CZ0; p.x = rnd(CX0, CX1); }
         const dc = p.distanceTo(camera.position), k = Math.max(0, Math.min(1, (dc - cam.dist * 0.65) / (cam.dist * 0.4))); c.mat.opacity = 0.17 + 0.53 * k * k * (3 - 2 * k); }       // 比鏡頭對準的地方還近的雲（會擋在棋盤前面）幾乎全透明，遠處的才看得清楚
       if (!need) { const t0 = performance.now(); need = true; requestAnimationFrame(() => { frame(); slow = performance.now() - t0 > 45 ? slow + 1 : Math.max(0, slow - 1); }); }
@@ -1260,19 +1260,31 @@ function make3D(el, MAP, cb) {
     else if (t === 'mech') {            // 輪型裝甲車：八輪、斜車頭、小砲塔
       wheels(m, [-0.12, -0.04, 0.04, 0.12], 0.075, 0.03); box(m, 0.33, 0.07, 0.12, c.main, 0, 0.135, 0); const f = box(m, 0.09, 0.012, 0.12, c.lite, 0.165, 0.14, 0); f.rotation.z = -0.6;
       box(m, 0.2, 0.02, 0.1, c.dark, -0.04, 0.178, 0); box(m, 0.07, 0.04, 0.07, c.dark, 0.03, 0.205, 0); cyl(m, 0.006, 0.14, STEEL, 0.12, 0.21, 0, 'x'); box(m, 0.02, 0.03, 0.08, DARK, -0.17, 0.13, 0);
-    } else if (t === 'mar') {           // 陸戰營：兩棲突擊車。高高的船形車身、翹起的車頭、車頂小砲塔，車後插一面黃色的錨旗
+    } else if (t === 'mar') {           // 陸戰營：兩棲突擊車（外部模型，染成陣營色），車後插一面黃色的錨旗
+      if (asset(m, 'lvtp', { size: 0.4, tint: c.main, low: 0.1, y: 0.05, x: -0.01 })) { box(m, 0.006, 0.14, 0.006, DARK, -0.15, 0.27, 0.05); box(m, 0.07, 0.045, 0.004, 0xf2c230, -0.113, 0.318, 0.05); box(m, 0.004, 0.03, 0.005, 0x1d3f6e, -0.113, 0.318, 0.052); box(m, 0.022, 0.004, 0.005, 0x1d3f6e, -0.113, 0.311, 0.052); }
+      else {
       tracks(m, 0.3, 0.08, 0.95); box(m, 0.34, 0.1, 0.14, c.main, -0.01, 0.15, 0); const bow = box(m, 0.11, 0.1, 0.14, c.main, 0.17, 0.165, 0); bow.rotation.z = 0.55; const pl = box(m, 0.1, 0.008, 0.15, c.lite, 0.215, 0.175, 0); pl.rotation.z = 0.95;
       box(m, 0.3, 0.012, 0.12, c.dark, -0.02, 0.206, 0); box(m, 0.07, 0.04, 0.07, c.dark, 0.05, 0.23, 0.02); cyl(m, 0.006, 0.1, STEEL, 0.12, 0.235, 0.02, 'x'); box(m, 0.05, 0.02, 0.05, c.lite, -0.07, 0.22, -0.03);
       box(m, 0.006, 0.16, 0.006, DARK, -0.16, 0.28, 0.05); box(m, 0.07, 0.045, 0.004, 0xf2c230, -0.123, 0.335, 0.05); box(m, 0.004, 0.03, 0.005, 0x1d3f6e, -0.123, 0.335, 0.052); box(m, 0.022, 0.004, 0.005, 0x1d3f6e, -0.123, 0.328, 0.052);
-    } else if (t === 'sof') {           // 特戰營：一架小直升機加三個兵
-      const h = new T.Group(); h.position.set(-0.07, 0.07, -0.05); h.rotation.y = 0.35; m.add(h);
+      }
+    } else if (t === 'sof') {           // 特戰營：一架墨綠色的雙旋翼運輸直升機（外部模型，旋翼另外做成會轉的），旁邊三個兵
+      const h = new T.Group(); h.position.set(-0.04, 0.05, -0.07); h.rotation.y = 0.3; m.add(h); const HS = 0.36, md = MD.ch47;
+      const rope = new T.Group(); rope.visible = false; box(rope, 0.004, 1, 0.004, 0x2a2a2a, 0.07, -0.5, 0.035); box(rope, 0.004, 1, 0.004, 0x2a2a2a, 0.07, -0.5, -0.035); h.add(rope); g.userData.heli = h; g.userData.rope = rope;
+      if (md && asset(h, 'ch47', { size: HS, rot: Math.PI, tint: 0x2e4a2a })) {
+        (md.hubs || []).forEach((hb, k) => { const r = new T.Group(); r.position.set(-hb[0] * HS, hb[1] * HS + 0.004, -hb[2] * HS); h.add(r); const R = 0.52 * HS;
+          cyl(r, 0.008, 0.012, DARK, 0, 0, 0); for (let b = 0; b < 3; b++) { const bl = new T.Group(); bl.rotation.y = b * Math.PI * 2 / 3 + k * Math.PI / 3; r.add(bl); box(bl, R, 0.003, 0.014, 0x23282c, R / 2, 0.004, 0); box(bl, R * 0.12, 0.0032, 0.0142, 0xe0a030, R * 0.94, 0.004, 0); }
+          const disc = new T.Mesh(new T.CylinderGeometry(R, R, 0.002, 24), new T.MeshBasicMaterial({ color: 0x20262c, transparent: true, opacity: 0.12, depthWrite: false })); disc.position.y = 0.004; r.add(disc);
+          spin.push({ g: r, v: k ? -9 : 9, a: k * 1.0, ax: 'y', unit: 1, gone: 0 }); });
+      } else {
+      h.position.set(-0.07, 0.07, -0.05);
       const body = new T.Mesh(new T.SphereGeometry(0.06, 14, 10), LAM(c.main)); body.scale.set(1.5, 0.95, 0.9); body.position.y = 0.09; body.castShadow = true; h.add(body);
       const nose = new T.Mesh(new T.SphereGeometry(0.045, 12, 8), LAM(0x243240)); nose.scale.set(1.1, 0.8, 0.85); nose.position.set(0.055, 0.095, 0); h.add(nose);
       box(h, 0.17, 0.018, 0.018, c.dark, -0.15, 0.105, 0); box(h, 0.012, 0.05, 0.006, c.dark, -0.23, 0.13, 0); box(h, 0.004, 0.05, 0.004, DARK, -0.232, 0.13, 0.008).rotation.x = 0.6;
       cyl(h, 0.006, 0.03, DARK, 0, 0.16, 0); const rot = new T.Mesh(new T.CylinderGeometry(0.17, 0.17, 0.003, 20), new T.MeshLambertMaterial({ color: 0x20262c, transparent: true, opacity: 0.35 })); rot.position.y = 0.178; h.add(rot);
       box(h, 0.3, 0.004, 0.014, DARK, 0, 0.18, 0); box(h, 0.014, 0.004, 0.3, DARK, 0, 0.18, 0);
       for (const z of [-0.045, 0.045]) { box(h, 0.14, 0.006, 0.006, DARK, 0, 0.012, z); box(h, 0.005, 0.03, 0.005, DARK, 0.04, 0.03, z); box(h, 0.005, 0.03, 0.005, DARK, -0.04, 0.03, z); }
-      soldier(m, c, 0.13, 0.06, 0); soldier(m, c, 0.1, -0.1, 0.2); soldier(m, c, 0.02, 0.15, -0.2);
+      }
+      soldier(m, c, 0.15, 0.1, 0); soldier(m, c, 0.13, -0.08, 0.2); soldier(m, c, 0.05, 0.17, -0.2);
     } else if (t === 'eng') {           // 工兵車：履帶底盤、推土鏟、挖斗手臂
       tracks(m, 0.28, 0.075, 0.9); box(m, 0.24, 0.06, 0.12, c.main, -0.01, 0.125, 0); box(m, 0.09, 0.06, 0.09, c.dark, -0.06, 0.185, 0);
       box(m, 0.025, 0.09, 0.2, 0xe8b530, 0.19, 0.09, 0); box(m, 0.06, 0.014, 0.014, DARK, 0.15, 0.1, 0.06); box(m, 0.06, 0.014, 0.014, DARK, 0.15, 0.1, -0.06);
@@ -1366,6 +1378,7 @@ function make3D(el, MAP, cb) {
       for (let k = 0; k <= 8; k++) { const t = k / 8, u = 1 - t; out.push([u * u * p1[0] + 2 * u * t * B[0] + t * t * p2[0], u * u * p1[1] + 2 * u * t * B[1] + t * t * p2[1]]); } }
     out.push(pts[pts.length - 1]); return out; };
   const mkLeg = (raw, v, t0) => { const pts = roundPath(raw), len = []; let L = 0; for (let i = 1; i < pts.length; i++) { L += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]); len.push(L); } return { pts, len, L, v, t0, dur: legDur(L, v) }; };
+  const roofAt = (x, z, r) => { let t = -1; for (const b of BLD) { if (b[2] > 0.012 && b[3] > t && Math.hypot(b[0] - x, b[1] - z) < r + b[2]) t = b[3]; } return t; };       // 這一點附近最高的屋頂
   function setUnits(list, anim, delay) {
     const seen = new Set(); let moveEnd = 0;
     for (const u of list) {
@@ -1387,6 +1400,7 @@ function make3D(el, MAP, cb) {
         const df = Math.abs(angd(headTo(m.pts[0][0], m.pts[0][1], m.pts[1][0], m.pts[1][1]), o.h)); m.turn = df > 0.3 ? df / TURN : 0; o.mv = m; moveEnd = Math.max(moveEnd, 0.2 + (delay || 0) + m.turn + m.dur);
       }
       o.d = { id: u.id, k: u.k, x, z, y: heightAt(x, z) + 0.01, slot: u.slot, n: u.n };
+      if (o.g.userData.heli) { const up = Math.max(0.013, roofAt(x, z, 0.3) - o.d.y + 0.03), hv = (up + 0.058) / 1.42, hg = o.g.userData.heli, rp = o.g.userData.rope; hg.position.y = hv; rp.visible = up > 0.08; rp.scale.y = Math.max(0.01, hv - 0.03); o.tag.position.y = Math.max(0.4, up + 0.26); }       // 直升機：腳下有樓房就停在樓頂上方，放繩子下來；空地就落地
     }
     units.forEach((o, id) => { if (seen.has(id)) return; if (anim || o.dying) { o.dying = true; return; } scene.remove(o.g); units.delete(id); });       // 被打掉的單位：有動畫要播時先留著，等輪到它那一段演完才消失（由 playClash 安排）
     if (moveEnd) fxAdd({ t0: now(), update: t => t < moveEnd + 0.1 });
