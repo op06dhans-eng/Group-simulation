@@ -406,7 +406,7 @@ function drawMap() {
       V3.setFocus(fc); }
     const seenN = {}, lb = MAP.hexes.filter(h => h.name && h.t !== 'water' && !seenN[h.name] && (seenN[h.name] = 1)).map(h => { const c = ctr(G.K(h.c, h.r)); return { text: h.name, x: c[0], y: c[1] }; });
     for (const e of G.EXITS) { const c = ctr(e); lb.push({ text: '突破口 ➜ 往台北（每個單位 +' + G.VP_EXIT + ' 分）', x: c[0], y: c[1] - 70, big: true, dark: true, color: '#ffd0d0', up: 0.95 }); }
-    { const [ex, ny] = [295338, 2785270]; lb.push({ text: '★ 淡江大學｜你在這裡！', x: (ex - MAP.geo.e0) / MAP.geo.mpp, y: (MAP.geo.n1 - ny) / MAP.geo.mpp - 46, big: true, dark: true, color: '#ffe066', up: 0.7 }); }
+    lb.push({ text: '★ 淡江大學｜你在這裡！', x: 12 * MAP.hexW, y: MAP.hexS * 4 - 62, big: true, dark: true, color: '#ffe066', up: 1.05 });
     lb.push({ text: '台61線', x: MAP.roadlines[0].pts[20][0], y: MAP.roadlines[0].pts[20][1] - 40, color: '#7a4a00' });
     for (const l of Object.values(LINKS)) { const a = ctr(l.a), b = ctr(l.b), L = S.links[l.id];
       if (l.type === 'ford') lb.push({ text: '渡河點', x: (a[0] + b[0]) / 2, y: (a[1] + b[1]) / 2 - 40, color: '#0b4f86' });
@@ -954,7 +954,8 @@ const TRIVIA = {
   '淡江大橋': ['淡江大橋', '2026 年 5 月 12 日通車，橫跨淡水河口、連接淡水和八里。主跨 450 公尺，是全球跨距最長的單塔不對稱斜張橋，由已故建築師札哈．哈蒂（Zaha Hadid）的事務所設計。通車後淡水到八里的車程從約半小時縮短到 8 分鐘左右。', '在這場推演裡，它是紅軍從八里直取淡水最快的路，也是藍軍最難下決心的炸橋目標。'],
   '關渡大橋': ['關渡大橋', '1983 年 10 月 31 日通車的紅色鋼拱橋，全長 809 公尺，由林同棪設計，連接八里與關渡，是台15線的一段。', '它是淡水河上游、紅軍進入台北盆地北側的另一個門戶。'],
   '台北港': ['台北港', '位在八里的填海造陸港口，第一期工程 1993 年開工、1998 年完工，是台灣最新的國際商港之一，貨櫃碼頭以自動化聞名。', '在推演裡，紅軍控制港口夠久，就能源源不絕地讓重裝營上岸。'],
-  '淡水': ['淡水', '淡水河出海口的老鎮，有淡水老街、紅毛城和有名的淡水夕照。淡水夕照在日治時期就被選為台灣八景之一。', '淡江大學也在這裡，地圖上那面小旗子就是你現在的位置。'],
+  '淡江大學': ['淡江大學淡水校園', '校園蓋在淡水的五虎崗上。驚聲紀念大樓 1982 年落成，地上 12 層，是當時全國大學裡最高的大樓；大樓前面是圓形的四層樓，象徵藝術，後面是方形的十二層樓，象徵科學。樓前的書卷廣場有一座四片繞圈的竹卷雕塑，學生都叫它「蛋捲廣場」。', '這兩格只是校園造景，對戰局沒有影響：部隊開到這裡不會得分。'],
+  '淡水': ['淡水', '淡水河出海口的老鎮，有淡水老街、紅毛城和有名的淡水夕照。淡水夕照在日治時期就被選為台灣八景之一。', '淡江大學就在淡水東邊的山坡上，地圖上那支紅色大頭針就是你現在的位置。'],
   '紅樹林': ['紅樹林', '捷運紅樹林站旁的淡水河岸，長滿一種叫水筆仔的紅樹林植物，是台灣面積最大的水筆仔純林之一，劃為自然保留區。', '泥灘地車輛很難通行，所以在推演裡，部隊只能沿著河岸的道路走。'],
   '觀音山': ['觀音山', '八里旁的觀音山，最高峰硬漢嶺約 616 公尺，從淡水看過去像一尊仰臥的觀音。', '山地有掩蔽，守方防守戰力加倍；台64線從觀音山隧道穿過。'],
   '八里': ['八里', '淡水河南岸的老聚落，清代曾是北台灣的重要港口，後來因河口淤積才被淡水取代。', '今天的台北港就蓋在八里外海。'],
@@ -971,7 +972,7 @@ const TRIVIA = {
   '關渡平原': ['關渡平原', '關渡、北投之間僅存的大片稻田與濕地。', '開闊地上裝甲衝擊力最強，步兵在這裡打戰車會吃虧。']
 };
 function triviaFor(k) {
-  const h = MAP.hexes.find(x => G.K(x.c, x.r) === k); if (!h) return null;
+  const h = MAP.hexes.find(x => G.K(x.c, x.r) === k); if (!h) return null; if (k === '11,2' || k === '12,2') return TRIVIA['淡江大學'];
   for (const l of Object.values(LINKS)) if (l.type === 'bridge' && (l.a === k || l.b === k) && TRIVIA[l.name]) return TRIVIA[l.name];
   return h.name && TRIVIA[h.name] ? TRIVIA[h.name] : null;
 }
