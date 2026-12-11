@@ -1260,6 +1260,19 @@ function make3D(el, MAP, cb) {
     else if (t === 'mech') {            // 輪型裝甲車：八輪、斜車頭、小砲塔
       wheels(m, [-0.12, -0.04, 0.04, 0.12], 0.075, 0.03); box(m, 0.33, 0.07, 0.12, c.main, 0, 0.135, 0); const f = box(m, 0.09, 0.012, 0.12, c.lite, 0.165, 0.14, 0); f.rotation.z = -0.6;
       box(m, 0.2, 0.02, 0.1, c.dark, -0.04, 0.178, 0); box(m, 0.07, 0.04, 0.07, c.dark, 0.03, 0.205, 0); cyl(m, 0.006, 0.14, STEEL, 0.12, 0.21, 0, 'x'); box(m, 0.02, 0.03, 0.08, DARK, -0.17, 0.13, 0);
+    } else if (t === 'mar') {           // 陸戰營：兩棲突擊車。高高的船形車身、翹起的車頭、車頂小砲塔，車後插一面黃色的錨旗
+      tracks(m, 0.3, 0.08, 0.95); box(m, 0.34, 0.1, 0.14, c.main, -0.01, 0.15, 0); const bow = box(m, 0.11, 0.1, 0.14, c.main, 0.17, 0.165, 0); bow.rotation.z = 0.55; const pl = box(m, 0.1, 0.008, 0.15, c.lite, 0.215, 0.175, 0); pl.rotation.z = 0.95;
+      box(m, 0.3, 0.012, 0.12, c.dark, -0.02, 0.206, 0); box(m, 0.07, 0.04, 0.07, c.dark, 0.05, 0.23, 0.02); cyl(m, 0.006, 0.1, STEEL, 0.12, 0.235, 0.02, 'x'); box(m, 0.05, 0.02, 0.05, c.lite, -0.07, 0.22, -0.03);
+      box(m, 0.006, 0.16, 0.006, DARK, -0.16, 0.28, 0.05); box(m, 0.07, 0.045, 0.004, 0xf2c230, -0.123, 0.335, 0.05); box(m, 0.004, 0.03, 0.005, 0x1d3f6e, -0.123, 0.335, 0.052); box(m, 0.022, 0.004, 0.005, 0x1d3f6e, -0.123, 0.328, 0.052);
+    } else if (t === 'sof') {           // 特戰營：一架小直升機加三個兵
+      const h = new T.Group(); h.position.set(-0.07, 0.07, -0.05); h.rotation.y = 0.35; m.add(h);
+      const body = new T.Mesh(new T.SphereGeometry(0.06, 14, 10), LAM(c.main)); body.scale.set(1.5, 0.95, 0.9); body.position.y = 0.09; body.castShadow = true; h.add(body);
+      const nose = new T.Mesh(new T.SphereGeometry(0.045, 12, 8), LAM(0x243240)); nose.scale.set(1.1, 0.8, 0.85); nose.position.set(0.055, 0.095, 0); h.add(nose);
+      box(h, 0.17, 0.018, 0.018, c.dark, -0.15, 0.105, 0); box(h, 0.012, 0.05, 0.006, c.dark, -0.23, 0.13, 0); box(h, 0.004, 0.05, 0.004, DARK, -0.232, 0.13, 0.008).rotation.x = 0.6;
+      cyl(h, 0.006, 0.03, DARK, 0, 0.16, 0); const rot = new T.Mesh(new T.CylinderGeometry(0.17, 0.17, 0.003, 20), new T.MeshLambertMaterial({ color: 0x20262c, transparent: true, opacity: 0.35 })); rot.position.y = 0.178; h.add(rot);
+      box(h, 0.3, 0.004, 0.014, DARK, 0, 0.18, 0); box(h, 0.014, 0.004, 0.3, DARK, 0, 0.18, 0);
+      for (const z of [-0.045, 0.045]) { box(h, 0.14, 0.006, 0.006, DARK, 0, 0.012, z); box(h, 0.005, 0.03, 0.005, DARK, 0.04, 0.03, z); box(h, 0.005, 0.03, 0.005, DARK, -0.04, 0.03, z); }
+      soldier(m, c, 0.13, 0.06, 0); soldier(m, c, 0.1, -0.1, 0.2); soldier(m, c, 0.02, 0.15, -0.2);
     } else if (t === 'eng') {           // 工兵車：履帶底盤、推土鏟、挖斗手臂
       tracks(m, 0.28, 0.075, 0.9); box(m, 0.24, 0.06, 0.12, c.main, -0.01, 0.125, 0); box(m, 0.09, 0.06, 0.09, c.dark, -0.06, 0.185, 0);
       box(m, 0.025, 0.09, 0.2, 0xe8b530, 0.19, 0.09, 0); box(m, 0.06, 0.014, 0.014, DARK, 0.15, 0.1, 0.06); box(m, 0.06, 0.014, 0.014, DARK, 0.15, 0.1, -0.06);
@@ -1340,7 +1353,7 @@ function make3D(el, MAP, cb) {
   const RING = new T.RingGeometry(0.33, 0.4, 28), ringMat = {}, RM = c => ringMat[c] || (ringMat[c] = new T.MeshBasicMaterial({ color: c, side: T.DoubleSide, transparent: true, opacity: 0.95, depthTest: false }));
   const units = new Map();
   // 行進：每種部隊有固定的速度（車輛比步兵快），起步和停下各有一小段加減速；出發前先原地轉向要走的方向，路上跟著路線轉彎
-  const SPD = t => /^(arm|heavy|mech|lav)$/.test(t) ? 2.3 : (t === 'eng' ? 1.9 : 1.5), TA = 0.28, TURN = 4.6;       // 速度（格／秒左右）、加減速時間、轉向速度（弧度／秒）
+  const SPD = t => /^(arm|heavy|mech|lav|mar)$/.test(t) ? 2.3 : (t === 'eng' ? 1.9 : 1.5), TA = 0.28, TURN = 4.6;       // 速度（格／秒左右）、加減速時間、轉向速度（弧度／秒）
   const legDur = (L, v) => L < v * TA ? 2 * Math.sqrt(L * TA / v) : L / v + TA;
   const legDist = (t, L, v) => { if (L < v * TA) { const a = v / TA, th = Math.sqrt(L / a); return t >= 2 * th ? L : (t < th ? 0.5 * a * t * t : L - 0.5 * a * (2 * th - t) * (2 * th - t)); }
     const Tt = L / v + TA; return t >= Tt ? L : (t < TA ? 0.5 * v / TA * t * t : (t > Tt - TA ? L - 0.5 * v / TA * (Tt - t) * (Tt - t) : v * (t - TA / 2))); };
@@ -1614,7 +1627,7 @@ function make3D(el, MAP, cb) {
     fxAdd({ t0, start: () => { sp.position.set(x, y, z); scene.add(sp); }, update: t => { const k = t / dur; if (k >= 1) return false; sp.position.y = y + 0.35 * Math.min(1, k * 2.2); sp.material.opacity = k < 0.12 ? k / 0.12 : (k > 0.75 ? (1 - k) / 0.25 : 1); const pop = k < 0.15 ? 0.6 + 0.4 * (k / 0.15) : 1; sp.scale.set(w / 72 * size * pop, size * pop, 1); }, end: () => { scene.remove(sp); sp.material.map.dispose(); sp.material.dispose(); } });
   }
   // 交戰：攻方面向目標往前壓，戰車開砲（砲口火光、砲彈、彈著爆炸）、步兵連發曳光彈；守方同時還擊；最後浮出各單位的損失和交戰結果
-  const TRC = { red: 0xffb04a, blue: 0x9fe8ff }, ARMOR = /^(arm|heavy|lav|mech)$/, DUR = 2.9, AIM = 0.5;       // AIM：開打前留給雙方轉向對手的時間
+  const TRC = { red: 0xffb04a, blue: 0x9fe8ff }, ARMOR = /^(arm|heavy|lav|mech|mar)$/, DUR = 2.9, AIM = 0.5;       // AIM：開打前留給雙方轉向對手的時間
   function fxClash(f, t0) {
     const [tx, tz] = hexXZ(f.k), ty = heightAt(tx, tz);
     fxAdd({ t0, update: t => t < DUR, start: () => {

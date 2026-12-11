@@ -382,7 +382,10 @@ function makeGame(MAP) {
     heavy: { name: '重裝營', ch: '重', atk: 5, str: 5, mp: 3, road: 6, armor: true, townHalf: true },
     gar:   { name: '守備營', ch: '守', atk: 2, str: 4, mp: 2, road: 4, soft: true },
     mech:  { name: '機步營', ch: '機', atk: 3, str: 3, mp: 3, road: 6 },
+    mar:   { name: '陸戰營', ch: '陸', atk: 3, str: 3, mp: 3, road: 6, ford: true },                   // 兩棲部隊：車輛的速度，而且可以從渡河點過河
+    sof:   { name: '特戰營', ch: '特', atk: 3, str: 3, mp: 3, road: 4, ford: true, soft: true },     // 輕裝精銳：翻山越嶺跟車輛一樣快，但沒有重裝備
   };
+  const BLUE_REINF = [[2, 'mech', '機步二營'], [2, 'arm', '戰車二營'], [3, 'mar', '66旅陸戰一營', '3,11', 'march'], [3, 'mar', '陸戰二營', '0,8', 'landing'], [3, 'sof', '特戰營', '7,0', 'heli']];
   const SIDE = { red: '紅軍', blue: '藍軍' };
   const other = s => s === 'red' ? 'blue' : 'red';
   const NAMED = Object.keys(H).filter(k => H[k].name && land(k)).map(k => [k, H[k].name]).concat(OBJ.map(o => [o.k, o.name]), [[SITE.beach, '灘頭']]);
@@ -407,7 +410,7 @@ function makeGame(MAP) {
     const links = {}; Object.keys(LINKS).forEach(id => { links[id] = { state: 'open', primed: false }; });
     const control = {}; OBJ.forEach(o => { control[o.k] = 'blue'; });
     const ft = opt.fireTurn || FIRE_TURN, sup = opt.sup || { red: { fire: ft.red, air: 2 }, blue: { fire: ft.blue, air: 1 } };       // 遠程火力每回合都有，空中支援整場有限
-    return { fireTurn: ft, reinfMax: opt.reinfMax || 0, vp: 0, vpGoal: opt.vpGoal || VP_GOAL, vpHist: [], turn: 1, over: null, exited: 0, rf: opt.rf || 1, portTurns: opt.portTurns || PORT_TURNS, contest: opt.contest === undefined ? 0 : +opt.contest, blueReinf: opt.blueReinf === undefined ? [[2, 'mech', '機步二營'], [2, 'arm', '戰車二營']] : (typeof opt.blueReinf === 'number' ? (opt.blueReinf ? [[opt.blueReinf, 'mech', '機步二營'], [opt.blueReinf, 'arm', '戰車二營']] : []) : opt.blueReinf), units: U, links, control, sup: JSON.parse(JSON.stringify(sup)), portHeld: 0, reinf: 0, seed: (seed >>> 0) || 1,
+    return { fireTurn: ft, reinfMax: opt.reinfMax || 0, vp: 0, vpGoal: opt.vpGoal || VP_GOAL, vpHist: [], turn: 1, over: null, exited: 0, rf: opt.rf || 1, portTurns: opt.portTurns || PORT_TURNS, contest: opt.contest === undefined ? 0 : +opt.contest, blueReinf: opt.blueReinf === undefined ? BLUE_REINF.map(x => x.slice()) : (typeof opt.blueReinf === 'number' ? (opt.blueReinf ? [[opt.blueReinf, 'mech', '機步二營'], [opt.blueReinf, 'arm', '戰車二營']] : []) : opt.blueReinf), units: U, links, control, sup: JSON.parse(JSON.stringify(sup)), portHeld: 0, reinf: 0, seed: (seed >>> 0) || 1,
       stats: { loss: { red: 0, blue: 0 }, blown: [], objTurn: {}, hist: [], counter: 0, wasted: { red: 0, blue: 0 }, hitExposed: { red: 0, blue: 0 } }, ai: {} };
   }
   function rnd(S) { let t = (S.seed += 0x6D2B79F5) >>> 0; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }
@@ -758,8 +761,11 @@ function makeGame(MAP) {
     const due = (S.blueReinf || []).filter(x => x[0] === S.turn);
     if (due.length) {
       const spots = [SITE.gdE].concat(nbrs(SITE.gdE)).filter(k => land(k) && H[k].bank === H[SITE.gdE].bank), got = [];
-      due.forEach(([, type, label]) => { const k = spots.find(x => room(S, x, 'blue')); if (!k) return; got.push(label);
-        S.units.push({ id: 'b' + S.units.length, side: 'blue', type, k, label, str: TYPES[type].str, exposed: false, suppressed: false, off: false, why: '' }); });
+      const HOW = { march: ['從林口的駐地出動', 'march'], landing: ['跨區增援，從紅軍灘頭南邊逆登陸', 'landing'], heli: ['搭直升機機降', 'heli'] };
+      due.forEach(x => { const [, type, label, at, how] = x, sp = at ? [at].concat(nbrs(at).filter(k => land(k) && H[k].bank === H[at].bank)) : spots, k = sp.find(q => room(S, q, 'blue'));
+        if (!k) { x[0] = S.turn + 1; return; }       // 預定的地點被對方占住：晚一回合再來
+        S.units.push({ id: 'b' + S.units.length, side: 'blue', type, k, label, str: TYPES[type].str, exposed: false, suppressed: false, off: false, why: '' });
+        if (at) log('reinf', '藍軍' + label + HOW[how][0] + '，抵達' + hexName(k) + '。', [k], HOW[how][1]); else got.push(label); });
       if (got.length) log('reinf', '藍軍增援抵達：' + got.join('、') + '從後方趕到關渡大橋東端一帶。', [SITE.gdE], 'reserve');
     }
     if (S.control[SITE.port] === 'red' && !contested && S.portHeld >= 2 && S.reinf < (S.reinfMax || 99)) {
@@ -789,7 +795,7 @@ function makeGame(MAP) {
     return ev;
   }
 
-  return { oddsDist, CRT, FIRE_TURN, FIRE_DMG, AIR_DMG, VP_GOAL, VP_SITE, VP_EXIT, VP_BLOW, VP_KILL, DROP_MAX, dropZone, MAP, H, K, P, LINKS, SITE, OBJ, TYPES, SIDE, EXITS, EXIT_NEED, roadCost, urban, PORT_TURNS, STACK, TURNS, RANGE, ADR, unitsAt, room, other, nbrs, dist, land, cover, steps, options, canFord, enterCost,
+  return { BLUE_REINF, oddsDist, CRT, FIRE_TURN, FIRE_DMG, AIR_DMG, VP_GOAL, VP_SITE, VP_EXIT, VP_BLOW, VP_KILL, DROP_MAX, dropZone, MAP, H, K, P, LINKS, SITE, OBJ, TYPES, SIDE, EXITS, EXIT_NEED, roadCost, urban, PORT_TURNS, STACK, TURNS, RANGE, ADR, unitsAt, room, other, nbrs, dist, land, cover, steps, options, canFord, enterCost,
     newState, resolve, emptyOrders, estimate, strength, adjVia, CRT, alive, unitAt, score, engLinks, contact, anchors, inAD, inFireRange, farFromBase, hexName, uname, linkBetween, rnd };
 }
 root.makeGame = makeGame;
@@ -2310,6 +2316,19 @@ function make3D(el, MAP, cb) {
     else if (t === 'mech') {            // 輪型裝甲車：八輪、斜車頭、小砲塔
       wheels(m, [-0.12, -0.04, 0.04, 0.12], 0.075, 0.03); box(m, 0.33, 0.07, 0.12, c.main, 0, 0.135, 0); const f = box(m, 0.09, 0.012, 0.12, c.lite, 0.165, 0.14, 0); f.rotation.z = -0.6;
       box(m, 0.2, 0.02, 0.1, c.dark, -0.04, 0.178, 0); box(m, 0.07, 0.04, 0.07, c.dark, 0.03, 0.205, 0); cyl(m, 0.006, 0.14, STEEL, 0.12, 0.21, 0, 'x'); box(m, 0.02, 0.03, 0.08, DARK, -0.17, 0.13, 0);
+    } else if (t === 'mar') {           // 陸戰營：兩棲突擊車。高高的船形車身、翹起的車頭、車頂小砲塔，車後插一面黃色的錨旗
+      tracks(m, 0.3, 0.08, 0.95); box(m, 0.34, 0.1, 0.14, c.main, -0.01, 0.15, 0); const bow = box(m, 0.11, 0.1, 0.14, c.main, 0.17, 0.165, 0); bow.rotation.z = 0.55; const pl = box(m, 0.1, 0.008, 0.15, c.lite, 0.215, 0.175, 0); pl.rotation.z = 0.95;
+      box(m, 0.3, 0.012, 0.12, c.dark, -0.02, 0.206, 0); box(m, 0.07, 0.04, 0.07, c.dark, 0.05, 0.23, 0.02); cyl(m, 0.006, 0.1, STEEL, 0.12, 0.235, 0.02, 'x'); box(m, 0.05, 0.02, 0.05, c.lite, -0.07, 0.22, -0.03);
+      box(m, 0.006, 0.16, 0.006, DARK, -0.16, 0.28, 0.05); box(m, 0.07, 0.045, 0.004, 0xf2c230, -0.123, 0.335, 0.05); box(m, 0.004, 0.03, 0.005, 0x1d3f6e, -0.123, 0.335, 0.052); box(m, 0.022, 0.004, 0.005, 0x1d3f6e, -0.123, 0.328, 0.052);
+    } else if (t === 'sof') {           // 特戰營：一架小直升機加三個兵
+      const h = new T.Group(); h.position.set(-0.07, 0.07, -0.05); h.rotation.y = 0.35; m.add(h);
+      const body = new T.Mesh(new T.SphereGeometry(0.06, 14, 10), LAM(c.main)); body.scale.set(1.5, 0.95, 0.9); body.position.y = 0.09; body.castShadow = true; h.add(body);
+      const nose = new T.Mesh(new T.SphereGeometry(0.045, 12, 8), LAM(0x243240)); nose.scale.set(1.1, 0.8, 0.85); nose.position.set(0.055, 0.095, 0); h.add(nose);
+      box(h, 0.17, 0.018, 0.018, c.dark, -0.15, 0.105, 0); box(h, 0.012, 0.05, 0.006, c.dark, -0.23, 0.13, 0); box(h, 0.004, 0.05, 0.004, DARK, -0.232, 0.13, 0.008).rotation.x = 0.6;
+      cyl(h, 0.006, 0.03, DARK, 0, 0.16, 0); const rot = new T.Mesh(new T.CylinderGeometry(0.17, 0.17, 0.003, 20), new T.MeshLambertMaterial({ color: 0x20262c, transparent: true, opacity: 0.35 })); rot.position.y = 0.178; h.add(rot);
+      box(h, 0.3, 0.004, 0.014, DARK, 0, 0.18, 0); box(h, 0.014, 0.004, 0.3, DARK, 0, 0.18, 0);
+      for (const z of [-0.045, 0.045]) { box(h, 0.14, 0.006, 0.006, DARK, 0, 0.012, z); box(h, 0.005, 0.03, 0.005, DARK, 0.04, 0.03, z); box(h, 0.005, 0.03, 0.005, DARK, -0.04, 0.03, z); }
+      soldier(m, c, 0.13, 0.06, 0); soldier(m, c, 0.1, -0.1, 0.2); soldier(m, c, 0.02, 0.15, -0.2);
     } else if (t === 'eng') {           // 工兵車：履帶底盤、推土鏟、挖斗手臂
       tracks(m, 0.28, 0.075, 0.9); box(m, 0.24, 0.06, 0.12, c.main, -0.01, 0.125, 0); box(m, 0.09, 0.06, 0.09, c.dark, -0.06, 0.185, 0);
       box(m, 0.025, 0.09, 0.2, 0xe8b530, 0.19, 0.09, 0); box(m, 0.06, 0.014, 0.014, DARK, 0.15, 0.1, 0.06); box(m, 0.06, 0.014, 0.014, DARK, 0.15, 0.1, -0.06);
@@ -2390,7 +2409,7 @@ function make3D(el, MAP, cb) {
   const RING = new T.RingGeometry(0.33, 0.4, 28), ringMat = {}, RM = c => ringMat[c] || (ringMat[c] = new T.MeshBasicMaterial({ color: c, side: T.DoubleSide, transparent: true, opacity: 0.95, depthTest: false }));
   const units = new Map();
   // 行進：每種部隊有固定的速度（車輛比步兵快），起步和停下各有一小段加減速；出發前先原地轉向要走的方向，路上跟著路線轉彎
-  const SPD = t => /^(arm|heavy|mech|lav)$/.test(t) ? 2.3 : (t === 'eng' ? 1.9 : 1.5), TA = 0.28, TURN = 4.6;       // 速度（格／秒左右）、加減速時間、轉向速度（弧度／秒）
+  const SPD = t => /^(arm|heavy|mech|lav|mar)$/.test(t) ? 2.3 : (t === 'eng' ? 1.9 : 1.5), TA = 0.28, TURN = 4.6;       // 速度（格／秒左右）、加減速時間、轉向速度（弧度／秒）
   const legDur = (L, v) => L < v * TA ? 2 * Math.sqrt(L * TA / v) : L / v + TA;
   const legDist = (t, L, v) => { if (L < v * TA) { const a = v / TA, th = Math.sqrt(L / a); return t >= 2 * th ? L : (t < th ? 0.5 * a * t * t : L - 0.5 * a * (2 * th - t) * (2 * th - t)); }
     const Tt = L / v + TA; return t >= Tt ? L : (t < TA ? 0.5 * v / TA * t * t : (t > Tt - TA ? L - 0.5 * v / TA * (Tt - t) * (Tt - t) : v * (t - TA / 2))); };
@@ -2664,7 +2683,7 @@ function make3D(el, MAP, cb) {
     fxAdd({ t0, start: () => { sp.position.set(x, y, z); scene.add(sp); }, update: t => { const k = t / dur; if (k >= 1) return false; sp.position.y = y + 0.35 * Math.min(1, k * 2.2); sp.material.opacity = k < 0.12 ? k / 0.12 : (k > 0.75 ? (1 - k) / 0.25 : 1); const pop = k < 0.15 ? 0.6 + 0.4 * (k / 0.15) : 1; sp.scale.set(w / 72 * size * pop, size * pop, 1); }, end: () => { scene.remove(sp); sp.material.map.dispose(); sp.material.dispose(); } });
   }
   // 交戰：攻方面向目標往前壓，戰車開砲（砲口火光、砲彈、彈著爆炸）、步兵連發曳光彈；守方同時還擊；最後浮出各單位的損失和交戰結果
-  const TRC = { red: 0xffb04a, blue: 0x9fe8ff }, ARMOR = /^(arm|heavy|lav|mech)$/, DUR = 2.9, AIM = 0.5;       // AIM：開打前留給雙方轉向對手的時間
+  const TRC = { red: 0xffb04a, blue: 0x9fe8ff }, ARMOR = /^(arm|heavy|lav|mech|mar)$/, DUR = 2.9, AIM = 0.5;       // AIM：開打前留給雙方轉向對手的時間
   function fxClash(f, t0) {
     const [tx, tz] = hexXZ(f.k), ty = heightAt(tx, tz);
     fxAdd({ t0, update: t => t < DUR, start: () => {
@@ -2883,6 +2902,9 @@ const CARDS = {
   vp: ['戰果分數', '勝負不是看最後一刻誰站在哪裡，而是看整場下來累積了多少。紅軍每回合結束時，手上的據點各自得分：台北港 2 分、淡江大橋南端 1 分、兩座橋的北岸橋頭各 2 分；往台北突破、殲滅對方也有分。光守著港口不動，分數不夠；藍軍什麼都不做或只會炸橋，也擋不住分數累積。', '薩賓《模擬戰爭》第八章：以逐回合累計的勝利分數取代「最後占領某地」的單一條件'],
   drop: ['空降', '空降部隊可以越過河和防線，落在任何沒有對方部隊的陸地格（突破口除外），一回合最多空投 2 個單位，落地當回合不能攻擊。空降營是輕裝步兵，在開闊地打不動裝甲；空降輕裝甲營可以，但兵力薄。空降適合搶沒人守的據點、斷後路；站上突破口不算突破分，突破要靠地面部隊打通。'],
   armor: ['裝甲與步兵', '戰車和重裝營打開闊地的目標，攻擊力是一倍半；打市區只剩一半。反過來，步兵、空降、守備營和工兵在開闊地打裝甲單位，攻擊力只剩一半；但在市區、山地裡，步兵打裝甲不打折。所以裝甲要走開闊地和大路集中突擊，步兵要把裝甲拖進城鎮打。', '畢德爾《軍事力量》第三章：兵種協同；薩賓《模擬戰爭》第十章「地獄之門」：戰車在開闊地戰力加倍'],
+  march: ['駐地出動', '66 旅陸戰一營從林口的駐地出動。林口在紅軍灘頭的南邊，中間隔著山地，趕到灘頭要好幾回合。它不一定要趕去決戰：光是出現在紅軍後方，紅軍就得分兵提防。', ''],
+  landing: ['逆登陸', '陸戰二營從別的防區跨區增援，在紅軍灘頭的南邊上岸。攻方把兵力往前推的時候，後方的灘頭和港口就空了；守方從海上繞到後面，逼攻方回頭。兵力不多，但位置要命。', ''],
+  heli: ['機降', '特戰營搭直升機，直接落在淡海新市鎮，不用走被堵住的橋和路。空中機動的好處是快、能跳過地面的阻礙；代價是只帶得了輕裝備，碰上裝甲部隊會吃虧。', ''],
   reserve: ['增援到了', '藍軍後方的預備隊在第 2 回合抵達關渡大橋東端一帶。守方的任務不是一開始就打贏，而是撐到預備隊趕到，再回頭反擊或牽制。', '畢德爾《軍事力量》第三章：縱深與預備隊'],
   cover: ['地形是守方的朋友', '躲在市區、舊市區或山地的部隊，防禦戰力加倍。硬攻不划算，要先用火力壓制，或集中好幾個營一起打。', '畢德爾《軍事力量》第三章'],
   counter: ['兵力就是攻擊力', '單位的攻擊力跟著剩下的兵力等比例下降：戰車營滿編攻擊力 4，打到剩 2 點兵力就只剩 2。殘破的部隊該留在後面守據點，換完整的部隊上去打。'],
@@ -3262,7 +3284,7 @@ function drawMap() {
     const moveEnd = V3.setUnits(unitSlots(), !!st.fxQueue, ph ? ph.fireEnd : 0); if (ph) V3.playClash(moveEnd);       // 移動要多久就等多久，全部到位才開打
     V3.setGhosts(ghostList()); V3.setLinks(S.links);
     if (V3.setTime) V3.setTime(skinNow() === 'tac' ? 0.5 : Math.max(0, Math.min(1, (Math.min(S.turn, G.TURNS) - 1) / (G.TURNS - 1))));
-    sayOrders();
+    sayOrders(); sayReinf();
     { let fc = null;       // 選中的單位：把它本身、目的地、攻擊目標交給立體畫面特別標出來
       if (st.sel && st.view === 'plan' && st.O) { const u = S.units.find(x => x.id === st.sel), g = ghostList().find(x => x.id === st.sel), x = ord().units[st.sel];
         if (u) fc = { id: u.off ? null : u.id, to: g ? [g.px / 100, g.py / 100] : null, atk: x && x.type === 'attack' ? ctr(x.target).map(v => v / 100) : null }; }
@@ -3303,7 +3325,7 @@ function scoreBox() {
     + '<div class="goal">每回合結束，紅軍控制的據點得分：</div>'
     + '<div class="vps">' + G.VP_SITE.map(v => '<span>' + dot(v[0]) + v[1] + ' <b>+' + v[2] + '</b></span>').join('') + '</div>'
     + '<div class="dim">往台北突破每個單位 +' + G.VP_EXIT + '；藍軍每炸一座橋，紅軍 +' + G.VP_BLOW + '；每殲滅對方一個單位 ±' + G.VP_KILL + '。</div>'
-    + '<div class="portl">' + portLine() + '</div><div class="dim rf"><b>增援：</b>紅軍占領台北港連續兩回合後，每回合上岸 1 個重裝營（已上岸 ' + (S.reinf || 0) + ' 個）。藍軍只有第 2 回合從後方來 2 個營（機步二營、戰車二營）' + (S.turn > 2 ? '，已經到了，之後不會再有' : '') + '。</div></div>';
+    + '<div class="portl">' + portLine() + '</div><div class="dim rf"><b>增援：</b>紅軍占領台北港連續兩回合後，每回合上岸 1 個重裝營（已上岸 ' + (S.reinf || 0) + ' 個）。藍軍增援分兩批：第 2 回合機步二營、戰車二營到關渡大橋東端' + (S.turn > 2 ? '（已到）' : '') + '；第 3 回合 66 旅陸戰一營從林口出動、陸戰二營在紅軍灘頭南邊逆登陸、特戰營機降淡海新市鎮' + (S.turn > 3 ? '（已到）' : '') + '。</div></div>';
 }
 // 某一格上的對方部隊名稱（例如「藍軍機步營」）
 const foes = (S, u, k) => { const es = G.unitsAt(S, k).filter(e => e.side !== u.side); return es.length ? SIDE[es[0].side] + es.map(e => e.label).join('、') : '對方部隊'; };
@@ -3472,7 +3494,8 @@ function helpHtml() {
     + '<li>南邊的五股、蘆洲、三重是「舊市區」：走大路一格算兩格，攻方沒能擊退守軍時會多損失一點兵力。</li>'
     + '<li>炸橋要兩步：藍軍工兵先在橋頭兩格內花一回合「準備爆破」，之後的回合才能下令引爆；對方只要占住任一端橋頭就炸不了。工兵也能設阻絕、撤阻絕。</li>'
     + '<li><b>空降：</b>紅軍有三個空降營和一個空降輕裝甲營。可以落在任何沒有對方部隊的陸地格（突破口除外），一回合最多空投 ' + G.DROP_MAX + ' 個單位；落地當回合不能攻擊。空降部隊可以占據點得分，但站上突破口不算突破分。</li>'
-    + '<li>藍軍的預備隊（機步二營、戰車二營）在第 2 回合抵達關渡大橋東端一帶。</li>'
+    + '<li>藍軍的增援分兩批。第 2 回合：機步二營、戰車二營抵達關渡大橋東端一帶。第 3 回合：66 旅陸戰一營從林口的駐地出動；陸戰二營跨區增援，在紅軍灘頭南邊逆登陸；特戰營搭直升機機降到淡海新市鎮。增援在該回合結算結束時出現，下一回合開始可以下命令；預定地點被對方占住就晚一回合到。</li>'
+    + '<li><b>陸戰營</b>是兩棲部隊：速度跟機步營一樣，還可以從渡河點過河。<b>特戰營</b>是輕裝精銳：越野跟車輛一樣快（3 點移動力），也能從渡河點過河，但在開闊地打裝甲部隊時攻擊力減半。兩者的戰力都是 3 點。</li>'
     + '<li>棋子牌子下方的圓點是兵力，歸零就退出。</li>'
     + '<li>雙方下完命令後同時結算：引爆 → 火力 → 移動 → 交戰（含後撤與前進）→ 工兵作業。</li></ul></div>'
     + (window.MODEL_CREDITS ? '<div class="box help"><b>立體模型出處</b><div class="dim">' + window.MODEL_CREDITS.map(c => '「' + c[0] + '」，作者 ' + c[1] + '（' + c[2] + '）').join('；') + '。取自 Sketchfab，已縮減並改色。</div></div>' : '');
@@ -3607,7 +3630,7 @@ function makeCard() {
 const tutOn = () => safeGet('ts_tut') !== 'off';
 function tutSteps() {
   const side = st.side, o = () => (st.O && st.O[side]) || G.emptyOrders(), n = () => Object.keys(o().units).length, my = side === 'red' ? '紅色' : '藍色';
-  return [
+  return (side === 'blue' ? [{ t: '<b>藍軍的開局任務。</b>紅軍一上岸就會全力打台北港，港口守不住是預期中的事，不用勉強。前兩回合該做的是：① 讓紅軍多付出代價；② 讓工兵開始準備爆破；③ 把機步營、戰車營擺到能反擊的位置。<br>第 2、3 回合增援會陸續趕到（預備隊、66 旅陸戰營、逆登陸的陸戰營、機降的特戰營），那時候才是反擊的時機。', done: () => false, skip: '知道了，開始下命令 ▸' }] : []).concat([
     { t: '<b>先選一個單位。</b>點地圖上自己的棋子（' + my + '牌子），或點下面「我的單位」清單裡的任何一列。', done: () => !!st.sel || n() > 0 },
     { t: '<b>替它下命令。</b>地圖上亮起來的格子，就是它這回合能做的事：<span class="tg mv">綠色</span>是走過去，<span class="tg rd">黃色</span>是沿大路快速前進，<span class="tg at">紅色</span>是攻擊那一格的對手。點其中一格就下好了。<small>（沒有亮起來？再點一次棋子。）</small>', done: () => n() > 0 },
     { t: '<b>命令下好了。</b>地圖上多了箭頭和一個半透明的「影子棋子」，那是它這回合要去的地方；清單上也寫著它的任務，下錯了就按那一列右邊的 ✕。<br>現在再替<b>另外兩個單位</b>下命令。好幾個單位攻擊同一格，戰力會加在一起。', done: () => n() >= 3 },
@@ -3617,7 +3640,7 @@ function tutSteps() {
       : { t: '<b>工兵連。</b>選工兵連之後，右邊會出現「設置阻絕」和「準備爆破」。橋要先花一回合準備，之後才能引爆。炸了橋擋得住對方，但自己的援軍也過不去，紅軍還會加分。這一步可以先不做。', done: () => Object.values(o().units).some(x => x.type === 'block' || x.type === 'prime'), skip: '知道了，下一步 ▸' },
     { t: '<b>送出命令。</b>沒有下命令的單位會原地固守。都安排好了，就按最下面的「命令下完了，送出」，雙方的命令會同時結算。', done: () => false, hl: 'button.primary[data-a=submit]', nobtn: true },
     { t: '<b>看結算。</b>動畫固定照「① 火力 → ② 移動 → ③ 交戰」的順序播。右邊每一則紀錄都可以點，地圖會標出位置；交戰紀錄底下有算式。看完按「下一回合」。<br>引導到這裡結束，右上角的「怎麼玩」隨時可以查規則。', done: () => false, end: true, skip: '知道了' },
-  ];
+  ]);
 }
 function tutCheck() {
   if (!st.tut) return;
@@ -3787,6 +3810,10 @@ const GLOSS = {
   '重裝營': '從台北港上岸的重型裝甲部隊，攻擊和防守都最強。',
   '機步營': '坐裝甲車移動的步兵：比步兵快，可以走大路快速機動。',
   '守備營': '專門守據點的部隊：攻擊力不高，但很耐打。',
+  '陸戰營': '兩棲部隊：速度跟機步營一樣，而且可以從渡河點過河。',
+  '特戰營': '輕裝的精銳部隊：越野很快，可以搭直升機機降，但沒有重裝備。',
+  '逆登陸': '守方從海上繞到攻方的後面上岸，威脅對方的灘頭和補給。',
+  '機降': '部隊搭直升機直接降落到目的地，不用走地面的路。',
   '戰車營': '以戰車為主的部隊：在開闊地衝擊力最強，但在市區巷弄裡施展不開。',
   '步兵營': '徒步作戰的部隊：走得慢，但可以自己渡河，也最適合在市區作戰。',
   '走大路': '沿著道路快速移動，可以走得比平常遠很多，但只能沿著路走。',
@@ -3826,7 +3853,7 @@ const TRIVIA = {
   '觀音山': ['觀音山', '八里旁的觀音山，最高峰硬漢嶺約 616 公尺，從淡水看過去像一尊仰臥的觀音。', '山地有掩蔽，守方防守戰力加倍；台64線從觀音山隧道穿過。'],
   '八里': ['八里', '淡水河南岸的老聚落，清代曾是北台灣的重要港口，後來因河口淤積才被淡水取代。', '今天的台北港就蓋在八里外海。'],
   '下罟海灘': ['下罟海灘', '八里西邊、台61線旁的沙岸。', '推演一開始，紅軍就是從這一帶登陸的。'],
-  '林口': ['林口', '觀音山西南方的台地，地勢比周圍高，往下可以俯瞰台北港和五股。', '台地邊緣坡度陡，道路不多，部隊進出要繞路。'],
+  '林口': ['林口', '觀音山西南方的台地，地勢比周圍高，往下可以俯瞰台北港和五股。', '台地邊緣坡度陡，道路不多，部隊進出要繞路。遊戲裡，藍軍的 66 旅陸戰一營第 3 回合從這裡出動。'],
   '關渡': ['關渡', '淡水河與基隆河交會的地方，有關渡宮和關渡自然公園。', '它是關渡大橋的東端，也是推演中藍軍守住台北盆地北口的關鍵據點。'],
   '北投': ['北投', '台北盆地北邊、以溫泉聞名的地方。', '在推演裡是往台北的突破口之一：紅軍地面部隊走到這裡，每個單位 +3 分。'],
   '三重': ['三重', '台北橋西側、人口密集的老城區，巷弄狹窄。', '在推演裡是往台北的另一個突破口；走大路經過舊市區一格算兩格。'],
@@ -3864,6 +3891,13 @@ function orderLine(u, x) {
   return '收到！';
 }
 let sayTurn = -1, saySnap = {};
+// 增援抵達時，新到的部隊冒一句話（只有文字）
+let sayRf = '';
+function sayReinf() {
+  if (!V3 || !V3.say || st.view !== 'result' || !st.S) return; const key = st.S.turn + '|' + st.events.length; if (sayRf === key) return; sayRf = key;
+  const L = { march: '66 旅出動！', landing: '陸戰隊，上岸！', heli: '特戰營機降完成！', reserve: '預備隊趕到！' };
+  st.events.filter(e => e.k === 'reinf' && L[e.card]).forEach((e, i) => G.unitsAt(st.S, e.hexes[0]).filter(u => u.side === 'blue' && (e.card === 'reserve' ? /二營$/.test(u.label) : e.text.includes(u.label))).forEach(u => V3.say(u.id, L[e.card], 4.5 + i * 0.4)));
+}
 function sayOrders() {
   if (!V3 || !V3.say || st.view !== 'plan' || !st.O || !st.S) return;
   const o = ord(), key = st.S.turn + st.side;

@@ -44,7 +44,10 @@ function makeGame(MAP) {
     heavy: { name: '重裝營', ch: '重', atk: 5, str: 5, mp: 3, road: 6, armor: true, townHalf: true },
     gar:   { name: '守備營', ch: '守', atk: 2, str: 4, mp: 2, road: 4, soft: true },
     mech:  { name: '機步營', ch: '機', atk: 3, str: 3, mp: 3, road: 6 },
+    mar:   { name: '陸戰營', ch: '陸', atk: 3, str: 3, mp: 3, road: 6, ford: true },                   // 兩棲部隊：車輛的速度，而且可以從渡河點過河
+    sof:   { name: '特戰營', ch: '特', atk: 3, str: 3, mp: 3, road: 4, ford: true, soft: true },     // 輕裝精銳：翻山越嶺跟車輛一樣快，但沒有重裝備
   };
+  const BLUE_REINF = [[2, 'mech', '機步二營'], [2, 'arm', '戰車二營'], [3, 'mar', '66旅陸戰一營', '3,11', 'march'], [3, 'mar', '陸戰二營', '0,8', 'landing'], [3, 'sof', '特戰營', '7,0', 'heli']];
   const SIDE = { red: '紅軍', blue: '藍軍' };
   const other = s => s === 'red' ? 'blue' : 'red';
   const NAMED = Object.keys(H).filter(k => H[k].name && land(k)).map(k => [k, H[k].name]).concat(OBJ.map(o => [o.k, o.name]), [[SITE.beach, '灘頭']]);
@@ -69,7 +72,7 @@ function makeGame(MAP) {
     const links = {}; Object.keys(LINKS).forEach(id => { links[id] = { state: 'open', primed: false }; });
     const control = {}; OBJ.forEach(o => { control[o.k] = 'blue'; });
     const ft = opt.fireTurn || FIRE_TURN, sup = opt.sup || { red: { fire: ft.red, air: 2 }, blue: { fire: ft.blue, air: 1 } };       // 遠程火力每回合都有，空中支援整場有限
-    return { fireTurn: ft, reinfMax: opt.reinfMax || 0, vp: 0, vpGoal: opt.vpGoal || VP_GOAL, vpHist: [], turn: 1, over: null, exited: 0, rf: opt.rf || 1, portTurns: opt.portTurns || PORT_TURNS, contest: opt.contest === undefined ? 0 : +opt.contest, blueReinf: opt.blueReinf === undefined ? [[2, 'mech', '機步二營'], [2, 'arm', '戰車二營']] : (typeof opt.blueReinf === 'number' ? (opt.blueReinf ? [[opt.blueReinf, 'mech', '機步二營'], [opt.blueReinf, 'arm', '戰車二營']] : []) : opt.blueReinf), units: U, links, control, sup: JSON.parse(JSON.stringify(sup)), portHeld: 0, reinf: 0, seed: (seed >>> 0) || 1,
+    return { fireTurn: ft, reinfMax: opt.reinfMax || 0, vp: 0, vpGoal: opt.vpGoal || VP_GOAL, vpHist: [], turn: 1, over: null, exited: 0, rf: opt.rf || 1, portTurns: opt.portTurns || PORT_TURNS, contest: opt.contest === undefined ? 0 : +opt.contest, blueReinf: opt.blueReinf === undefined ? BLUE_REINF.map(x => x.slice()) : (typeof opt.blueReinf === 'number' ? (opt.blueReinf ? [[opt.blueReinf, 'mech', '機步二營'], [opt.blueReinf, 'arm', '戰車二營']] : []) : opt.blueReinf), units: U, links, control, sup: JSON.parse(JSON.stringify(sup)), portHeld: 0, reinf: 0, seed: (seed >>> 0) || 1,
       stats: { loss: { red: 0, blue: 0 }, blown: [], objTurn: {}, hist: [], counter: 0, wasted: { red: 0, blue: 0 }, hitExposed: { red: 0, blue: 0 } }, ai: {} };
   }
   function rnd(S) { let t = (S.seed += 0x6D2B79F5) >>> 0; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }
@@ -420,8 +423,11 @@ function makeGame(MAP) {
     const due = (S.blueReinf || []).filter(x => x[0] === S.turn);
     if (due.length) {
       const spots = [SITE.gdE].concat(nbrs(SITE.gdE)).filter(k => land(k) && H[k].bank === H[SITE.gdE].bank), got = [];
-      due.forEach(([, type, label]) => { const k = spots.find(x => room(S, x, 'blue')); if (!k) return; got.push(label);
-        S.units.push({ id: 'b' + S.units.length, side: 'blue', type, k, label, str: TYPES[type].str, exposed: false, suppressed: false, off: false, why: '' }); });
+      const HOW = { march: ['從林口的駐地出動', 'march'], landing: ['跨區增援，從紅軍灘頭南邊逆登陸', 'landing'], heli: ['搭直升機機降', 'heli'] };
+      due.forEach(x => { const [, type, label, at, how] = x, sp = at ? [at].concat(nbrs(at).filter(k => land(k) && H[k].bank === H[at].bank)) : spots, k = sp.find(q => room(S, q, 'blue'));
+        if (!k) { x[0] = S.turn + 1; return; }       // 預定的地點被對方占住：晚一回合再來
+        S.units.push({ id: 'b' + S.units.length, side: 'blue', type, k, label, str: TYPES[type].str, exposed: false, suppressed: false, off: false, why: '' });
+        if (at) log('reinf', '藍軍' + label + HOW[how][0] + '，抵達' + hexName(k) + '。', [k], HOW[how][1]); else got.push(label); });
       if (got.length) log('reinf', '藍軍增援抵達：' + got.join('、') + '從後方趕到關渡大橋東端一帶。', [SITE.gdE], 'reserve');
     }
     if (S.control[SITE.port] === 'red' && !contested && S.portHeld >= 2 && S.reinf < (S.reinfMax || 99)) {
@@ -451,7 +457,7 @@ function makeGame(MAP) {
     return ev;
   }
 
-  return { oddsDist, CRT, FIRE_TURN, FIRE_DMG, AIR_DMG, VP_GOAL, VP_SITE, VP_EXIT, VP_BLOW, VP_KILL, DROP_MAX, dropZone, MAP, H, K, P, LINKS, SITE, OBJ, TYPES, SIDE, EXITS, EXIT_NEED, roadCost, urban, PORT_TURNS, STACK, TURNS, RANGE, ADR, unitsAt, room, other, nbrs, dist, land, cover, steps, options, canFord, enterCost,
+  return { BLUE_REINF, oddsDist, CRT, FIRE_TURN, FIRE_DMG, AIR_DMG, VP_GOAL, VP_SITE, VP_EXIT, VP_BLOW, VP_KILL, DROP_MAX, dropZone, MAP, H, K, P, LINKS, SITE, OBJ, TYPES, SIDE, EXITS, EXIT_NEED, roadCost, urban, PORT_TURNS, STACK, TURNS, RANGE, ADR, unitsAt, room, other, nbrs, dist, land, cover, steps, options, canFord, enterCost,
     newState, resolve, emptyOrders, estimate, strength, adjVia, CRT, alive, unitAt, score, engLinks, contact, anchors, inAD, inFireRange, farFromBase, hexName, uname, linkBetween, rnd };
 }
 root.makeGame = makeGame;
