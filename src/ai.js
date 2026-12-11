@@ -14,6 +14,7 @@ function makeAI(G) {
       const cand = G.steps(S, k, 'normal', true).map(s => ({ to: s.to, link: s.link, via: 'land' }));
       if (u.side === 'red' ? TYPES[u.type].ford : hasEng)
         for (const l of Object.values(LINKS)) if (l.type === 'ford' && (l.a === k || l.b === k)) cand.push({ to: l.a === k ? l.b : l.a, link: l.id, via: 'ford' });
+      if (TYPES[u.type].amph) for (const to of (G.AMPH[k] || [])) cand.push({ to, link: 'amph:' + to, via: 'ford' });       // 兩棲裝甲營：河岸任何地方都能過
       for (const s of cand) {
         let c = s.via === 'ford' ? 1.6 : (H[k].road && H[s.to].road ? 0.3 : (G.enterCost(s.to) === 2 ? 1 : 0.5));
         if (s.via === 'land' && s.link && S.links[s.link].state === 'blocked') { if (!hasEng) continue; c += 2; }
@@ -81,8 +82,12 @@ function makeAI(G) {
     const O = G.emptyOrders(), mem = S.ai.red || (S.ai.red = {});
     if (!mem.plan) { mem.plan = G.rnd(S) < 0.65 ? 'port' : 'bridge'; mem.assign = {}; }
     const mine = S.units.filter(u => u.side === 'red' && u.str > 0), load = {}, put = mk(O, load);
+    // 反砲兵：藍軍砲兵營還在，每回合就多挨兩次火力，所以最優先打掉它。遠程火力一定打；兵力還有 2 點時再加一次空中支援（在防空範圍內有一半機率被攔截，值得賭）
+    { const art = G.alive(S, 'blue').find(e => TYPES[e.type].art && !e.off);
+      if (art) { if (S.sup.red.fire > 0) O.support.push({ type: 'fire', target: art.k }); if (art.str > 1 && S.sup.red.air > 0) O.support.push({ type: 'air', target: art.k }); } }
     const first = u => {
       if (TYPES[u.type].drop) return ({ '空降一營': mem.plan === 'bridge' ? SITE.gdE : SITE.tkS, '空降二營': SITE.tkS, '空降三營': SITE.tkN, '空降輕裝甲營': mem.plan === 'bridge' ? SITE.gdE : SITE.tkN })[u.label] || SITE.tkS;
+      if (TYPES[u.type].amph) return u.label === '兩棲裝甲一營' ? SITE.tkN : SITE.gdE;       // 兩棲裝甲營直接過河，去搶北岸的橋頭
       if (mem.plan === 'port') return ({ '步兵一營': SITE.port, '步兵二營': SITE.port, '步兵三營': SITE.tkS, '戰車一營': SITE.port, '戰車二營': SITE.port, '戰車三營': SITE.tkS, '工兵連': SITE.tkS })[u.label] || SITE.tkS;
       return ({ '步兵一營': SITE.port, '步兵三營': SITE.port, '戰車一營': SITE.port, '步兵二營': SITE.gdE })[u.label] || SITE.tkN;       // 戰車二、三營走台61線過淡江大橋
     };
@@ -141,7 +146,7 @@ function makeAI(G) {
     { const fl = () => S.sup.red.fire - O.support.filter(s => s.type === 'fire').length, mine = G.alive(S, 'red').filter(u => !u.off);
       const atkT = Object.values(O.units).filter(x => x.type === 'attack').map(x => x.target);
       const cand = G.alive(S, 'blue').filter(e => !O.support.some(s => s.type === 'fire' && s.target === e.k))
-        .map(e => ({ k: e.k, v: (atkT.includes(e.k) ? 30 : 0) + (mine.some(m => G.dist(m.k, e.k) <= 1) ? 10 : 0) + G.unitsAt(S, e.k).length * 4 + e.str })).sort((x, y) => y.v - x.v);
+        .map(e => ({ k: e.k, v: (atkT.includes(e.k) ? 30 : 0) + (TYPES[e.type].art ? 60 : 0) + (mine.some(m => G.dist(m.k, e.k) <= 1) ? 10 : 0) + G.unitsAt(S, e.k).length * 4 + e.str })).sort((x, y) => y.v - x.v);
       for (const c of cand) { if (fl() <= 0) break; if (!O.support.some(s => s.type === 'fire' && s.target === c.k)) O.support.push({ type: 'fire', target: c.k }); } }
     return O;
   }
@@ -178,6 +183,7 @@ function makeAI(G) {
     });
     for (const u of mine) {
       if (u.type === 'gar') continue;
+      if (TYPES[u.type].art || u.type === 'res') { put(u, null); continue; }       // 砲兵營、後備營：留在原地
       if (TYPES[u.type].eng) {
         const e = G.options(S, u).eng, pr = e.find(x => x.act === 'prime' && x.link === 'guandu') || (mem.tk ? null : e.find(x => x.act === 'prime' && x.link === 'tamkang'));
         if (pr) { if (pr.link === 'tamkang') mem.tk = 1; put(u, { type: 'prime', link: pr.link }); continue; }
@@ -223,6 +229,7 @@ function makeAI(G) {
     const worth = r => (useful(r) ? 20 : 0) + reds.filter(x => x.k === r.k).length * 6 + TYPES[r.type].atk * r.str / TYPES[r.type].str;
     const tg = reds.filter(r => !r.off && !O.support.some(s => s.target === r.k)).sort((a, b) => worth(b) - worth(a));
     if (tg.length && left('fire') > 0 && O.support.filter(s => s.type === 'fire').length < 1) O.support.push({ type: 'fire', target: tg[0].k });
+    for (const r of tg) { if (left('fire') <= 0) break; if (!O.support.some(s => s.target === r.k)) O.support.push({ type: 'fire', target: r.k }); }       // 砲兵營多出來的火力：依價值高低打不同的格子
     for (const r of tg) {
       if (!useful(r)) continue;
       if (left('fire') > 0 && O.support.filter(s => s.type === 'fire').length < 1) O.support.push({ type: 'fire', target: r.k });

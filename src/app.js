@@ -24,6 +24,9 @@ const CARDS = {
   march: ['駐地出動', '66 旅陸戰一營從林口的駐地出動。林口在紅軍灘頭的南邊，中間隔著山地，趕到灘頭要好幾回合。它不一定要趕去決戰：光是出現在紅軍後方，紅軍就得分兵提防。', ''],
   landing: ['逆登陸', '99 旅陸戰一營從別的防區跨區增援，在紅軍灘頭的南邊上岸。攻方把兵力往前推的時候，後方的灘頭和港口就空了；守方從海上繞到後面，逼攻方回頭。兵力不多，但位置要命。', ''],
   heli: ['機降', '特戰營搭直升機，直接落在淡海新市鎮，不用走被堵住的橋和路。空中機動的好處是快、能跳過地面的阻礙；代價是只帶得了輕裝備，碰上裝甲部隊會吃虧。', ''],
+  amph: ['兩棲裝甲', '紅軍的兩棲裝甲營在第 3、4 回合各上岸一個。它的火力不強（攻擊力 2、兵力 2），但車子會浮水：不靠橋、也不靠渡河點，河岸任何地方都能直接開過去。藍軍就算把橋炸了，也擋不住它；整條河岸都得有人看著。', ''],
+  arty: ['砲兵', '藍軍的砲兵營在淡江大學附近，開局就在。只要它還在，藍軍每回合除了原本的一次遠程火力，還多兩次。但砲兵一開火位置就曝光，對方的遠程火力和空中支援都打得到它；它只有 2 點兵力，很容易被打掉。對紅軍來說，先打掉砲兵通常是最划算的事。', ''],
+  reservist: ['臨時動員', '後備營是戰事開打後才臨時召集起來的部隊：人剛到齊、裝備和訓練都不足，所以兵力只有 1 點、攻擊力 1。它擋不住正規部隊的進攻，能做的只是占住一個位置、多拖一點時間。動員需要時間，所以它們第 5、6 回合才出現。', ''],
   reserve: ['增援到了', '藍軍後方的預備隊在第 2 回合抵達關渡大橋東端一帶。守方的任務不是一開始就打贏，而是撐到預備隊趕到，再回頭反擊或牽制。', '畢德爾《軍事力量》第三章：縱深與預備隊'],
   cover: ['地形是守方的朋友', '躲在市區、舊市區或山地的部隊，防禦戰力加倍。硬攻不划算，要先用火力壓制，或集中好幾個營一起打。', '畢德爾《軍事力量》第三章'],
   counter: ['兵力就是攻擊力', '單位的攻擊力跟著剩下的兵力等比例下降：戰車營滿編攻擊力 4，打到剩 2 點兵力就只剩 2。殘破的部隊該留在後面守據點，換完整的部隊上去打。'],
@@ -92,7 +95,7 @@ function histText() {
     + '【交戰】攻方戰力＝各單位（攻擊力 × 剩餘兵力 ÷ 滿編兵力 × 修正）相加；守方戰力＝該格守軍兵力相加，有掩蔽（市區、舊市區、山地）×2。\n'
     + '  攻方修正：裝甲打開闊地 ×1.5、裝甲打市區 ×0.5、輕裝單位在開闊地打含裝甲的守軍 ×0.5、隔河強渡 ×0.5、被壓制 ×0.5。守方被壓制 ×0.5。雙方修正相同。\n'
     + '  戰果表（依戰力比）：' + G.CRT.map(c => '≥' + c.min + ' ' + c.name + '（守方 -' + c.d + '、攻方 -' + c.a + (c.r ? '、守方後撤' : '') + '）').join('；') + '。六分之一機率升一級、六分之一機率降一級。舊市區在「逼退守軍」以下攻方多損失 1 點。\n'
-    + '【火力】遠程火力：雙方每回合各 1 次，全圖都打得到，目標格每個單位各損失 ' + G.FIRE_DMG + ' 點、整格被壓制。空中支援：紅軍整場 2 次、藍軍 1 次，損失 ' + G.AIR_DMG + ' 點，飛進對方防空範圍有一半機率被攔截。\n'
+    + '【火力】遠程火力：雙方每回合各 1 次（藍軍砲兵營還在時多 2 次），全圖都打得到，目標格每個單位各損失 ' + G.FIRE_DMG + ' 點、整格被壓制。空中支援：紅軍整場 2 次、藍軍 1 次，損失 ' + G.AIR_DMG + ' 點，飛進對方防空範圍有一半機率被攔截。\n'
     + '【得分】紅軍累積 ' + (S ? S.vpGoal : G.VP_GOAL) + ' 分獲勝，' + G.TURNS + ' 回合未達則藍軍獲勝。每回合結束紅軍控制：' + G.VP_SITE.map(v => v[1] + ' +' + v[2]).join('、') + '；每個突破單位 +' + G.VP_EXIT + '；藍軍每炸一座橋 +' + G.VP_BLOW + '；殲滅藍軍單位 +' + G.VP_KILL + '、紅軍單位被殲滅 -' + G.VP_KILL + '。\n\n'
     + (st.hist.length ? st.hist.map(h => h.text).join('\n\n') : '（還沒有結算過任何回合）') + '\n';
 }
@@ -131,7 +134,7 @@ function plannedAt(k, exceptId) {
   return S.units.filter(u => u.side === st.side && u.str > 0 && !u.out && u.id !== exceptId).filter(u => {
     const x = o.units[u.id]; let end = u.off ? null : u.k;
     if (x && (x.type === 'move' || x.type === 'road' || x.type === 'attack') && x.path && x.path.length) end = x.path[x.path.length - 1];
-    if (x && x.type === 'ford') { const l = LINKS[x.link]; end = l.a === u.k ? l.b : l.a; }
+    if (x && x.type === 'ford') end = G.fordEnd(x.link, u.k);
     if (x && x.type === 'land') end = x.target;
     return end === k; });
 }
@@ -300,7 +303,7 @@ function orderMarks(O, side, S, fromPos) {
     let a = '';
     if ((o.type === 'move' || o.type === 'road') && from) a = arrow([ctr(from)].concat(o.path.map(ctr)), o.type === 'road' ? 'road' : 'move', col, off);
     if (o.type === 'attack' && from) { const p = (o.path || []).map(ctr), end = o.path && o.path.length ? o.path[o.path.length - 1] : from; if (p.length) a += arrow([ctr(from)].concat(p), 'move', col, off); a += arrow([ctr(end), ctr(o.target)], 'atk', col, off); }
-    if (o.type === 'ford' && from) { const l = LINKS[o.link]; a = arrow([ctr(from), ctr(l.a === from ? l.b : l.a)], 'ford', col, off); }
+    if (o.type === 'ford' && from && G.fordEnd(o.link, from)) a = arrow([ctr(from), ctr(G.fordEnd(o.link, from))], 'ford', col, off);
     if (o.type === 'land') { const [x, y] = ctr(o.target); a = arrow([[x - 70, y - 120], [x, y]], 'ford', col) + '<text class="tag" x="' + (x - 70) + '" y="' + (y - 126) + '">空降</text>'; }
     if (['block', 'clear', 'prime'].includes(o.type) && from) { const [x, y] = ctr(from); a = '<text class="tag" x="' + x + '" y="' + (y + 46) + '">' + { block: '設阻絕', clear: '撤阻絕', prime: '備爆破' }[o.type] + '</text>'; }
     if (on) top += '<g class="rt on">' + a + '</g>';       // 選中的單位：路線加粗、畫在最上層
@@ -330,7 +333,7 @@ function ghostList() {
   for (const [sd, o] of src) for (const u of S.units) { const x = o.units[u.id]; if (!x || u.side !== sd || u.str <= 0 || u.out) continue;
     let end = null;
     if (['move', 'road', 'attack'].includes(x.type) && x.path && x.path.length) end = x.path[x.path.length - 1];
-    else if (x.type === 'ford') { const l = LINKS[x.link]; end = l && (l.a === u.k ? l.b : l.a); } else if (x.type === 'land') end = x.target;
+    else if (x.type === 'ford') end = G.fordEnd(x.link, u.k); else if (x.type === 'land') end = x.target;
     if (end && end !== u.k) (by[end] = by[end] || []).push({ u, atk: x.type === 'attack' }); }
   for (const k of Object.keys(by)) by[k].forEach((g, i) => { const c = ctr(k); out.push({ id: g.u.id, k, side: g.u.side, text: ushort(g.u), color: ucolor(g.u), atk: g.atk, sel: !both && st.sel === g.u.id, slot: i, n: by[k].length, px: c[0], py: c[1] }); });
   return out;
@@ -472,7 +475,7 @@ function scoreBox() {
     + '<div class="goal">每回合結束，紅軍控制的據點得分：</div>'
     + '<div class="vps">' + G.VP_SITE.map(v => '<span>' + dot(v[0]) + v[1] + ' <b>+' + v[2] + '</b></span>').join('') + '</div>'
     + '<div class="dim">往台北突破每個單位 +' + G.VP_EXIT + '；藍軍每炸一座橋，紅軍 +' + G.VP_BLOW + '；每殲滅對方一個單位 ±' + G.VP_KILL + '。</div>'
-    + '<div class="portl">' + portLine() + '</div><div class="dim rf"><b>增援：</b>紅軍占領台北港連續兩回合後，每回合上岸 1 個重裝營（已上岸 ' + (S.reinf || 0) + ' 個）。藍軍增援分三批：第 2 回合機步二營、戰車二營到關渡大橋東端' + (S.turn > 2 ? '（已到）' : '') + '；第 3 回合 66 旅陸戰一營從林口出動、99 旅陸戰一營在紅軍灘頭南邊逆登陸、特戰營機降淡海新市鎮' + (S.turn > 3 ? '（已到）' : '') + '；第 4 回合戰車三營到蘆洲' + (S.turn > 4 ? '（已到）' : '') + '。</div></div>';
+    + '<div class="portl">' + portLine() + '</div><div class="dim rf"><b>增援：</b>紅軍占領台北港連續兩回合後，每回合上岸 1 個重裝營（已上岸 ' + (S.reinf || 0) + ' 個）。藍軍增援分四批：第 2 回合機步二營、戰車二營到關渡大橋東端' + (S.turn > 2 ? '（已到）' : '') + '；第 3 回合 66 旅陸戰一營從林口出動、99 旅陸戰一營在紅軍灘頭南邊逆登陸、特戰營機降淡海新市鎮' + (S.turn > 3 ? '（已到）' : '') + '；第 4 回合戰車三營到蘆洲' + (S.turn > 4 ? '（已到）' : '') + '；第 5、6 回合後備營到蘆洲、三重、北投' + (S.turn > 6 ? '（已到）' : '') + '。紅軍另有兩棲裝甲營在第 3、4 回合上岸。</div></div>';
 }
 // 某一格上的對方部隊名稱（例如「藍軍機步營」）
 const foes = (S, u, k) => { const es = G.unitsAt(S, k).filter(e => e.side !== u.side); return es.length ? SIDE[es[0].side] + es.map(e => e.label).join('、') : '對方部隊'; };
@@ -483,7 +486,7 @@ function mission(S, u, o) {
   if (o.type === 'attack') return '攻擊 ' + G.hexName(o.target) + '的' + foes(S, u, o.target) + (o.hold ? '（打完不前進）' : '');
   if (o.type === 'move') return '前往 ' + G.hexName(end);
   if (o.type === 'road') return '前往 ' + G.hexName(end) + '（走大路）';
-  if (o.type === 'ford') { const l = LINKS[o.link]; return '強渡到 ' + G.hexName(l.a === u.k ? l.b : l.a); }
+  if (o.type === 'ford') return '強渡到 ' + G.hexName(G.fordEnd(o.link, u.k));
   if (o.type === 'land') return '空降 ' + G.hexName(o.target);
   return ({ block: '設阻絕：', clear: '撤阻絕：', prime: '準備爆破：' })[o.type] + LINKS[o.link].name;
 }
@@ -492,7 +495,7 @@ function orderText(S, u, o) {
   if (o.type === 'move') return '移動到' + G.hexName(o.path[o.path.length - 1]);
   if (o.type === 'road') return '走大路趕到' + G.hexName(o.path[o.path.length - 1]);
   if (o.type === 'attack') return (o.path && o.path.length ? '先推進到' + G.hexName(o.path[o.path.length - 1]) + '，再' : '') + '攻擊' + G.hexName(o.target) + '的' + foes(S, u, o.target) + '（' + (o.hold ? '打完留在原地' : '打贏就前進占領') + '）';
-  if (o.type === 'ford') return '從' + LINKS[o.link].name + '渡河';
+  if (o.type === 'ford') return '從' + G.fordName(o.link) + '渡河';
   if (o.type === 'land') return '空降到' + G.hexName(o.target);
   return { block: '設置阻絕：', clear: '撤除阻絕：', prime: '準備爆破：' }[o.type] + LINKS[o.link].name;
 }
@@ -608,6 +611,9 @@ function planPanel() {
     if (o.units[sel.id]) s += btn('hold', null, '✕ 取消這個單位的命令', 'cancelb');
     if (!sel.off) {
       { const hx = MAP.hexes.find(h => G.K(h.c, h.r) === sel.k), far = Math.max(0, ...Object.values(op.road).map(p => p.length)), N = [];
+        if (T.art) N.push('<b>砲兵營：</b>只要它還在，藍軍每回合多 ' + G.ART_FIRE + ' 次遠程火力（按下面的「遠程火力」使用）。它只有 2 點兵力，對方的火力打得到它，被打掉加成就沒了。');
+        if (T.amph) N.push('<b>兩棲裝甲營：</b>站在河邊時，對岸亮藍色的格子都可以直接過河，不用靠橋或渡河點。');
+        if (sel.type === 'res') N.push('<b>後備營：</b>臨時動員的部隊，兵力只有 1 點。別拿它去進攻，占住位置拖時間就好。');
         if (sel.suppressed) N.push('<b class="warn">被火力壓制</b>：這回合最多走一格，攻防減半。');
         if (hx && !hx.road) N.push('它現在不在道路上：要先走到旁邊的道路格「上路」（這一步算兩格），再沿路前進。');
         N.push('走大路這回合最遠 ' + far + ' 格（滿額 ' + T.road + ' 格）。途中遭遇敵方部隊（接敵）就必須停下，所以前面有對方時走不遠；舊市區一格算兩格。');
@@ -630,7 +636,7 @@ function planPanel() {
   s += '</div>';
   // 支援
   s += '<div class="sec">支援</div><div class="sups">';
-  [['fire', '遠程火力'], ['air', '空中支援']].forEach(([t, n]) => { s += btn('sup', t, n + '<small>' + (t === 'fire' ? '每回合都有，這回合還能用 ' : '整場剩 ') + supLeft(t) + ' 次</small>', 'supb ' + t + (st.pend && st.pend.type === t ? ' on' : ''), supLeft(t) <= 0); });
+  [['fire', '遠程火力'], ['air', '空中支援']].forEach(([t, n]) => { s += btn('sup', t, n + '<small>' + (t === 'fire' ? (st.side === 'blue' && S.units.some(u => u.side === 'blue' && u.type === 'art' && u.str > 0) ? '每回合都有（砲兵營多給 ' + G.ART_FIRE + ' 次），還能用 ' : '每回合都有，這回合還能用 ') : '整場剩 ') + supLeft(t) + ' 次</small>', 'supb ' + t + (st.pend && st.pend.type === t ? ' on' : ''), supLeft(t) <= 0); });
   s += '</div>';
   o.support.forEach((p, i) => { s += '<div class="chip">' + { fire: '火力', air: '空中支援' }[p.type] + ' → ' + G.hexName(p.target) + btn('unsup', i, '取消', 'x') + '<small>' + fireEffect(p.target, p.type) + '</small></div>'; });
   if (side === 'blue') s += bridgeBox();
@@ -739,7 +745,7 @@ function helpHtml() {
     + '<li><b>集中兵力：</b>好幾個單位打同一格會合併計算。右邊的「這回合的攻擊預估」會告訴你戰力比夠不夠。</li>'
     + '<li><b>戰力比：</b>攻方攻擊力總和 ÷ 守方兵力總和。不到 1 比 1 攻方吃虧；1 比 1 互有損失；2 比 1 以上守方被逼退；3 比 1 以上攻方不再有損失；4 比 1 以上守方被擊潰。守軍被趕走後，攻方會直接前進占領。</li>'
     + '<li><b>會合：</b>一格可以站兩個單位。選了棋子之後，點另一個自己人所在、亮起來的格子，或按右邊的「會合 →」按鈕。兩個單位也可以同一回合走到同一個空格。</li>'
-    + '<li><b>火力：</b>遠程火力每回合都能用一次，空中支援整場次數有限，雙方都打得到全圖。只要那一格有對方部隊：每個單位各損失 ' + G.FIRE_DMG + ' 點（空中支援 ' + G.AIR_DMG + ' 點），那一格的每個單位都受損、都被壓制（攻防減半、最多走一格）。不看掩蔽，雙方算法相同。</li>'
+    + '<li><b>火力：</b>遠程火力每回合都能用一次（藍軍的砲兵營還在時，藍軍多兩次；所以紅軍通常要先打掉砲兵營），空中支援整場次數有限，雙方都打得到全圖。只要那一格有對方部隊：每個單位各損失 ' + G.FIRE_DMG + ' 點（空中支援 ' + G.AIR_DMG + ' 點），那一格的每個單位都受損、都被壓制（攻防減半、最多走一格）。不看掩蔽，雙方算法相同。</li>'
     + '<li><b>攻擊力看兵力：</b>攻擊力＝兵種攻擊力 × 剩餘兵力 ÷ 滿編兵力。戰車營滿編是 4，剩 2 點兵力就只有 2。</li>'
     + '<li><b>工兵連：</b>在橋頭兩格內可以設阻絕、撤阻絕（藍軍還能準備炸橋）；站在渡河點任何一端時，己方的戰車等單位才能從那裡過河。橋被炸了，就靠工兵把戰車送過去。</li>'
     + '<li><b>掩蔽：</b>市區、舊市區、山地的守軍防禦加倍（港區沒有掩蔽）。</li>'
@@ -751,7 +757,7 @@ function helpHtml() {
     + '<li>南邊的五股、蘆洲、三重是「舊市區」：走大路一格算兩格，攻方沒能擊退守軍時會多損失一點兵力。</li>'
     + '<li>炸橋要兩步：藍軍工兵先在橋頭兩格內花一回合「準備爆破」，之後的回合才能下令引爆；對方只要占住任一端橋頭就炸不了。工兵也能設阻絕、撤阻絕。</li>'
     + '<li><b>空降：</b>紅軍有三個空降營和一個空降輕裝甲營。可以落在任何沒有對方部隊的陸地格（突破口除外），一回合最多空投 ' + G.DROP_MAX + ' 個單位；落地當回合不能攻擊。空降部隊可以占據點得分，但站上突破口不算突破分。</li>'
-    + '<li>藍軍的增援分三批。第 2 回合：機步二營、戰車二營抵達關渡大橋東端一帶。第 3 回合：66 旅陸戰一營從林口的駐地出動；99 旅陸戰一營跨區增援，在紅軍灘頭南邊逆登陸；特戰營搭直升機機降到淡海新市鎮。第 4 回合：戰車三營從後方趕到蘆洲。增援在該回合結算結束時出現，下一回合開始可以下命令；預定地點被對方占住就晚一回合到。</li>'
+    + '<li>藍軍的增援分四批。第 2 回合：機步二營、戰車二營抵達關渡大橋東端一帶。第 3 回合：66 旅陸戰一營從林口的駐地出動；99 旅陸戰一營跨區增援，在紅軍灘頭南邊逆登陸；特戰營搭直升機機降到淡海新市鎮。第 4 回合：戰車三營從後方趕到蘆洲。第 5、6 回合：三個臨時動員的後備營分別到蘆洲、三重、北投（兵力只有 1 點，只能占位置、拖時間）。另外，紅軍在第 3、4 回合各有一個兩棲裝甲營在灘頭上岸，它可以從河岸任何地方過河。增援在該回合結算結束時出現，下一回合開始可以下命令；預定地點被對方占住就晚一回合到。</li>'
     + '<li><b>陸戰營</b>是兩棲部隊：速度跟機步營一樣，還可以從渡河點過河。<b>特戰營</b>是輕裝精銳：越野跟車輛一樣快（3 點移動力），也能從渡河點過河，但在開闊地打裝甲部隊時攻擊力減半。兩者的戰力都是 3 點。</li>'
     + '<li>棋子牌子下方的圓點是兵力，歸零就退出。</li>'
     + '<li>雙方下完命令後同時結算：引爆 → 火力 → 移動 → 交戰（含後撤與前進）→ 工兵作業。</li></ul></div>'
@@ -887,7 +893,7 @@ function makeCard() {
 const tutOn = () => safeGet('ts_tut') !== 'off';
 function tutSteps() {
   const side = st.side, o = () => (st.O && st.O[side]) || G.emptyOrders(), n = () => Object.keys(o().units).length, my = side === 'red' ? '紅色' : '藍色';
-  return (side === 'blue' ? [{ t: '<b>藍軍的開局任務。</b>紅軍一上岸就會全力打台北港，港口守不住是預期中的事，不用勉強。前兩回合該做的是：① 讓紅軍多付出代價；② 讓工兵開始準備爆破；③ 把機步一營、戰車一營擺到能反擊的位置。<br>第 2、3 回合增援會陸續趕到（預備隊、66 旅陸戰營、逆登陸的陸戰營、機降的特戰營），那時候才是反擊的時機。', done: () => false, skip: '知道了，開始下命令 ▸' }] : []).concat([
+  return (side === 'blue' ? [{ t: '<b>藍軍的開局任務。</b>紅軍一上岸就會全力打台北港，港口守不住是預期中的事，不用勉強。前兩回合該做的是：① 讓紅軍多付出代價；② 讓工兵開始準備爆破；③ 把機步一營、戰車一營擺到能反擊的位置；④ 砲兵營在淡江大學旁邊，趁它還在，每回合三次遠程火力都要用掉（紅軍一定會先打它）。<br>第 2、3 回合增援會陸續趕到（預備隊、66 旅陸戰營、逆登陸的陸戰營、機降的特戰營），那時候才是反擊的時機。', done: () => false, skip: '知道了，開始下命令 ▸' }] : []).concat([
     { t: '<b>先選一個單位。</b>點地圖上自己的棋子（' + my + '牌子），或點下面「我的單位」清單裡的任何一列。', done: () => !!st.sel || n() > 0 },
     { t: '<b>替它下命令。</b>地圖上亮起來的格子，就是它這回合能做的事：<span class="tg mv">綠色</span>是走過去，<span class="tg rd">黃色</span>是沿大路快速前進，<span class="tg at">紅色</span>是攻擊那一格的對手。點其中一格就下好了。<small>（沒有亮起來？再點一次棋子。）</small>', done: () => n() > 0 },
     { t: '<b>命令下好了。</b>地圖上多了箭頭和一個半透明的「影子棋子」，那是它這回合要去的地方；清單上也寫著它的任務，下錯了就按那一列右邊的 ✕。<br>現在再替<b>另外兩個單位</b>下命令。好幾個單位攻擊同一格，戰力會加在一起。', done: () => n() >= 3 },
@@ -1062,13 +1068,16 @@ const GLOSS = {
   '阻絕': '在橋上或隧道裡設路障。設好之後誰都不能通過，之後也可以撤除。',
   '爆破': '在橋上裝好炸藥。準備爆破要花一回合，之後藍軍才能下令引爆。',
   '空降': '用運輸機把部隊空投到戰場上。紅軍的空降單位一開始在場外，一回合最多空投 2 個。',
-  '遠程火力': '火砲或火箭從遠處打過來。打一整格，那一格每個單位各損失 1 點，整格被壓制。雙方每回合各有一次。',
+  '遠程火力': '火砲或火箭從遠處打過來。打一整格，那一格每個單位各損失 1 點，整格被壓制。雙方每回合各有一次；藍軍的砲兵營還在時，藍軍每回合多兩次。',
   '空中支援': '飛機來轟炸，威力比遠程火力大（每個單位各損失 2 點），但整場次數有限，飛進對方防空範圍還可能被打下來。',
   '防空': '保護某個區域不被飛機轟炸的武器。空中支援打進對方防空範圍，有一半機率被攔截。',
   '重裝營': '從台北港上岸的重型裝甲部隊，攻擊和防守都最強。',
   '機步營': '坐裝甲車移動的步兵：比步兵快，可以走大路快速機動。',
   '守備營': '專門守據點的部隊：攻擊力不高，但很耐打。',
   '陸戰營': '兩棲部隊：速度跟機步營一樣，而且可以從渡河點過河。',
+  '兩棲裝甲營': '紅軍會浮水的裝甲車部隊：火力不強，但河岸任何地方都能直接過河，不用靠橋或渡河點。',
+  '砲兵營': '藍軍的火砲部隊：只要它還在，藍軍每回合多兩次遠程火力；本身只有 2 點兵力，很容易被打掉。',
+  '後備營': '戰事開打後臨時動員的部隊：訓練和裝備都不足，兵力只有 1 點，只能占位置、拖時間。',
   '特戰營': '輕裝的精銳部隊：越野很快，可以搭直升機機降，但沒有重裝備。',
   '逆登陸': '守方從海上繞到攻方的後面上岸，威脅對方的灘頭和補給。',
   '機降': '部隊搭直升機直接降落到目的地，不用走地面的路。',
@@ -1153,8 +1162,8 @@ let sayTurn = -1, saySnap = {};
 let sayRf = '';
 function sayReinf() {
   if (!V3 || !V3.say || st.view !== 'result' || !st.S) return; const key = st.S.turn + '|' + st.events.length; if (sayRf === key) return; sayRf = key;
-  const L = { march: '66 旅出動！', landing: '陸戰隊，上岸！', heli: '特戰營機降完成！', reserve: '預備隊趕到！' };
-  st.events.filter(e => e.k === 'reinf' && L[e.card] && !(e.fx && st.v3d)).forEach((e, i) => G.unitsAt(st.S, e.hexes[0]).filter(u => u.side === 'blue' && e.text.includes(u.label)).forEach(u => V3.say(u.id, L[e.card], 4.5 + i * 0.4)));
+  const L = { march: '66 旅出動！', landing: '陸戰隊，上岸！', heli: '特戰營機降完成！', reserve: '預備隊趕到！', reservist: '後備部隊報到！', amph: '兩棲裝甲，上岸！' };
+  st.events.filter(e => e.k === 'reinf' && L[e.card] && !(e.fx && st.v3d)).forEach((e, i) => G.unitsAt(st.S, e.hexes[0]).filter(u => e.text.includes(u.label)).forEach(u => V3.say(u.id, L[e.card], 4.5 + i * 0.4)));
 }
 function sayOrders() {
   if (!V3 || !V3.say || st.view !== 'plan' || !st.O || !st.S) return;
