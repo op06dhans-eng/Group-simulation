@@ -549,22 +549,24 @@ function make3D(el, MAP, cb) {
     const FUR = [], ZB = [], ZU = [], ZI = [], GAN = [], CARP = [], BRL = [], RDS = [], MP = [], SL = []; root.__rds = RDS; let ri0 = 0; let sigN = 0, lampN = 0, busN = 0;
     const HC = MAP.hexes.map(h => [(h.c + 0.5 + 0.5 * (h.r & 1)) * 0.96, 0.554 + h.r * 0.831, h]), hexAt = (x, z) => { let best = null, bd = 1e9; for (const [hx, hz, h] of HC) { const d = (hx - x) * (hx - x) + (hz - z) * (hz - z); if (d < bd) { bd = d; best = h; } } return bd < 0.5 ? best : null; };
     const tn = MAP.tunnel, inTunnel = (x, z) => tn && x * 100 > Math.min(tn.a[0], tn.b[0]) && x * 100 < Math.max(tn.a[0], tn.b[0]) && Math.abs(z * 100 - tn.a[1]) < 14;
-    const { ALL, JN } = roadNet(), WD = RWD;
+    const { ALL, JN } = roadNet(), WD = RWD, GAPS = []; root.__gaps = GAPS;
     // 第一遍：每條路的取樣點、哪裡是水、哪裡架橋、路面高度
     for (const r of ALL) { const kind = r.kind, wd = WD[kind], P = r.P, S = [];
       for (let i = 0; i < P.length - 1; i++) { const [ax, az] = P[i], [bx, bz] = P[i + 1], n = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / 0.035)); for (let j = 0; j < n; j++) S.push([ax + (bx - ax) * j / n, az + (bz - az) * j / n]); }
       S.push(P[P.length - 1]);
       // 跨河的地方：一般道路直接接成橋（橋面抬高、兩頭緩坡上橋），遊戲本身的公路另有專門的大橋模型，照舊在水面斷開
       const W8 = S.map(p => wet(p[0], p[1])), BR = S.map(() => false);
-      if (!r.game) { let i = 0; while (i < S.length) { if (!W8[i]) { i++; continue; } let j = i; while (j < S.length && W8[j]) j++; if ((j - i) * 0.035 < 0.14) { for (let k = i; k < j; k++) W8[k] = false; } else if (i > 0 && j < S.length && (j - i) * 0.035 < 1.6) for (let k = i; k < j; k++) BR[k] = true; i = j; } }
+      { let i = 0; while (i < S.length) { if (!W8[i]) { i++; continue; } let j = i; while (j < S.length && W8[j]) j++; if ((j - i) * 0.035 < 0.14) { for (let k = i; k < j; k++) W8[k] = false; } else if ((i > 0 && j < S.length && (j - i) * 0.035 < 1.6) || ((i === 0) !== (j === S.length) && (j - i) * 0.035 < 0.5)) for (let k = i; k < j; k++) BR[k] = true; i = j; } }       // 路的一頭伸在水面上接著別條橋的，也算橋
       const Y = S.map((p, i) => { const a = S[Math.max(0, i - 1)], b = S[Math.min(S.length - 1, i + 1)]; let tx = b[0] - a[0], tz = b[1] - a[1]; const L = Math.hypot(tx, tz) || 1; tx /= L; tz /= L;
         return Math.max(heightAt(p[0] - tz * wd / 2, p[1] + tx * wd / 2), heightAt(p[0] + tz * wd / 2, p[1] - tx * wd / 2), heightAt(p[0], p[1])) + 0.008; });
-      { let i = 0; while (i < S.length) { if (!BR[i]) { i++; continue; } let j = i; while (j < S.length && BR[j]) j++; const H = Math.max(Y[i - 1], Y[j] || 0, 0.024), R = 5;
+      { let i = 0; while (i < S.length) { if (!BR[i]) { i++; continue; } let j = i; while (j < S.length && BR[j]) j++; const H = Math.max(Y[i - 1] || 0, Y[j] || 0, 0.024), R = 5;
           for (let k = i; k < j; k++) Y[k] = H; for (let k = 1; k <= R; k++) { const t = 1 - k / (R + 1), sm = t * t * (3 - 2 * t); if (i - k >= 0 && !BR[i - k]) Y[i - k] = Math.max(Y[i - k], Y[i - k] + (H - Y[i - k]) * sm); if (j - 1 + k < S.length && !BR[j - 1 + k]) Y[j - 1 + k] = Math.max(Y[j - 1 + k], Y[j - 1 + k] + (H - Y[j - 1 + k]) * sm); } i = j; } }
       r._tun = S.map(() => false);
       if (r === ALL[3] && MAP.tunnel) { const t = MAP.tunnel, A = [t.a[0] / 100, t.a[1] / 100], B = [t.b[0] / 100, t.b[1] / 100], arg = Q => { let bi = 0, bd = 1e9; S.forEach((p, i) => { const d = Math.hypot(p[0] - Q[0], p[1] - Q[1]); if (d < bd) { bd = d; bi = i; } }); return bi; };
         const i0 = Math.min(arg(A), arg(B)), i1 = Math.max(arg(A), arg(B)); for (let i = i0; i <= i1; i++) r._tun[i] = true;
         for (const [i, k] of [[i0, 1], [i1, -1]]) { const p = S[i], q = S[Math.max(0, Math.min(S.length - 1, i + k * 2))], L = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1; portal(p, (q[0] - p[0]) / L, (q[1] - p[1]) / L, Y[i], wd, Math.hypot(S[i1][0] - S[i0][0], S[i1][1] - S[i0][1])); } }
+      S.forEach((p, i) => { if (wet(p[0], p[1]) && !BR[i]) Y[i] = Math.max(Y[i], 0.022); });       // 涵洞上的路面至少要高過水面
+      { let i = 0; while (i < S.length) { if (!W8[i] || BR[i] || r._tun[i]) { i++; continue; } let j = i; while (j < S.length && W8[j] && !BR[j]) j++; GAPS.push([+S[i][0].toFixed(2), +S[i][1].toFixed(2), +((j - i) * 0.035).toFixed(2), r.game ? 'game' : r.kind]); i = j; } }
       r._S = S; r._W8 = W8; r._BR = BR; r._Y = Y; }
     const RK = { six: 5, rd: 4, lk: 3, city: 2, st: 1 };
     // 第二遍：路口兩邊的路面高度對齊（一條路的端點接到另一條路上時，端點高度改成那條路的高度，再用幾個點慢慢過渡）
