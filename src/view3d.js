@@ -128,7 +128,7 @@ function make3D(el, MAP, cb) {
     L.P.forEach((p, i) => { const gy = heightAt(p[0], p[2]) + 0.006, f = Math.max(0, Math.min(1, (i - g7 - 2) / 14)); p[1] = p[1] + (gy - p[1]) * f; });
     MRT.push(L); }
   // 捷運高架橋和挪過的台2線經過的地方，城鎮格的樓房不能蓋在上面
-  const CLR = []; for (const m of MRT) for (const p of m.P) CLR.push([p[0], p[2], 0.035]);
+  const CLR = []; for (const m of MRT) for (const p of m.P) CLR.push([p[0], p[2], 0.05]);
   for (let i = RIV.a - 2; i < Math.min(R2S.length - 1, RIV.b + 3); i++) for (let k = 0; k < 4; k++) { const a = R2S[i], b = R2S[i + 1]; CLR.push([a[0] + (b[0] - a[0]) * k / 4, a[1] + (b[1] - a[1]) * k / 4, 0.09]); }
   // 捷運外側（靠河那一邊）是水筆仔的泥灘地，不能蓋房子
   const riverSide = (x, z, r) => { if (campE(x, z) < 1.5) return true; let bi = -1, bd = 9; for (let i = RIV.a; i <= RIV.b; i++) { const d = Math.hypot(R2[i][0] - x, R2[i][1] - z); if (d < bd) { bd = d; bi = i; } } if (bi < 0 || bd > 0.6) return false; return (x - R2[bi][0]) * rivN[bi][0] + (z - R2[bi][1]) * rivN[bi][1] > -0.03 - r; };
@@ -208,7 +208,7 @@ function make3D(el, MAP, cb) {
   }
   // 可愛風的小地標：比實際大好幾倍、顏色鮮明的積木造型，讓人一眼認得出台北市區
   const LMK = [geoXZ(303081, 2774576).concat([0.2]), geoXZ(302166, 2771172).concat([0.2])];       // 地標周圍不放背景樓房
-  for (const m of MRT) for (const p of m.P) LMK.push([p[0], p[2], 0.04]);       // 高架橋經過的地方不放背景樓房
+  for (const m of MRT) for (const p of m.P) LMK.push([p[0], p[2], 0.055]);       // 高架橋經過的地方不放背景樓房
   for (const p of XRP) LMK.push([p[0], p[1], p[2] * 0.9]);       // 額外道路經過的地方也不放
   {
     const cone = (parent, r, h, seg, c, x, y, z, rot) => { const m = new T.Mesh(new T.ConeGeometry(r, h, seg), LAM(c)); m.position.set(x, y, z); m.rotation.y = rot || 0; m.castShadow = true; parent.add(m); return m; };
@@ -549,12 +549,19 @@ function make3D(el, MAP, cb) {
       const pos = [], idx = [], nor = [];
       P.forEach((p, i) => { const a = P[Math.max(0, i - 1)], b = P[Math.min(last, i + 1)]; let tx = b[0] - a[0], tz = b[2] - a[2]; const l = Math.hypot(tx, tz) || 1; tx /= l; tz /= l;
         let y = p[1]; if (i > under) y = p[1] - (i - under) / (last - under) * (p[1] + 0.02);       // 最後一段往下斜進地下
-        p[3] = y; p[4] = tx; p[5] = tz; const w = 0.022;
+        p[3] = y; p[4] = tx; p[5] = tz; const w = 0.036;
         pos.push(p[0] - tz * w, y, p[2] + tx * w, p[0] + tz * w, y, p[2] - tx * w); nor.push(0, 1, 0, 0, 1, 0);
         if (i) { const k = i * 2; idx.push(k - 2, k, k - 1, k - 1, k, k + 1); }
-        if (i % 3 === 0 && i <= under && y - heightAt(p[0], p[2]) > 0.012) { const gy = heightAt(p[0], p[2]); L.push([0.011, y - gy, 0.011, PIER, p[0], gy + (y - gy) / 2 - 0.004, p[2]]); } });
+        if (i % 3 === 0 && i <= under && y - heightAt(p[0], p[2]) > 0.012) { const gy = heightAt(p[0], p[2]); L.push([0.018, y - gy, 0.024, PIER, p[0], gy + (y - gy) / 2 - 0.004, p[2]]); } });
       const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new T.Float32BufferAttribute(nor, 3)); g.setIndex(idx);
       const dk = new T.Mesh(g, new T.MeshLambertMaterial({ color: DECK, side: T.DoubleSide })); dk.castShadow = true; dk.receiveShadow = true; scene.add(dk);
+      { const rp = [], ri = []; let n0 = 0; const SL = [];
+        for (const tr of [-0.017, 0.017]) for (const rr of [-0.0055, 0.0055]) { const o = tr + rr, base = rp.length / 3;
+          P.forEach((p, i) => { const y = p[3] + 0.003, tx = p[4], tz = p[5]; rp.push(p[0] - tz * (o - 0.0012), y, p[2] + tx * (o - 0.0012), p[0] - tz * (o + 0.0012), y, p[2] + tx * (o + 0.0012)); if (i) { const k = base + i * 2; ri.push(k - 2, k, k - 1, k - 1, k, k + 1); } }); }
+        const rg = new T.BufferGeometry(); rg.setAttribute('position', new T.Float32BufferAttribute(rp, 3)); rg.setIndex(ri); rg.computeVertexNormals(); scene.add(new T.Mesh(rg, new T.MeshBasicMaterial({ color: 0x6f747a, side: T.DoubleSide })));
+        const step = m.step, every = Math.max(1, Math.round(0.011 / step)), cnt = Math.ceil(P.length / every) * 2, SI = new T.InstancedMesh(new T.BoxGeometry(1, 1, 1), LAM(0x8a7f72), cnt), m4 = new T.Matrix4(), q = new T.Quaternion(), e = new T.Euler(), v = new T.Vector3(), sc = new T.Vector3(0.004, 0.0015, 0.017); let k = 0;
+        P.forEach((p, i) => { if (i % every) return; for (const tr of [-0.017, 0.017]) { e.set(0, Math.atan2(-p[5], p[4]), 0); q.setFromEuler(e); v.set(p[0] - p[5] * tr, p[3] + 0.0018, p[2] + p[4] * tr); m4.compose(v, q, sc); SI.setMatrixAt(k++, m4); } });
+        SI.count = k; SI.receiveShadow = true; scene.add(SI); }
       const sideG = g.clone(); sideG.scale(1, 1, 1); sideG.translate(0, -0.006, 0); const sd = new T.Mesh(sideG, new T.MeshLambertMaterial({ color: LC, side: T.DoubleSide })); scene.add(sd);       // 橋面底下一條紅色的線，遠看就認得出是紅線
       // 車站：高架站是一節有圓弧屋頂的玻璃月台，底下有穿堂、地面有入口亭、手扶梯和電梯；淡水站是平面的終點站，長長的黃色月台棚加一棟紅磚站房
       const nameTex = (nm, big) => { const c = document.createElement('canvas'); c.width = 256; c.height = 72; const g = c.getContext('2d'); g.fillStyle = '#ffffff'; g.fillRect(0, 0, 256, 72); g.fillStyle = LC; g.fillRect(0, 0, 256, 10); g.fillRect(0, 62, 256, 10);
@@ -582,11 +589,11 @@ function make3D(el, MAP, cb) {
           plane(gp, nameTex(nm, true), 0.085, 0.024, 0.03, g0 + 0.038, hz + s * 0.0335, s > 0 ? 0 : Math.PI);
           return; }
         const L = 0.2, el = y - hy > 0.03;
-        box(gp, L, 0.008, 0.078, 0xd9d6cf, 0, y - 0.003, 0);                                     // 月台
-        for (const z of [-0.036, 0.036]) { box(gp, L, 0.016, 0.004, 0xf4f4ef, 0, y + 0.007, z); const gl = new T.Mesh(BOX, GL); gl.scale.set(L * 0.9, 0.009, 0.005); gl.position.set(0, y + 0.01, z); gp.add(gl); }
-        const rf = new T.Mesh(roofG, RM); rf.scale.set(L + 0.02, 0.5, 1); rf.position.set(0, y + 0.017, 0); rf.castShadow = true; gp.add(rf);      // 圓弧屋頂
-        for (const z of [-0.046, 0.046]) box(gp, L + 0.02, 0.004, 0.005, LCH, 0, y + 0.017, z);
-        plane(gp, nameTex(nm), 0.07, 0.02, 0, y + 0.006, 0.0395, 0); plane(gp, nameTex(nm), 0.07, 0.02, 0, y + 0.006, -0.0395, Math.PI);
+        box(gp, L, 0.008, 0.1, 0xd9d6cf, 0, y - 0.003, 0);                                     // 月台
+        for (const z of [-0.05, 0.05]) { box(gp, L, 0.016, 0.004, 0xf4f4ef, 0, y + 0.007, z); const gl = new T.Mesh(BOX, GL); gl.scale.set(L * 0.9, 0.009, 0.005); gl.position.set(0, y + 0.01, z); gp.add(gl); }
+        const rf = new T.Mesh(roofG, RM); rf.scale.set(L + 0.02, 0.6, 1.3); rf.position.set(0, y + 0.017, 0); rf.castShadow = true; gp.add(rf);      // 圓弧屋頂
+        for (const z of [-0.06, 0.06]) box(gp, L + 0.02, 0.004, 0.005, LCH, 0, y + 0.017, z);
+        plane(gp, nameTex(nm), 0.08, 0.023, 0, y + 0.008, 0.0525, 0); plane(gp, nameTex(nm), 0.08, 0.023, 0, y + 0.008, -0.0525, Math.PI);
         if (el) {
           const h = y - hy, cy = hy + (y - hy) * 0.55;
           box(gp, 0.11, 0.022, 0.066, 0xf1efe8, 0, y - 0.019, 0); box(gp, 0.112, 0.005, 0.068, LCH, 0, y - 0.03, 0);      // 穿堂
@@ -598,21 +605,22 @@ function make3D(el, MAP, cb) {
         } });
     });
     if (L.length) scene.add(merged(L));
-    const cars = (n, c2) => { const A = new T.InstancedMesh(BOX, LAM(0xffffff), n * 2), col = new T.Color(); for (let i = 0; i < n; i++) { A.setColorAt(i * 2, col.set(0xf4f4f0)); A.setColorAt(i * 2 + 1, col.set(c2 || 0xd23a2e)); } A.instanceColor.needsUpdate = true; A.frustumCulled = false; A.castShadow = true; scene.add(A); return A; };
+    const cars = (n, c2) => { const A = new T.InstancedMesh(BOX, LAM(0xffffff), n * 3), col = new T.Color(); for (let i = 0; i < n; i++) { A.setColorAt(i * 3, col.set(0xf4f4f0)); A.setColorAt(i * 3 + 1, col.set(c2 || 0xd23a2e)); A.setColorAt(i * 3 + 2, col.set(0x2b3a4a)); } A.instanceColor.needsUpdate = true; A.frustumCulled = false; A.castShadow = true; scene.add(A); return A; };
     trains.push({ m: MRT[0], n: 6, A: cars(6), s: 0.6, dir: 1, side: 1, wait: 0 }, { m: MRT[0], n: 6, A: cars(6), s: MRT[0].P.length * MRT[0].step * 0.6, dir: -1, side: -1, wait: 0 }, { m: MRT[1], n: 3, A: cars(3), s: 0.05, dir: 1, side: 1, wait: 0 }, { m: MRT[2], n: 3, A: cars(3, 0x3aa0d8), s: 0.05, dir: 1, side: 1, wait: 0 }, { m: MRT[2], n: 3, A: cars(3, 0x3aa0d8), s: MRT[2].P.length * MRT[2].step * 0.55, dir: -1, side: -1, wait: 0 });
   }
   function trainTick(dt) {
     const m4 = new T.Matrix4(), q = new T.Quaternion(), e = new T.Euler(), p = new T.Vector3(), sc = new T.Vector3();
-    for (const t of trains) { const M = t.m, P = M.P, len = (P.length - 1) * M.step, CL = 0.031;
+    for (const t of trains) { const M = t.m, P = M.P, len = (P.length - 1) * M.step, CL = 0.044;
       if (t.wait > 0) t.wait -= dt;
       else { const s0 = t.s; t.s += 0.42 * dt * t.dir;
         const ends = t.dir > 0 ? len - 0.02 : (t.n - 1) * CL + 0.02; if ((t.dir > 0 && t.s >= ends) || (t.dir < 0 && t.s <= ends)) { t.s = ends; t.dir = -t.dir; t.wait = 2.2; }
         else for (const i of M.st) { const ss = i * M.step + (t.dir > 0 ? 0.03 : 0.03 + (t.n - 1) * CL) * 0; if ((s0 - ss) * (t.s - ss) < 0) { t.s = ss; t.wait = 1.4; break; } } }
       for (let c = 0; c < t.n; c++) { const s = Math.max(0, Math.min(len, t.s - c * CL * t.dir)), f = s / M.step, i = Math.min(P.length - 2, Math.floor(f)), u = f - i, a = P[i], b = P[i + 1];
-        const tx = a[4], tz = a[5], off = 0.01 * t.side, x = a[0] + (b[0] - a[0]) * u - tz * off, z = a[2] + (b[2] - a[2]) * u + tx * off, y = (a[3] + (b[3] - a[3]) * u);
+        const tx = a[4], tz = a[5], off = 0.017 * t.side, x = a[0] + (b[0] - a[0]) * u - tz * off, z = a[2] + (b[2] - a[2]) * u + tx * off, y = (a[3] + (b[3] - a[3]) * u);
         const hid = y < heightAt(x, z) - 0.004;
-        e.set(0, Math.atan2(-tz, tx), 0); q.setFromEuler(e); p.set(x, y + 0.0085, z); sc.set(hid ? 0 : 0.029, 0.014, 0.014); m4.compose(p, q, sc); t.A.setMatrixAt(c * 2, m4);
-        p.set(x, y + 0.0045, z); sc.set(hid ? 0 : 0.0295, 0.004, 0.0145); m4.compose(p, q, sc); t.A.setMatrixAt(c * 2 + 1, m4); }
+        e.set(0, Math.atan2(-tz, tx), 0); q.setFromEuler(e); p.set(x, y + 0.012, z); sc.set(hid ? 0 : 0.042, 0.019, 0.0185); m4.compose(p, q, sc); t.A.setMatrixAt(c * 3, m4);
+        p.set(x, y + 0.006, z); sc.set(hid ? 0 : 0.0425, 0.005, 0.019); m4.compose(p, q, sc); t.A.setMatrixAt(c * 3 + 1, m4);
+        p.set(x, y + 0.0145, z); sc.set(hid ? 0 : 0.036, 0.0055, 0.019); m4.compose(p, q, sc); t.A.setMatrixAt(c * 3 + 2, m4); }
       t.A.instanceMatrix.needsUpdate = true; }
   }
   // ---------- 部隊頭上的對話框（只有文字） ----------
@@ -781,6 +789,20 @@ function make3D(el, MAP, cb) {
   const campDecal = (() => { const c = document.createElement('canvas'); c.width = campCv.width; c.height = campCv.height; const t = new T.CanvasTexture(c); t.anisotropy = 8;
     const m = new T.Mesh(new T.PlaneGeometry(CAMP.ax * 2, CAMP.az * 2), new T.MeshLambertMaterial({ map: t, transparent: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })); m.rotation.x = -Math.PI / 2; m.position.set(CAMP.x, campus.position.y + 0.0015, CAMP.z); m.receiveShadow = true; m.renderOrder = 1; scene.add(m);
     return { m, update(ov) { const g = c.getContext('2d'); g.clearRect(0, 0, c.width, c.height); g.drawImage(campCv, 0, 0); if (ov && ov.width) { g.save(); g.globalCompositeOperation = 'source-atop'; const kx = ov.width / W, kz = ov.height / D; g.drawImage(ov, (CAMP.x - CAMP.ax) * kx, (CAMP.z - CAMP.az) * kz, CAMP.ax * 2 * kx, CAMP.az * 2 * kz, 0, 0, c.width, c.height); g.restore(); } t.needsUpdate = true; } }; })();
+  // 淡江校園外圍：學府路、水源街沿線擠滿四五層的住宅和店面（照空拍圖），補滿校園和外圍道路之間的空地
+  { const L = [], PAL = ['#f2efe8', '#e2ded6', '#cfd4da', '#eadbc6', '#d9d6cf', '#e8c8b8', '#c9d6c4'], ROOF = ['#b5553c', '#7d8a8f', '#c9c2b6', '#8a6f5a', '#5f8f7a'];
+    const nearRd = (x, z) => XRP.some(r => Math.abs(r[0] - x) < r[2] + 0.012 && Math.abs(r[1] - z) < r[2] + 0.012);
+    let n = 0; for (let t = 0; t < 2600 && n < 150; t++) { const x = CAMP.x + rnd(-1, 1) * CAMP.ax * 1.9, z = CAMP.z + rnd(-1, 1) * CAMP.az * 2.6, e = campE(x, z); if (e < 1.04 || e > 2.6) continue;
+      if (nearRd(x, z) || MRT.some(m => m.P.some(p => Math.abs(p[0] - x) < 0.06 && Math.abs(p[2] - z) < 0.06))) continue;
+      const w = rnd(0.03, 0.055), d = rnd(0.03, 0.05), hh = n % 9 === 0 ? rnd(0.09, 0.15) : rnd(0.035, 0.07), y = heightAt(x, z); if (y < 0.004) continue;
+      L.push([w, hh, d, PAL[Math.floor(rnd(0, PAL.length))], x, y + hh / 2, z, 1]); if (n % 2) L.push([w * 1.06, 0.008, d * 1.06, ROOF[Math.floor(rnd(0, ROOF.length))], x, y + hh + 0.004, z]); n++; }
+    // 竿蓁林、紅樹林一帶：淡水河岸和台2線之間的住宅區，靠捷運站和輕軌站的地方有幾棟高樓
+    n = 0; for (let t = 0; t < 4000 && n < 170; t++) { const x = rnd(8.85, 10.35), z = rnd(2.45, 4.05), y = heightAt(x, z); if (y < 0.004 || y > 0.2) continue;
+      const nearSt = Math.min(...TK.st.slice(0, 4).map(q => Math.hypot((q[1] - MAP.geo.e0) / UM - x, (MAP.geo.n1 - q[2]) / UM - z))), dens = nearSt < 0.35 ? 1 : nearSt < 0.7 ? 0.55 : 0.2; if (rnd(0, 1) > dens) continue;
+      const w = rnd(0.035, 0.065), d = rnd(0.035, 0.06); if (blocked(x, z, w, d) || nearRd(x, z) || campE(x, z) < 1.6 || MRT.some(m => m.P.some(p => Math.abs(p[0] - x) < 0.06 && Math.abs(p[2] - z) < 0.06))) continue;
+      const hh = nearSt < 0.35 && n % 4 === 0 ? rnd(0.16, 0.3) : rnd(0.04, 0.09);
+      L.push([w, hh, d, PAL[Math.floor(rnd(0, PAL.length))], x, y + hh / 2, z, 1]); if (n % 2) L.push([w * 1.06, 0.008, d * 1.06, ROOF[Math.floor(rnd(0, ROOF.length))], x, y + hh + 0.004, z]); n++; }
+    if (L.length) scene.add(merged(L)); }
   // ---------- 「你在這裡」：驚聲大樓頂上插一支會跳的大頭針 ----------
   const youPin = (() => { const tp = campus.localToWorld(new T.Vector3(...campus.userData.top)), g = new T.Group(); g.position.set(tp.x, tp.y - 0.02, tp.z); g.scale.setScalar(0.7); scene.add(g);
     const pole = new T.Mesh(new T.CylinderGeometry(0.008, 0.008, 0.7, 8), LAM(0xd9d9d9)); pole.position.y = 0.35; pole.visible = false; g.add(pole);
