@@ -44,10 +44,10 @@ function makeGame(MAP) {
     heavy: { name: '重裝營', ch: '重', atk: 5, str: 5, mp: 3, road: 6, armor: true, townHalf: true },
     gar:   { name: '守備營', ch: '守', atk: 2, str: 4, mp: 2, road: 4, soft: true },
     mech:  { name: '機步營', ch: '機', atk: 3, str: 3, mp: 3, road: 6 },
-    mar:   { name: '陸戰營', ch: '陸', atk: 3, str: 3, mp: 3, road: 6, ford: true },                   // 兩棲部隊：車輛的速度，而且可以從渡河點過河
-    sof:   { name: '特戰營', ch: '特', atk: 3, str: 3, mp: 3, road: 4, ford: true, soft: true },     // 輕裝精銳：翻山越嶺跟車輛一樣快，但沒有重裝備
+    mar:   { name: '陸戰營', ch: '陸', atk: 3, str: 3, mp: 6, road: 12, ford: true },                   // 兩棲部隊：車輛的速度，而且可以從渡河點過河
+    sof:   { name: '特戰營', ch: '特', atk: 3, str: 3, mp: 6, road: 8, ford: true, soft: true },     // 輕裝精銳：翻山越嶺跟車輛一樣快，但沒有重裝備
   };
-  const BLUE_REINF = [[2, 'mech', '機步二營'], [2, 'arm', '戰車二營'], [3, 'mar', '66旅陸戰一營', '3,11', 'march'], [3, 'mar', '99旅陸戰一營', '0,8', 'landing'], [3, 'sof', '特戰營', '7,0', 'heli']];
+  const BLUE_REINF = [[2, 'mech', '機步二營'], [2, 'arm', '戰車二營'], [3, 'mar', '66旅陸戰一營', '3,11', 'march'], [3, 'mar', '99旅陸戰一營', '0,8', 'landing'], [3, 'sof', '特戰營', '7,0', 'heli'], [4, 'arm', '戰車三營', '9,10', 'rear']];
   const SIDE = { red: '紅軍', blue: '藍軍' };
   const other = s => s === 'red' ? 'blue' : 'red';
   const NAMED = Object.keys(H).filter(k => H[k].name && land(k)).map(k => [k, H[k].name]).concat(OBJ.map(o => [o.k, o.name]), [[SITE.beach, '灘頭']]);
@@ -271,18 +271,20 @@ function makeGame(MAP) {
     for (const side of ['blue', 'red']) for (const id of Object.keys(O[side].units)) {
       const o = O[side].units[id], u = byId(id); if (!u || u.side !== side) continue;
       if ((o.type === 'move' || o.type === 'road') && !u.off && Array.isArray(o.path) && o.path.length)
-        movers.push({ u, path: o.path.slice(0, o.type === 'road' ? TYPES[u.type].road : 3), i: 0, mode: o.type === 'road' ? 'road' : 'normal', mp: TYPES[u.type].mp, rc: TYPES[u.type].road, done: false });
-      if (o.type === 'attack' && !u.off && Array.isArray(o.path) && o.path.length) movers.push({ u, path: o.path.slice(0, 3), i: 0, mode: 'normal', mp: TYPES[u.type].mp, rc: 0, done: false, atk: true });
+        movers.push({ u, path: o.path.slice(0, o.type === 'road' ? TYPES[u.type].road : TYPES[u.type].mp), i: 0, mode: o.type === 'road' ? 'road' : 'normal', mp: TYPES[u.type].mp, rc: TYPES[u.type].road, done: false });
+      if (o.type === 'attack' && !u.off && Array.isArray(o.path) && o.path.length) movers.push({ u, path: o.path.slice(0, TYPES[u.type].mp), i: 0, mode: 'normal', mp: TYPES[u.type].mp, rc: 0, done: false, atk: true });
       if (o.type === 'ford' && !u.off) { const f = canFord(S, u).find(x => x.link === o.link); if (f) movers.push({ u, path: [f.to], i: 0, mode: 'ford', mp: 2, done: false }); }
     }
     movers.sort((a, b) => a.path.length - b.path.length || (a.u.side === 'blue' ? -1 : 1));
-    for (let round = 0; round < 6; round++) {
+    const ROUNDS = Math.max(6, ...movers.map(m => m.path.length));       // 一輪走一格：走得最遠的單位要幾格，就跑幾輪
+    for (let round = 0; round < ROUNDS; round++) {
       const moved = new Set(); let prog = true;
       while (prog) {
         prog = false;
         for (const m of movers) {
           if (m.done || moved.has(m)) continue;
           const u = m.u, nx = m.path[m.i];
+          if (u.str > 0 && nx && u.suppressed && m.i >= 1) halt('sup', uname(u) + '被火力壓制，這回合最多只能走一格，停在' + hexName(u.k) + '，沒有走到' + goal(m) + '。', [u.k], 'suppress');
           if (u.str <= 0 || !nx || (u.suppressed && m.i >= 1)) { m.done = true; continue; }
           if (m.mode === 'ford') {
             if (u.suppressed) { m.done = true; halt('block', uname(u) + '被壓制，無法渡河。', [u.k]); continue; }
@@ -426,11 +428,11 @@ function makeGame(MAP) {
     const due = (S.blueReinf || []).filter(x => x[0] === S.turn);
     if (due.length) {
       const spots = [SITE.gdE].concat(nbrs(SITE.gdE)).filter(k => land(k) && H[k].bank === H[SITE.gdE].bank), got = [];
-      const HOW = { march: ['從林口的駐地出動', 'march'], landing: ['跨區增援，從紅軍灘頭南邊逆登陸', 'landing'], heli: ['搭直升機機降', 'heli'] };
+      const HOW = { march: ['從林口的駐地出動', 'march'], landing: ['跨區增援，從紅軍灘頭南邊逆登陸', 'landing'], heli: ['搭直升機機降', 'heli'], rear: ['從後方趕到', 'reserve'] };
       due.forEach(x => { const [, type, label, at, how] = x, sp = at ? [at].concat(nbrs(at).filter(k => land(k) && H[k].bank === H[at].bank)) : spots, k = sp.find(q => room(S, q, 'blue'));
         if (!k) { x[0] = S.turn + 1; return; }       // 預定的地點被對方占住：晚一回合再來
         const nid = 'b' + S.units.length; S.units.push({ id: nid, side: 'blue', type, k, label, str: TYPES[type].str, exposed: false, suppressed: false, off: false, why: '' });
-        if (at) log('reinf', '藍軍' + label + HOW[how][0] + '，抵達' + hexName(k) + '。', [k], HOW[how][1], { t: 'reinf', how, k, id: nid, label }); else got.push(label); });
+        if (at) log('reinf', '藍軍' + label + HOW[how][0] + '，抵達' + hexName(k) + '。', [k], HOW[how][1], how === 'rear' ? null : { t: 'reinf', how, k, id: nid, label }); else got.push(label); });
       if (got.length) log('reinf', '藍軍增援抵達：' + got.join('、') + '從後方趕到關渡大橋東端一帶。', [SITE.gdE], 'reserve');
     }
     if (S.control[SITE.port] === 'red' && !contested && S.portHeld >= 2 && S.reinf < (S.reinfMax || 99)) {

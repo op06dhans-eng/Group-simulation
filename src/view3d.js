@@ -1647,7 +1647,7 @@ function make3D(el, MAP, cb) {
   }
   let demoObj = null;
   function demo(kind, k, alt, rot) { if (demoObj) { scene.remove(demoObj); demoObj = null; } const mk = { bomber: () => mkBomber(SIDE.red, 'red'), bomberB: () => mkBomber(SIDE.blue, 'blue'), heli: () => mkHeli(SIDE.blue), y8: mkTransport, drone: mkDrone }[kind]; if (!mk) { render(); return; } const [x, z] = hexXZ(k); demoObj = mk(); demoObj.position.set(x, heightAt(x, z) + (alt || 0.6), z); demoObj.rotation.y = rot || 0; scene.add(demoObj); render(); }       // 把一架飛機擺在某一格上空，拍照用
-  function skip() { if (fxList.length) flush(); }
+  function skip() { if (cutState() === 'wait') cutJump(); else if (fxList.length) flush(); }       // 有增援過場還沒播：只略過前面的戰鬥，過場照播；再按一次才連過場一起略過
   let phaseT = null;
   // 曳光彈：一小段發亮的線，從 a 飛到 b
   const VX = new T.Vector3(1, 0, 0), vDir = new T.Vector3();
@@ -1723,6 +1723,10 @@ function make3D(el, MAP, cb) {
   function cutAbort() {       // 使用者拖曳、縮放或要求略過：過場立刻結束，鏡頭馬上還給使用者
     const b = cutNow; if (!b) return; cutNow = null; b.abort = true; const t = now(); (b.fx || []).forEach(a => { if (a.t0 > t) a.t0 = t; });
     if (b.saved) { Object.assign(cam, b.saved); b.saved = null; } if (phaseT && phaseT.e) phaseT.e = t; if (cb.onCut) cb.onCut(null);
+  }
+  const cutState = () => cutNow ? (cutNow.cur ? 'play' : 'wait') : null;       // wait：排著還沒開始；play：正在播
+  function cutJump() {       // 略過前面的火力、移動、交戰，直接從增援的過場開始播
+    if (!cutNow || cutNow.cur || !cutNow.fx || !cutNow.fx.length) return false; const dt = Math.min(...cutNow.fx.map(a => a.t0)) - now(); if (dt > 0) fxSkew += dt; render(); return true;
   }
   function fxReinf(f, t0, batch, last) {
     const D = f.how === 'march' ? 4.6 : 5.4, [hx, hz] = hexXZ(f.k), S = {}; let o = null, from = null, to = null;
@@ -1920,9 +1924,10 @@ function make3D(el, MAP, cb) {
   const dom = renderer.domElement, pts = new Map(); let moved = 0, pinch = 0, mid = null;
   const pan = (dx, dy) => { const k = cam.dist * 0.0016, rx = Math.cos(cam.az), rz = -Math.sin(cam.az), fx = -Math.sin(cam.az), fz = -Math.cos(cam.az); cam.tx += (-dx * rx + dy * fx) * k; cam.tz += (-dx * rz + dy * fz) * k; };
   dom.addEventListener('contextmenu', e => e.preventDefault());
-  dom.addEventListener('pointerdown', e => { if (cutNow) cutAbort(); if (e.isPrimary) pts.clear(); try { dom.setPointerCapture(e.pointerId); } catch (x) {} pts.set(e.pointerId, { x: e.clientX, y: e.clientY, b: e.button, sh: e.shiftKey }); if (pts.size === 1) moved = 0; pinch = 0; mid = null; });
+  dom.addEventListener('pointerdown', e => { if (e.isPrimary) pts.clear(); try { dom.setPointerCapture(e.pointerId); } catch (x) {} pts.set(e.pointerId, { x: e.clientX, y: e.clientY, b: e.button, sh: e.shiftKey }); if (pts.size === 1) moved = 0; pinch = 0; mid = null; });
   dom.addEventListener('pointermove', e => {
     const p = pts.get(e.pointerId); if (!p) return; const dx = e.clientX - p.x, dy = e.clientY - p.y; p.x = e.clientX; p.y = e.clientY; moved += Math.abs(dx) + Math.abs(dy);
+    if (cutNow && (moved > 14 || pts.size === 2)) cutAbort();       // 過場播放中：輕點不算，真的拖曳或兩指操作才把鏡頭還給使用者
     if (pts.size === 1) { if (p.b === 2 || p.sh) pan(dx, dy); else if (moved > 6) { cam.az -= dx * 0.006; cam.pol -= dy * 0.005; } }
     else if (pts.size === 2) { const [a, b] = [...pts.values()], d = Math.hypot(a.x - b.x, a.y - b.y), m = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }; if (pinch) cam.dist *= pinch / d; pinch = d; if (mid) pan(m.x - mid.x, m.y - mid.y); mid = m; }
     render();
@@ -1942,7 +1947,7 @@ function make3D(el, MAP, cb) {
   }
   resize();
   function screenOf(k) { const [x, z] = hexXZ(k), v = new T.Vector3(x, heightAt(x, z), z).project(camera), r = renderer.domElement.getBoundingClientRect(); return [r.left + (v.x + 1) / 2 * r.width, r.top + (1 - v.y) / 2 * r.height]; }       // 某一格在畫面上的位置（測試用）
-  return { dbg: () => [...units].map(([id, o]) => ({ id, shown: o.shown, fin: o.fin, h: o.h, x: o.g.position.x, z: o.g.position.z, y: o.g.userData.m ? o.g.userData.m.position.y : 0, ry: o.g.userData.m ? o.g.userData.m.rotation.y : 0 })), setOverlay, setUnits, setGhosts, setFocus, setLinks, setLabels, play, playClash, cut, skip, flush, phase, demo, screenOf, busy: () => fxList.length > 0, say, setTime, setSkin, skin: () => skin, shot: () => { renderer.render(scene, camera); return renderer.domElement; }, resize, render,
+  return { dbg: () => [...units].map(([id, o]) => ({ id, shown: o.shown, fin: o.fin, h: o.h, x: o.g.position.x, z: o.g.position.z, y: o.g.userData.m ? o.g.userData.m.position.y : 0, ry: o.g.userData.m ? o.g.userData.m.rotation.y : 0 })), setOverlay, setUnits, setGhosts, setFocus, setLinks, setLabels, play, playClash, cut, cutState, cutJump, skip, flush, phase, demo, screenOf, busy: () => fxList.length > 0, say, setTime, setSkin, skin: () => skin, shot: () => { renderer.render(scene, camera); return renderer.domElement; }, resize, render,
     turn: d => { cam.az += d; render(); }, zoom: f => { cam.dist *= f; render(); }, tilt: d => { cam.pol += d; render(); }, reset: () => { flush(); pts.clear(); pinch = 0; mid = null; Object.assign(cam, home); render(); }, view: o => { Object.assign(cam, o); render(); }, getView: () => ({ tx: cam.tx, tz: cam.tz, dist: cam.dist }) };
 }
 root.make3D = make3D;

@@ -206,7 +206,9 @@ function act(a, arg) {
   else if (a === 'rp_key') { const km = keyMoment(); if (!km) return; rpStart(); st.rp.i = Math.max(0, st.rec.findIndex(r => r.turn === km.turn)); st.rp.step = 0; st.rp.q = km; rpApply(); return; }
   else if (a === 'passok') { st.side = 'red'; st.view = 'plan'; if (st.tut) st.tut = { n: 0 }; }
   else if (a === 'recut') { if (V3 && V3.cut && !V3.busy()) V3.cut(st.events.filter(e => e.k === 'reinf' && e.fx && e.fx.how).map(e => e.fx)); return; }
-  else if (a === 'next') { st.tut = null; if (V3 && V3.flush) V3.flush();       // 動畫還沒播完就按下一回合：剩下的直接收掉，不要拖到下令階段
+  else if (a === 'next') { st.tut = null;
+    if (V3 && st.v3d && V3.cutState && V3.cutState() === 'wait' && st.view === 'result' && st.cutAsk !== st.S.turn) { st.cutAsk = st.S.turn; V3.cutJump(); toast('增援登場！不想看的話，再按一次「下一回合」。'); return; }       // 增援的過場還沒播就按下一回合：先跳過戰鬥、把過場播出來，不要整段不見
+    if (V3 && V3.flush) V3.flush();       // 動畫還沒播完就按下一回合：剩下的直接收掉，不要拖到下令階段
     if (ONLINE) { netAct('h_next'); return; } if (st.S.over) st.view = 'over'; else { beginTurn(); return; } }
   else if (a === 'demo') { runTurn(); return; }
   else if (a === 'sel') { st.sel = arg; st.pend = null; const u = S.units.find(x => x.id === arg); if (u && u.off && st.view === 'plan') st.pend = { kind: 'land', id: arg }; }       // 場外的空降單位：一選就亮出可以空降的格子
@@ -470,7 +472,7 @@ function scoreBox() {
     + '<div class="goal">每回合結束，紅軍控制的據點得分：</div>'
     + '<div class="vps">' + G.VP_SITE.map(v => '<span>' + dot(v[0]) + v[1] + ' <b>+' + v[2] + '</b></span>').join('') + '</div>'
     + '<div class="dim">往台北突破每個單位 +' + G.VP_EXIT + '；藍軍每炸一座橋，紅軍 +' + G.VP_BLOW + '；每殲滅對方一個單位 ±' + G.VP_KILL + '。</div>'
-    + '<div class="portl">' + portLine() + '</div><div class="dim rf"><b>增援：</b>紅軍占領台北港連續兩回合後，每回合上岸 1 個重裝營（已上岸 ' + (S.reinf || 0) + ' 個）。藍軍增援分兩批：第 2 回合機步二營、戰車二營到關渡大橋東端' + (S.turn > 2 ? '（已到）' : '') + '；第 3 回合 66 旅陸戰一營從林口出動、99 旅陸戰一營在紅軍灘頭南邊逆登陸、特戰營機降淡海新市鎮' + (S.turn > 3 ? '（已到）' : '') + '。</div></div>';
+    + '<div class="portl">' + portLine() + '</div><div class="dim rf"><b>增援：</b>紅軍占領台北港連續兩回合後，每回合上岸 1 個重裝營（已上岸 ' + (S.reinf || 0) + ' 個）。藍軍增援分三批：第 2 回合機步二營、戰車二營到關渡大橋東端' + (S.turn > 2 ? '（已到）' : '') + '；第 3 回合 66 旅陸戰一營從林口出動、99 旅陸戰一營在紅軍灘頭南邊逆登陸、特戰營機降淡海新市鎮' + (S.turn > 3 ? '（已到）' : '') + '；第 4 回合戰車三營到蘆洲' + (S.turn > 4 ? '（已到）' : '') + '。</div></div>';
 }
 // 某一格上的對方部隊名稱（例如「藍軍機步營」）
 const foes = (S, u, k) => { const es = G.unitsAt(S, k).filter(e => e.side !== u.side); return es.length ? SIDE[es[0].side] + es.map(e => e.label).join('、') : '對方部隊'; };
@@ -642,6 +644,7 @@ const HALT = {
   met: '對方部隊站著的格子不能直接走進去，要下「攻擊」命令把它趕走才過得去。',
   zoc: '規則「接敵就停」——前進途中遭遇敵方部隊（接敵）就必須停下，不能從對方眼前穿過去。想繼續前進，要先把它打退。',
   block: '橋被炸斷、路上有阻絕，或部隊被壓制時就過不去。可以改走別條路，或先派工兵排除。',
+  sup: '被遠程火力或空中支援打中的部隊，那一回合會被壓制：最多只能走一格，攻防也減半。',
   full: '一格最多站兩個單位。下令時讓前面的部隊先移開，或改走旁邊的格子。',
   late: '攻擊之前要先走到目標旁邊。路上被擋住或距離太遠，這回合就打不到。' };
 function evList() {
@@ -744,11 +747,11 @@ function helpHtml() {
     + '<li><b>一回合的先後順序：</b>雙方同時下令，結算時固定是 ① 火力與空中支援（這時候所有部隊都還在原地，所以火力不會打到空地）→ ② 移動與空降 → ③ 交戰。動畫也照這個順序播，畫面上方會寫現在是哪一段。</li>'
     + '<li><b>想跑不是免費的：</b>被攻擊的那一格，如果守軍這回合撤走，會被追擊：每個撤走的單位損失 1 點兵力，那一格由攻方占領。</li>'
     + '<li><b>看得出誰要去哪：</b>右邊清單每個單位底下都寫著它這回合的任務。下了移動命令的單位，地圖上會在目的地多一個半透明的「影子棋子」（寫著「戰1」「步2」這種簡稱，要攻擊的右上角有紅色的「攻」），兩個單位去同一格就並排兩個影子。點清單或棋子，那個單位的路線會加粗、其他變淡。</li>'
-    + '<li>車輛（戰車、機步、重裝）走得比步兵快：一般移動 3 點移動力、走大路 6 格；步兵是 2 點、4 格。進市區或山地要花 2 點。途中遭遇敵方部隊（接敵）就必須停下。</li>'
+    + '<li>車輛（戰車、機步、重裝）走得比步兵快：一般移動 3 點移動力、走大路 6 格；步兵是 2 點、4 格。陸戰營和特戰營機動力最強：一般移動 6 點，走大路陸戰營 12 格、特戰營 8 格，可以長距離調動。進市區或山地要花 2 點。途中遭遇敵方部隊（接敵）就必須停下。</li>'
     + '<li>南邊的五股、蘆洲、三重是「舊市區」：走大路一格算兩格，攻方沒能擊退守軍時會多損失一點兵力。</li>'
     + '<li>炸橋要兩步：藍軍工兵先在橋頭兩格內花一回合「準備爆破」，之後的回合才能下令引爆；對方只要占住任一端橋頭就炸不了。工兵也能設阻絕、撤阻絕。</li>'
     + '<li><b>空降：</b>紅軍有三個空降營和一個空降輕裝甲營。可以落在任何沒有對方部隊的陸地格（突破口除外），一回合最多空投 ' + G.DROP_MAX + ' 個單位；落地當回合不能攻擊。空降部隊可以占據點得分，但站上突破口不算突破分。</li>'
-    + '<li>藍軍的增援分兩批。第 2 回合：機步二營、戰車二營抵達關渡大橋東端一帶。第 3 回合：66 旅陸戰一營從林口的駐地出動；99 旅陸戰一營跨區增援，在紅軍灘頭南邊逆登陸；特戰營搭直升機機降到淡海新市鎮。增援在該回合結算結束時出現，下一回合開始可以下命令；預定地點被對方占住就晚一回合到。</li>'
+    + '<li>藍軍的增援分三批。第 2 回合：機步二營、戰車二營抵達關渡大橋東端一帶。第 3 回合：66 旅陸戰一營從林口的駐地出動；99 旅陸戰一營跨區增援，在紅軍灘頭南邊逆登陸；特戰營搭直升機機降到淡海新市鎮。第 4 回合：戰車三營從後方趕到蘆洲。增援在該回合結算結束時出現，下一回合開始可以下命令；預定地點被對方占住就晚一回合到。</li>'
     + '<li><b>陸戰營</b>是兩棲部隊：速度跟機步營一樣，還可以從渡河點過河。<b>特戰營</b>是輕裝精銳：越野跟車輛一樣快（3 點移動力），也能從渡河點過河，但在開闊地打裝甲部隊時攻擊力減半。兩者的戰力都是 3 點。</li>'
     + '<li>棋子牌子下方的圓點是兵力，歸零就退出。</li>'
     + '<li>雙方下完命令後同時結算：引爆 → 火力 → 移動 → 交戰（含後撤與前進）→ 工兵作業。</li></ul></div>'
@@ -1151,7 +1154,7 @@ let sayRf = '';
 function sayReinf() {
   if (!V3 || !V3.say || st.view !== 'result' || !st.S) return; const key = st.S.turn + '|' + st.events.length; if (sayRf === key) return; sayRf = key;
   const L = { march: '66 旅出動！', landing: '陸戰隊，上岸！', heli: '特戰營機降完成！', reserve: '預備隊趕到！' };
-  st.events.filter(e => e.k === 'reinf' && L[e.card] && !(e.fx && st.v3d)).forEach((e, i) => G.unitsAt(st.S, e.hexes[0]).filter(u => u.side === 'blue' && (e.card === 'reserve' ? /二營$/.test(u.label) : e.text.includes(u.label))).forEach(u => V3.say(u.id, L[e.card], 4.5 + i * 0.4)));
+  st.events.filter(e => e.k === 'reinf' && L[e.card] && !(e.fx && st.v3d)).forEach((e, i) => G.unitsAt(st.S, e.hexes[0]).filter(u => u.side === 'blue' && e.text.includes(u.label)).forEach(u => V3.say(u.id, L[e.card], 4.5 + i * 0.4)));
 }
 function sayOrders() {
   if (!V3 || !V3.say || st.view !== 'plan' || !st.O || !st.S) return;
