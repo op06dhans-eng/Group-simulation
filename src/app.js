@@ -300,7 +300,7 @@ function cutDone() { clearTimeout(cutT); if (!st.cutLock) return; st.cutLock = 0
 function cutBar() {       // 過場播放中，地圖上方的提示列（含「略過動畫」）；同時把右邊的命令面板鎖住
   let el = $('#cutbar'); if (!el) { el = document.createElement('div'); el.id = 'cutbar'; $('#mapwrap').appendChild(el); }
   const on = !!st.cutLock && st.view === 'plan'; $('#app').classList.toggle('cutlock', on); el.className = on ? 'on' : '';
-  if (on) el.innerHTML = '<b>第 ' + st.S.turn + ' 回合開始：藍軍增援登場</b><span>動畫播完就可以下令</span>' + btn('cutskip', null, '略過動畫 ▶', 'sm');
+  if (on) el.innerHTML = '<b>🎬 第 ' + st.S.turn + ' 回合開始：藍軍增援登場</b><span>動畫播完就可以下令</span>' + btn('cutskip', null, '略過動畫 ▶', 'sm');
 }
 function showCut(c) {
   let el = $('#cut'); if (!el) { el = document.createElement('div'); el.id = 'cut'; $('#mapwrap').appendChild(el); }
@@ -431,7 +431,7 @@ function mapLayers(flat) {
     const label = l.name + (L.state === 'blocked' ? '（阻絕）' : L.state === 'blown' ? '（已炸毀）' : (L.primed ? '（已備爆破）' : ''));
     if (flat) s += '<text class="lk ' + L.state + (L.primed ? ' primed' : '') + '" x="' + mx + '" y="' + (my - 14) + '">' + label + '</text>';
   }
-  if (flat) { const [x, y] = ctr(SITE.port); s += '<text class="anchor" x="' + x + '" y="' + (y + 16) + '"></text>'; }
+  if (flat) { const [x, y] = ctr(SITE.port); s += '<text class="anchor" x="' + x + '" y="' + (y + 16) + '">⚓</text>'; }
   if (flat) for (const o of OBJ) { const vs = G.VP_SITE.find(v => v[0] === o.k); if (!vs) continue; const [x, y] = ctr(o.k), t = '每回合 +' + vs[2];
     s += '<g class="obj c-' + S.control[o.k] + '"><rect x="' + (x - 30) + '" y="' + (y - 53) + '" width="60" height="22" rx="6"/><text x="' + x + '" y="' + (y - 36) + '">' + t + '</text></g>'; }
   if (flat) for (const h of MAP.hexes) { if (!h.name || h.t === 'water') continue; const [x, y] = ctr(G.K(h.c, h.r)); s += '<text class="pn" x="' + x + '" y="' + (y + 49) + '">' + esc(h.name) + '</text>'; }
@@ -592,7 +592,7 @@ function engRoute(u, id) {
 function bridgeBox() {
   const S = st.S, o = ord(), engs = blueEngs();
   let s = '<div class="sec">炸橋</div><div class="box brg">';
-  s += '<details class="bhow"' + (st.bhowOff ? '' : ' open') + '><summary>炸橋要怎麼做？（三個步驟）</summary><ol>'
+  s += '<details class="bhow"' + (st.bhowOff ? '' : ' open') + '><summary>💡 炸橋要怎麼做？（三個步驟）</summary><ol>'
     + '<li><b>工兵到位：</b>工兵連走到橋頭 2 格內（要和橋頭同一岸）。</li>'
     + '<li><b>裝炸藥：</b>按藍色按鈕，工兵連花一整個回合裝好。</li>'
     + '<li><b>引爆：</b>之後任何一回合都能按「引爆」，那回合一開始橋就斷。</li></ol>'
@@ -609,7 +609,7 @@ function bridgeBox() {
     else if (step === 3) {
       if (redOnEnd(id)) s += '<div class="bwarn">紅軍已經占住橋頭，現在炸不了。要先把橋頭的紅軍打退。</div>';
       else if (det) s += '<div class="bnow">✔ 已決定：這回合一開始就引爆。</div>' + btn('det', id, '取消引爆', 'sm');
-      else s += '<div class="dim">炸藥已經裝好，工兵連可以離開。想炸的那一回合再按下面的按鈕；不按就一直留著。</div>' + btn('det', id, '按這裡：引爆' + nm + '<small>這回合一開始就炸；紅軍 +' + G.VP_BLOW + ' 分，橋永久不能通行。送出命令前會再跟你確認一次</small>', 'det');
+      else s += '<div class="dim">炸藥已經裝好，工兵連可以離開。想炸的那一回合再按下面的按鈕；不按就一直留著。</div>' + btn('det', id, '按這裡：💥 引爆' + nm + '<small>這回合一開始就炸；紅軍 +' + G.VP_BLOW + ' 分，橋永久不能通行。送出命令前會再跟你確認一次</small>', 'det');
     } else if (!engs.length) s += '<div class="bwarn">工兵連已經失去戰力，沒辦法再裝炸藥。</div>';
     else if (step === 2) {
       if (priming) s += '<div class="bnow">✔ 已下令：' + esc(priming.label) + '這回合裝炸藥。送出命令、這回合結算完，下一回合起就能引爆。</div>' + btn('hold1', priming.id, '取消', 'sm');
@@ -628,12 +628,12 @@ function bridgeBox() {
 function detList() { const S = st.S, o = st.O && st.O[st.side]; return st.side === 'blue' && o ? o.detonate.filter(id => S.links[id] && S.links[id].primed && S.links[id].state !== 'blown') : []; }
 function detBox() {
   const S = st.S, o = ord(), dets = detList(), live = S.units.filter(u => u.str > 0 && !u.off && !u.out), names = us => us.map(u => esc(u.label)).join('、');
-  let s = '<div class="box detbox"><b>你這回合下了引爆命令</b><div class="dim">橋一炸就回不去了。送出之前，先看清楚這個決定的利害。</div>';
+  let s = '<div class="box detbox"><b>⚠ 你這回合下了引爆命令</b><div class="dim">橋一炸就回不去了。送出之前，先看清楚這個決定的利害。</div>';
   for (const id of dets) { const l = LINKS[id], other = id === 'tamkang' ? 'guandu' : 'tamkang', OL = S.links[other], otherGone = OL.state === 'blown' || dets.includes(other);
     const blueA = live.filter(u => u.side === 'blue' && H[u.k].bank === 'A'), blueB = live.filter(u => u.side === 'blue' && H[u.k].bank === 'B');
     const redA = live.filter(u => u.side === 'red' && H[u.k].bank === 'A'), redArmA = redA.filter(u => TYPES[u.type].armor), redB = live.filter(u => u.side === 'red' && H[u.k].bank === 'B');
     const crossing = live.filter(u => { if (u.side !== 'blue') return false; const x = o.units[u.id], p = x && x.path ? [u.k].concat(x.path) : []; for (let i = 1; i < p.length; i++) if ((p[i - 1] === l.a && p[i] === l.b) || (p[i - 1] === l.b && p[i] === l.a)) return true; return false; });
-    s += '<div class="dbr"><div class="dbt">引爆' + l.name + '</div>';
+    s += '<div class="dbr"><div class="dbt">💥 引爆' + l.name + '</div>';
     if (redOnEnd(id)) { s += '<div class="dbad"><b>這回合炸不成：</b>紅軍已經占住橋頭。命令會白白落空。</div></div>'; continue; }
     s += '<div class="dsec bad"><b>代價</b><ul>';
     s += '<li>紅軍立刻得 <b>' + G.VP_BLOW + ' 分</b>。</li><li>這座橋<b>永久不能通行</b>，工兵也修不回來。</li>';
@@ -662,7 +662,7 @@ function planPanel() {
     const T = TYPES[sel.type], op = G.options(S, sel);
     s += '<div class="box unit ' + side + '"><div class="un">' + esc(sel.label) + '</div><div class="ud">攻擊力 ' + (sel.str < T.str ? '<b class="warn">' + (Math.round(T.atk * sel.str / T.str * 10) / 10) + '</b>（滿編 ' + T.atk + '）' : T.atk) + '　兵力 ' + sel.str + ' / ' + T.str + '　移動 ' + T.mp + '（大路 ' + T.road + ' 格）' + (sel.exposed ? '　<span class="warn">已暴露：' + esc(sel.why) + '</span>' : '') + '</div>';
     s += '<div class="cur">目前命令：' + orderText(S, sel, o.units[sel.id]) + '</div>';
-    if (UNITINFO[sel.type]) s += '<details class="uintro" open><summary>這是什麼部隊？</summary>' + unitIntro(sel.type) + '</details>';
+    if (UNITINFO[sel.type]) s += '<details class="uintro" open><summary>🪖 這是什麼部隊？</summary>' + unitIntro(sel.type) + '</details>';
     if (o.units[sel.id]) s += btn('hold', null, '✕ 取消這個單位的命令', 'cancelb');
     if (!sel.off) {
       { const hx = MAP.hexes.find(h => G.K(h.c, h.r) === sel.k), far = Math.max(0, ...Object.values(op.road).map(p => p.length)), N = [];
@@ -712,7 +712,7 @@ const HALT = {
 function evList() {
   let s = '<div class="evs">';
   if (!st.events.some(e => e.k !== 'moved')) s += '<div class="ev">這回合雙方都沒有接觸。</div>';
-  st.events.forEach((e, i) => { if (e.k === 'moved') return; s += '<div class="ev k-' + e.k + (e.halt ? ' halt' : '') + '" data-a="hi" data-arg="' + i + '">' + (e.halt ? '<b class="hl">沒走到指定位置</b>' : '') + esc(e.text) + (e.halt && HALT[e.halt] ? '<small class="calc">為什麼：' + HALT[e.halt] + '</small>' : '') + (e.calc ? '<small class="calc">算式：' + esc(e.calc) + '</small>' : '') + '</div>'; });
+  st.events.forEach((e, i) => { if (e.k === 'moved') return; s += '<div class="ev k-' + e.k + (e.halt ? ' halt' : '') + '" data-a="hi" data-arg="' + i + '">' + (e.halt ? '<b class="hl">⚠ 沒走到指定位置</b>' : '') + esc(e.text) + (e.halt && HALT[e.halt] ? '<small class="calc">為什麼：' + HALT[e.halt] + '</small>' : '') + (e.calc ? '<small class="calc">算式：' + esc(e.calc) + '</small>' : '') + '</div>'; });
   return s + '</div><div class="dim">點一則紀錄，地圖上會標出位置。</div>';
 }
 // 增援登場的回合：把三支部隊是誰、在哪裡、怎麼來的、能做什麼，集中寫在一張卡上
@@ -1244,9 +1244,9 @@ function triviaKeys(k, ex) {       // 這一下點擊要顯示哪幾則：先看
   return keys.length ? keys.slice(0, 3) : null;
 }
 function triviaBox() {
-  if (st.uinfo) { const u = st.S.units.find(x => x.id === st.uinfo); if (u) return '<div class="box trivia uinfo"><div class="th"><b>部隊小介紹｜' + SIDE[u.side] + esc(u.label) + '</b>' + btn('trivx', null, '✕', 'x') + '</div>' + unitIntro(u.type) + '</div>'; }
+  if (st.uinfo) { const u = st.S.units.find(x => x.id === st.uinfo); if (u) return '<div class="box trivia uinfo"><div class="th"><b>🪖 部隊小介紹｜' + SIDE[u.side] + esc(u.label) + '</b>' + btn('trivx', null, '✕', 'x') + '</div>' + unitIntro(u.type) + '</div>'; }
   if (!st.trivia || !st.trivia.length) return '';
-  return st.trivia.map((key, i) => { const t = TRIVIA[key]; return t ? '<div class="box trivia"><div class="th"><b>地圖小知識｜' + t[0] + '</b>' + (i === 0 ? btn('trivx', null, '✕', 'x') : '') + '</div><div>' + t[1] + '</div>' + (t[2] ? '<div class="dim">' + t[2] + '</div>' : '') + '</div>' : ''; }).join('');
+  return st.trivia.map((key, i) => { const t = TRIVIA[key]; return t ? '<div class="box trivia"><div class="th"><b>📍 地圖小知識｜' + t[0] + '</b>' + (i === 0 ? btn('trivx', null, '✕', 'x') : '') + '</div><div>' + t[1] + '</div>' + (t[2] ? '<div class="dim">' + t[2] + '</div>' : '') + '</div>' : ''; }).join('');
 }
 // ---------- 部隊小介紹：這種部隊在真實世界裡是做什麼的、在這場推演裡怎麼用 ----------
 const UNITINFO = {
