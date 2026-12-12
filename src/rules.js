@@ -76,7 +76,7 @@ function makeGame(MAP) {
     add('blue', 'gar', '9,10', '守備四營'); add('blue', 'mech', SITE.tkN, '機步一營'); add('blue', 'arm', SITE.gdE, '戰車一營'); add('blue', 'eng', SITE.tkN, '工兵連'); if (opt.art !== 0) add('blue', 'art', '10,0', '砲兵營');       // 淡江大學北邊、台2線旁的山坡上
     const links = {}; Object.keys(LINKS).forEach(id => { links[id] = { state: 'open', primed: false }; });
     const control = {}; OBJ.forEach(o => { control[o.k] = 'blue'; });
-    const ft = opt.fireTurn || FIRE_TURN, sup = opt.sup || { red: { fire: ft.red, air: 2 }, blue: { fire: ft.blue + (opt.art !== 0 ? (opt.artFire === undefined ? ART_FIRE : opt.artFire) : 0), air: 1 } };       // 遠程火力每回合都有，空中支援整場有限
+    const ft = opt.fireTurn || FIRE_TURN, sup = opt.sup || { red: { fire: ft.red, air: 2 }, blue: { fire: ft.blue, air: 1, arty: opt.art !== 0 ? (opt.artFire === undefined ? ART_FIRE : opt.artFire) : 0 } };       // 遠程火力每回合都有，空中支援整場有限
     return { artFire: opt.artFire === undefined ? ART_FIRE : opt.artFire, amph: opt.amph === undefined ? RED_AMPH.slice() : (opt.amph || []), fireTurn: ft, reinfMax: opt.reinfMax || 0, vp: 0, vpGoal: opt.vpGoal || VP_GOAL, vpHist: [], turn: 1, over: null, exited: 0, rf: opt.rf || 1, portTurns: opt.portTurns || PORT_TURNS, contest: opt.contest === undefined ? 0 : +opt.contest, blueReinf: opt.blueReinf === undefined ? BLUE_REINF.map(x => x.slice()) : (typeof opt.blueReinf === 'number' ? (opt.blueReinf ? [[opt.blueReinf, 'mech', '機步二營'], [opt.blueReinf, 'arm', '戰車二營']] : []) : opt.blueReinf), units: U, links, control, sup: JSON.parse(JSON.stringify(sup)), portHeld: 0, reinf: 0, seed: (seed >>> 0) || 1,
       stats: { loss: { red: 0, blue: 0 }, blown: [], objTurn: {}, hist: [], counter: 0, wasted: { red: 0, blue: 0 }, hitExposed: { red: 0, blue: 0 } }, ai: {} };
   }
@@ -257,24 +257,24 @@ function makeGame(MAP) {
       log('blow', '藍軍引爆' + l.name + '。這座橋之後雙方都不能再使用。', [l.a, l.b], 'blow', { t: 'blast', link: id });
     }
     // 二、遠程火力與空中支援：打得到任何一格的對方部隊。暴露的會有損失，躲著沒暴露的只會被壓制
-    const pend = [], fireN = { blue: 0, red: 0 };
+    const pend = [], FNAME = { red: '紅軍 191 遠程多管火箭', blue: '藍軍多管火箭（MLRS）' };
     for (const side of ['blue', 'red']) for (const s of O[side].support) {
-      if (s.type !== 'fire' && s.type !== 'air') continue;
-      if (S.sup[side][s.type] <= 0 || !H[s.target]) continue;
-      const art = s.type === 'fire' && side === 'blue' && fireN.blue++ >= (S.fireTurn || FIRE_TURN).blue ? alive(S, 'blue').find(u => TYPES[u.type].art) : null;       // 藍軍基本的一次用完之後，其餘由砲兵營射擊
-      const nm = art ? '藍軍砲兵營的火力' : SIDE[side] + (s.type === 'fire' ? '遠程火力' : '空中支援');
-      if (s.type === 'fire' && !inFireRange(S, side, s.target)) { log('miss', nm + '打不到' + hexName(s.target) + '（超出射程）。', [s.target]); continue; }
+      if (s.type !== 'fire' && s.type !== 'air' && s.type !== 'arty') continue;
+      if (!(S.sup[side][s.type] > 0) || !H[s.target]) continue;
+      const art = s.type === 'arty' ? alive(S, side).find(u => TYPES[u.type].art && !u.off) : null; if (s.type === 'arty' && !art) continue;       // 砲兵營射擊：砲兵營要還在才打得出去
+      const nm = art ? SIDE[side] + '砲兵營' : (s.type === 'fire' ? FNAME[side] : SIDE[side] + '空中支援');
+      if (s.type !== 'air' && !inFireRange(S, side, s.target)) { log('miss', nm + '打不到' + hexName(s.target) + '（超出射程）。', [s.target]); continue; }
       S.sup[side][s.type]--;
       const ts = unitsAt(S, s.target).filter(u => u.side !== side);
-      if (!ts.length) { S.stats.wasted[side]++; log('miss', nm + '落在' + hexName(s.target) + '，那裡沒有對方部隊。', [s.target], null, { t: s.type, side, k: s.target, miss: 1, from: art ? art.k : undefined }); continue; }
+      if (!ts.length) { S.stats.wasted[side]++; log('miss', nm + '落在' + hexName(s.target) + '，那裡沒有對方部隊。', [s.target], null, { t: art ? 'fire' : s.type, side, k: s.target, miss: 1, from: art ? art.k : undefined, arty: art ? 1 : undefined }); continue; }
       if (s.type === 'air' && inAD(S, other(side), s.target) && rnd(S) < 0.5) { S.stats.wasted[side]++; log('miss', nm + '飛向' + hexName(s.target) + '，被' + SIDE[other(side)] + '防空攔截。', [s.target], 'airdef', { t: 'air', side, k: s.target, shot: 1 }); continue; }
-      pend.push({ k: s.target, all: ts, d: s.type === 'fire' ? FIRE_DMG : AIR_DMG, nm, side, type: s.type, from: art ? art.k : undefined });
+      pend.push({ k: s.target, all: ts, d: s.type === 'air' ? AIR_DMG : FIRE_DMG, nm, side, type: art ? 'fire' : s.type, from: art ? art.k : undefined });
     }
     pend.forEach(p => {       // 雙方的火力同時落地：先全部記好，再一起扣
       const live = p.all.filter(e => e.str > 0); if (!live.length) return;
       // 火力打的是「一格」：那一格裡的每一個單位都受損、都被壓制。不看有沒有掩蔽，雙方算法完全一樣
       const lossF = {}; const parts = live.map(t => { const d = hurt(t, p.d); if (d) lossF[t.id] = d; t.suppressed = true; return uname(t) + ' 損失 ' + d + ' 點（剩 ' + t.str + '）'; });
-      log('fire', p.nm + '命中' + hexName(p.k) + '：' + parts.join('、') + '。' + (live.length > 1 ? '這一格的 ' + live.length + ' 個單位這回合都被壓制' : '這個單位這回合被壓制') + '（攻防都減半、最多走一格）。', [p.k], p.from ? 'arty' : 'suppress', { t: p.type, side: p.side, k: p.k, loss: lossF, from: p.from });
+      log('fire', p.nm + '命中' + hexName(p.k) + '：' + parts.join('、') + '。' + (live.length > 1 ? '這一格的 ' + live.length + ' 個單位這回合都被壓制' : '這個單位這回合被壓制') + '（攻防都減半、最多走一格）。', [p.k], p.from ? 'arty' : 'suppress', { t: p.type, side: p.side, k: p.k, loss: lossF, from: p.from, arty: p.from ? 1 : undefined });
       ev[ev.length - 1].calc = (p.type === 'fire' ? '遠程火力：被打的那一格，每個單位各損失 ' + FIRE_DMG : '空中支援：被打的那一格，每個單位各損失 ' + AIR_DMG) + ' 點，整格被壓制。'; live.forEach(died);
     });
 
@@ -458,7 +458,8 @@ function makeGame(MAP) {
     { const i = (S.amph || []).indexOf(S.turn); if (i >= 0) { const spot = [SITE.beach].concat(nbrs(SITE.beach)).find(k => land(k) && H[k].bank === H[SITE.beach].bank && room(S, k, 'red'));
         if (spot) { const label = '兩棲裝甲' + ('一二三四'[i] || (i + 1)) + '營'; S.units.push({ id: 'r' + S.units.length, side: 'red', type: 'amph', k: spot, label, str: TYPES.amph.str, exposed: true, suppressed: false, off: false, why: '剛上岸' });
           log('reinf', '紅軍' + label + '在' + hexName(spot) + '上岸。它不靠橋、也不靠渡河點，河岸任何地方都能過河。', [spot], 'amph'); } } }
-    for (const sd of ['red', 'blue']) S.sup[sd].fire = (S.fireTurn || FIRE_TURN)[sd] + (sd === 'blue' && alive(S, 'blue').some(u => TYPES[u.type].art) ? (S.artFire === undefined ? ART_FIRE : S.artFire) : 0);       // 砲兵營還在，藍軍每回合多一次       // 遠程火力每回合補滿
+    for (const sd of ['red', 'blue']) S.sup[sd].fire = (S.fireTurn || FIRE_TURN)[sd];
+    S.sup.blue.arty = alive(S, 'blue').some(u => TYPES[u.type].art) ? (S.artFire === undefined ? ART_FIRE : S.artFire) : 0;       // 砲兵營還在，每回合可以射擊一次；和多管火箭分開算       // 遠程火力每回合補滿
     // 戰果結算：據點（每回合）、突破、藍軍炸橋的代價、雙方被殲滅的單位
     const parts = [];
     for (const [k, nm, v] of VP_SITE) if (S.control[k] === 'red') parts.push([nm, v]);

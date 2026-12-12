@@ -229,7 +229,7 @@ function makeAI(G) {
     const worth = r => (useful(r) ? 20 : 0) + reds.filter(x => x.k === r.k).length * 6 + TYPES[r.type].atk * r.str / TYPES[r.type].str;
     const tg = reds.filter(r => !r.off && !O.support.some(s => s.target === r.k)).sort((a, b) => worth(b) - worth(a));
     if (tg.length && left('fire') > 0 && O.support.filter(s => s.type === 'fire').length < 1) O.support.push({ type: 'fire', target: tg[0].k });
-    for (const r of tg) { if (left('fire') <= 0) break; if (!O.support.some(s => s.target === r.k)) O.support.push({ type: 'fire', target: r.k }); }       // 砲兵營多出來的火力：依價值高低打不同的格子
+    for (const r of tg) { if (!(left('arty') > 0)) break; if (!O.support.some(s => s.target === r.k)) O.support.push({ type: 'arty', target: r.k }); }       // 砲兵營射擊：打多管火箭沒打的、價值最高的那一格
     for (const r of tg) {
       if (!useful(r)) continue;
       if (left('fire') > 0 && O.support.filter(s => s.type === 'fire').length < 1) O.support.push({ type: 'fire', target: r.k });
