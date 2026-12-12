@@ -271,7 +271,17 @@ function makeGame(MAP) {
     const startK = {}, startC = {}; S.units.forEach(u => { startK[u.id] = u.off ? null : u.k; startC[u.id] = !u.off && u.str > 0 && !u.out && contact(S, u.k, u.side); });       // 每個單位這回合開始時站在哪一格
     S.units.forEach(u => { u.nx = ''; u.moved = false; });
     const dead0 = { red: S.units.filter(u => u.side === 'red' && u.str <= 0).length, blue: S.units.filter(u => u.side === 'blue' && u.str <= 0).length }, blown0 = S.stats.blown.length, exit0 = S.exited;
-    ['blue', 'red'].forEach(s => { O[s] = Object.assign(emptyOrders(), O[s] || {}); });
+    // 命令把關：格式不對的單一命令當作原地固守，其他命令照常結算（不會因為一道壞命令讓整回合當掉）
+    const okHex = k => typeof k === 'string' && !!H[k];
+    ['blue', 'red'].forEach(s => { const o = O[s] && typeof O[s] === 'object' ? O[s] : {}, c = emptyOrders();
+      if (o.units && typeof o.units === 'object') for (const id of Object.keys(o.units)) { const x = o.units[id];
+        if (!x || typeof x !== 'object' || typeof x.type !== 'string') continue;
+        const y = Object.assign({}, x); if (y.path !== undefined && !(Array.isArray(y.path) && y.path.every(okHex))) { if (y.type === 'attack') y.path = []; else continue; }
+        if ((y.type === 'attack' || y.type === 'land') && !okHex(y.target)) continue;
+        c.units[id] = y; }
+      if (Array.isArray(o.support)) c.support = o.support.filter(x => x && typeof x === 'object' && typeof x.type === 'string' && okHex(x.target));
+      if (Array.isArray(o.detonate)) c.detonate = o.detonate.filter(x => typeof x === 'string' && !!S.links[x]);
+      O[s] = c; });
 
     // 一、引爆
     for (const id of O.blue.detonate) {
@@ -355,14 +365,21 @@ function makeGame(MAP) {
       }
     }
     // 路過時剛好卡在站滿的格子（例如接敵被迫停下）：退回上一格，維持一格最多兩個單位
-    for (let g = 0; g < 8; g++) { let fixed = false;
+    const foeAt = (k, side) => unitsAt(S, k).some(e => e.side !== side);
+    for (let g = 0; g < 24; g++) { let fixed = false;
       for (const m of movers) { const u = m.u; if (u.str <= 0 || !m.hist || m.hist.length < 2 || m.hist[m.hist.length - 1] !== u.k) continue;
-        if (unitsAt(S, u.k).filter(e => e.side === u.side).length > STACK) { m.hist.pop(); u.k = m.hist[m.hist.length - 1]; m.met = false; m.back = true; fixed = true; } }
+        if (unitsAt(S, u.k).filter(e => e.side === u.side).length > STACK) {       // 往回找：跳過已經站滿、或對方這回合已經走進去的格子
+          let j = m.hist.length - 2; while (j >= 0 && !room(S, m.hist[j], u.side)) j--;
+          if (j < 0) { j = m.hist.length - 2; while (j >= 0 && foeAt(m.hist[j], u.side)) j--; }       // 來時路都站滿了友軍：照樣退回去，再由後面跟上來的友軍依序往後退，連鎖解開；只是不能退進對方已經走進去的格子
+          if (j >= 0) { m.hist = m.hist.slice(0, j + 1); u.k = m.hist[j]; }
+          else { const alt = steps(S, u.k, 'normal').map(x => x.to).filter(k => room(S, k, u.side)).sort((x, y) => (contact(S, x, u.side) ? 1 : 0) - (contact(S, y, u.side) ? 1 : 0))[0];       // 來時路都不能站：退到旁邊還有空位、沒有對方的格子
+            if (!alt) continue; m.hist.push(alt); u.k = alt; }
+          m.met = false; m.back = true; fixed = true; } }
       if (!fixed) break; }
     movers.forEach(m => { if (m.back && m.u.str > 0) halt('full', uname(m.u) + '前面的格子站滿了，停在' + hexName(m.u.k) + '，沒有走到' + goal(m) + '。', [m.u.k]); });
     movers.forEach(m => { if (!m.done && m.i < m.path.length && m.full && m.u.str > 0) halt('full', uname(m.u) + '要去的' + hexName(m.full) + '已經站滿（一格最多兩個單位），停在' + hexName(m.u.k) + '。', [m.u.k]); });
     movers.forEach(m => { if (m.met && m.u.str > 0) halt('zoc', uname(m.u) + '原本要前往' + goal(m) + '，走到' + hexName(m.u.k) + '時遭遇敵方部隊（接敵），必須停下。', [m.u.k], 'zoc'); });
-    movers.forEach(m => { if (m.i > 0 && m.mode !== 'ford') log('moved', uname(m.u) + (m.mode === 'road' ? '走大路趕到' : '移動到') + hexName(m.u.k) + '。', [m.u.k]); });       // 一般的移動只寫進歷程紀錄，結算畫面不列，免得太長
+    movers.forEach(m => { if (m.i > 0 && m.mode !== 'ford' && m.u.k !== startK[m.u.id]) log('moved', uname(m.u) + (m.mode === 'road' ? '走大路趕到' : '移動到') + hexName(m.u.k) + '。', [m.u.k]); });       // 一般的移動只寫進歷程紀錄，結算畫面不列，免得太長
     // 空降
     let drops = 0;
     for (const id of Object.keys(O.red.units)) {
@@ -469,13 +486,13 @@ function makeGame(MAP) {
       u.exposed = false; u.why = ''; u.suppressed = false;       // 「暴露」已經沒有任何作用（火力不再看它），不再標示
     }
     S.units.forEach(u => { if (u.str <= 0) { u.exposed = false; u.suppressed = false; } });
-    for (const o of OBJ) {
+    const takeControl = () => { for (const o of OBJ) {       // 據點歸屬：有人站著就歸那一方；沒人站就維持原狀
       const u = unitAt(S, o.k);
       if (u && S.control[o.k] !== u.side) {
         S.control[o.k] = u.side; if (u.side === 'red' && !S.stats.objTurn[o.k]) S.stats.objTurn[o.k] = S.turn;
         log('control', SIDE[u.side] + (u.side === 'red' ? '占領' : '奪回') + o.name + '。', [o.k], u.side === 'red' && o.k === SITE.port ? 'port' : null);
-      }
-    }
+      } } };
+    takeControl();
     for (const u of alive(S, 'red')) {
       if (!EXITS.includes(u.k)) continue;
       if (TYPES[u.type].drop) {       // 空降部隊站上突破口不算突破：突破指的是地面部隊打通一條路。第一次站上去時在戰報說明一次，免得玩家以為是故障
@@ -509,6 +526,7 @@ function makeGame(MAP) {
     { const i = (S.amph || []).indexOf(S.turn); if (i >= 0) { const spot = [SITE.beach].concat(nbrs(SITE.beach)).find(k => land(k) && H[k].bank === H[SITE.beach].bank && room(S, k, 'red'));
         if (spot) { const label = '兩棲裝甲' + ('一二三四'[i] || (i + 1)) + '營'; S.units.push({ id: 'r' + S.units.length, side: 'red', type: 'amph', k: spot, label, str: TYPES.amph.str, exposed: true, suppressed: false, off: false, why: '剛上岸' });
           log('reinf', '紅軍' + label + '在' + hexName(spot) + '上岸。它不靠橋、也不靠渡河點，河岸任何地方都能過河。', [spot], 'amph'); } } }
+    takeControl();       // 增援剛好抵達據點（例如藍軍增援抵達關渡大橋東端）：據點歸屬要在算分之前更新
     for (const sd of ['red', 'blue']) S.sup[sd].fire = (S.fireTurn || FIRE_TURN)[sd];
     S.sup.blue.arty = alive(S, 'blue').some(u => TYPES[u.type].art) ? (S.artFire === undefined ? ART_FIRE : S.artFire) : 0;       // 砲兵營還在，每回合可以射擊一次；和多管火箭分開算       // 遠程火力每回合補滿
     // 戰果結算：據點（每回合）、突破、藍軍炸橋的代價、雙方被殲滅的單位
