@@ -498,10 +498,13 @@ function makeGame(MAP) {
     { k: SITE.tkS, name: '淡江大橋南端' }, { k: SITE.gdW, name: '關渡大橋西端' }, { k: SITE.tamsui, name: '淡水市區' }, { k: SITE.guanyin, name: '觀音山' }];
   const PORT_TURNS = 4, TURNS = 10, RANGE = 6, ADR = 3, STACK = 2;
   const FLEE = 'contact';       // 撤離被攻擊的那一格：contact＝回合開始時已經接敵的才被追擊扣 1 點（現行）；all＝一律扣；none＝不扣
+  const ART_AT = '4,11';      // 藍軍砲兵營的開局位置
+  const SPREAD = true;        // 合攻時攻方的損失輪流扣（每次扣當下兵力最多的那個，和守方一樣）；false＝舊算法，全扣在攻擊力最高的那個單位
+  const MEET = true;          // 互相攻擊只打一場（遭遇戰）；false＝舊算法，雙方各打各的、算兩場
   const RED_FAST = 'all';       // 紅軍移動力加成的對象：all＝所有單位；armor＝只有裝甲單位（戰車、重裝、空降輕裝甲、兩棲裝甲）
-  const RED_PLUS = 2, RED_MP = 3, RED_ROAD = 3;       // 紅軍開局多兩組「戰車營＋步兵營」；紅軍所有單位的移動力（一般／走大路）各加 3
+  const RED_PLUS = 2, RED_MP = 2, RED_ROAD = 2;       // 紅軍開局多兩組「戰車營＋步兵營」；紅軍所有單位的移動力（一般／走大路）各加 2
   // 戰果分數：每回合結束時，紅軍控制的據點各得幾分；另有突破、炸橋、殲滅的加減分。紅軍累積到 VP_GOAL 分就獲勝
-  const VP_GOAL = 42, VP_SITE = [[SITE.port, '台北港', 2], [SITE.tkS, '淡江大橋南端', 1], [SITE.tkN, '淡江大橋北端', 2], [SITE.gdE, '關渡大橋東端', 2]], VP_EXIT = 3, VP_BLOW = 2, VP_KILL = 1;
+  const VP_GOAL = 45, VP_SITE = [[SITE.port, '台北港', 2], [SITE.tkS, '淡江大橋南端', 1], [SITE.tkN, '淡江大橋北端', 2], [SITE.gdE, '關渡大橋東端', 2]], VP_EXIT = 3, VP_BLOW = 2, VP_KILL = 1;
   // mp：利用地形時的移動力；road：走大路最多幾格；armor：裝甲單位（攻擊開闊地加成、攻擊市區減半）
   const TYPES = {
     // soft：徒步或輕裝的部隊，在開闊地打裝甲單位時攻擊力減半
@@ -543,11 +546,11 @@ function makeGame(MAP) {
     { const ex = opt.redPlus === undefined ? RED_PLUS : +opt.redPlus; if (ex >= 1) { add('red', 'arm', '2,6', '戰車四營'); add('red', 'inf', '0,7', '步兵四營'); } if (ex >= 2) { add('red', 'arm', '1,8', '戰車五營'); add('red', 'inf', '1,8', '步兵五營'); } }
     add('red', 'air', null, '空降一營', true); add('red', 'air', null, '空降二營', true); add('red', 'air', null, '空降三營', true); add('red', 'lav', null, '空降輕裝甲營', true);
     add('blue', 'gar', SITE.port, '守備一營', false, opt.portStr || 3); add('blue', 'gar', SITE.tkS, '守備二營'); add('blue', 'gar', SITE.tamsui, '守備三營');
-    add('blue', 'gar', '9,10', '守備四營'); add('blue', 'mech', SITE.tkN, '機步一營'); add('blue', 'arm', SITE.gdE, '戰車一營'); add('blue', 'eng', SITE.tkN, '工兵連'); if (opt.art !== 0) add('blue', 'art', '10,0', '砲兵營');       // 淡江大學北邊、台2線旁的山坡上
+    add('blue', 'gar', '9,10', '守備四營'); add('blue', 'mech', SITE.tkN, '機步一營'); add('blue', 'arm', SITE.gdE, '戰車一營'); add('blue', 'eng', SITE.tkN, '工兵連'); if (opt.art !== 0) add('blue', 'art', opt.artAt || ART_AT, '砲兵營');       // 林口市區東側、緊鄰市區的台地樹林（山地格，不在市區裡）
     const links = {}; Object.keys(LINKS).forEach(id => { links[id] = { state: 'open', primed: false }; });
     const control = {}; OBJ.forEach(o => { control[o.k] = 'blue'; });
     const ft = opt.fireTurn || FIRE_TURN, sup = opt.sup || { red: { fire: ft.red, air: 2 }, blue: { fire: ft.blue, air: 1, arty: opt.art !== 0 ? (opt.artFire === undefined ? ART_FIRE : opt.artFire) : 0 } };       // 遠程火力每回合都有，空中支援整場有限
-    return { artFire: opt.artFire === undefined ? ART_FIRE : opt.artFire, amph: opt.amph === undefined ? RED_AMPH.slice() : (opt.amph || []), fireTurn: ft, reinfMax: opt.reinfMax || 0, flee: opt.flee || FLEE, redFast: opt.redFast || RED_FAST, redMp: opt.redMp === undefined ? RED_MP : +opt.redMp, redRoad: opt.redRoad === undefined ? RED_ROAD : +opt.redRoad, vp: 0, vpGoal: opt.vpGoal || VP_GOAL, vpHist: [], turn: 1, over: null, exited: 0, rf: opt.rf || 1, portTurns: opt.portTurns || PORT_TURNS, contest: opt.contest === undefined ? 0 : +opt.contest, blueReinf: opt.blueReinf === undefined ? BLUE_REINF.map(x => x.slice()) : (typeof opt.blueReinf === 'number' ? (opt.blueReinf ? [[opt.blueReinf, 'mech', '機步二營'], [opt.blueReinf, 'arm', '戰車二營']] : []) : opt.blueReinf), units: U, links, control, sup: JSON.parse(JSON.stringify(sup)), portHeld: 0, reinf: 0, seed: (seed >>> 0) || 1,
+    return { artFire: opt.artFire === undefined ? ART_FIRE : opt.artFire, amph: opt.amph === undefined ? RED_AMPH.slice() : (opt.amph || []), fireTurn: ft, reinfMax: opt.reinfMax || 0, flee: opt.flee || FLEE, spread: opt.spread === undefined ? SPREAD : !!opt.spread, meet: opt.meet === undefined ? MEET : !!opt.meet, redFast: opt.redFast || RED_FAST, redMp: opt.redMp === undefined ? RED_MP : +opt.redMp, redRoad: opt.redRoad === undefined ? RED_ROAD : +opt.redRoad, vp: 0, vpGoal: opt.vpGoal || VP_GOAL, vpHist: [], turn: 1, over: null, exited: 0, rf: opt.rf || 1, portTurns: opt.portTurns || PORT_TURNS, contest: opt.contest === undefined ? 0 : +opt.contest, blueReinf: opt.blueReinf === undefined ? BLUE_REINF.map(x => x.slice()) : (typeof opt.blueReinf === 'number' ? (opt.blueReinf ? [[opt.blueReinf, 'mech', '機步二營'], [opt.blueReinf, 'arm', '戰車二營']] : []) : opt.blueReinf), units: U, links, control, sup: JSON.parse(JSON.stringify(sup)), portHeld: 0, reinf: 0, seed: (seed >>> 0) || 1,
       stats: { loss: { red: 0, blue: 0 }, blown: [], objTurn: {}, hist: [], counter: 0, wasted: { red: 0, blue: 0 }, hitExposed: { red: 0, blue: 0 } }, ai: {} };
   }
   function rnd(S) { let t = (S.seed += 0x6D2B79F5) >>> 0; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }
@@ -663,7 +666,7 @@ function makeGame(MAP) {
   // ---- 交戰用的共用計算（結算和下令時的預估都用同一套） ----
   // 戰力比落在哪一欄，以及每一欄的結果：d 守方損失、a 攻方損失、r 守方是否被迫後撤
   const CRT = [
-    { name: '攻擊受挫', d: 0, a: 2, r: false, min: 0 }, { name: '攻擊未果', d: 0, a: 1, r: false, min: 0.5 }, { name: '互有損失', d: 1, a: 1, r: false, min: 1 },
+    { name: '攻擊受挫', d: 0, a: 2, r: false, min: 0 }, { name: '強攻消耗', d: 1, a: 2, r: false, min: 0.5 }, { name: '互有損失', d: 1, a: 1, r: false, min: 1 },
     { name: '逼退守軍', d: 1, a: 1, r: true, min: 2 }, { name: '擊退守軍', d: 1, a: 0, r: true, min: 3 }, { name: '擊潰守軍', d: 2, a: 0, r: true, min: 4 }];
   const column = x => { let i = 0; for (let j = 0; j < CRT.length; j++) if (x >= CRT[j].min) i = j; return i; };
   // 實際結算時，結果有 1/6 機率降一級、1/6 機率升一級，其餘照戰力比那一欄：預估就照這個算機率
@@ -673,7 +676,7 @@ function makeGame(MAP) {
   // u 能不能打到 t：'land' 陸路相鄰（含通著的橋）、'ford' 紅軍步兵隔河強渡、null 打不到
   const adjVia = (S, u, t, from) => steps(S, from || u.k, 'normal').some(s => s.to === t) ? 'land' : (TYPES[u.type].amph && (AMPH[from || u.k] || []).includes(t)) ? 'ford' : (TYPES[u.type].ford && Object.values(LINKS).some(l => l.type === 'ford' && ((l.a === (from || u.k) && l.b === t) || (l.b === (from || u.k) && l.a === t))) ? 'ford' : null);
   // 攻守戰力：攻方＝各單位攻擊力（依情況加減）相加；守方＝那一格所有守軍的兵力相加，有掩蔽加倍、被壓制減半
-  function strength(S, side, t, as, assumeSup) {
+  function strength(S, side, t, as, assumeSup, extra) {       // extra：互相攻擊時，對方原本一起出擊、站在別格的單位——它們也算進守方，一起迎戰
     const why = [], parts = [], dparts = []; const add = w => { if (!why.includes(w)) why.push(w); }; let A = 0;
     const armorInOpen = H[t].t === 'open' && unitsAt(S, t).some(e => e.side !== side && TYPES[e.type].armor);
     for (const a of as) {
@@ -686,11 +689,13 @@ function makeGame(MAP) {
       const f = a.u.str / T.str; if (f < 1) add('攻方兵力不足');       // 攻擊力跟著剩下的兵力等比例下降：打到剩一半，攻擊力也只剩一半
       A += T.atk * f * m; parts.push(uname(a.u) + ' ' + T.atk + '×' + a.u.str + '/' + T.str + (m !== 1 ? '×' + m : '') + '＝' + fmt1(T.atk * f * m));
     }
-    const ds = unitsAt(S, t).filter(e => e.side !== side); let D = 0;
-    for (const e of ds) { const m = (e.suppressed || assumeSup) ? 0.5 : 1; D += e.str * m; dparts.push(uname(e) + ' ' + e.str + (m !== 1 ? '×0.5' : '')); }
+    const ds0 = unitsAt(S, t).filter(e => e.side !== side), ds = ds0.concat((extra || []).filter(e => e.str > 0 && !ds0.includes(e))); let D = 0;
+    const so = S.sortie, cv = cover(t), note = [];       // 掩蔽只給「站在這一格、而且這回合沒有出擊」的守軍；正要出擊的、從鄰格趕來迎戰的都沒有
+    for (const e of ds) { const m = (e.suppressed || assumeSup) ? 0.5 : 1, here = ds0.includes(e), out = !!(so && so.has(e.id)), c2 = cv && here && !out ? 2 : 1; D += e.str * m * c2;
+      dparts.push(uname(e) + ' ' + e.str + (m !== 1 ? '×0.5' : '') + (c2 === 2 ? '×2（掩蔽）' : '') + (!here ? '（從鄰格迎戰）' : (out && cv ? '（出擊中，無掩蔽）' : ''))); if (c2 === 2) note.cover = 1; if (out && cv && here) note.out = 1; if (!here) note.far = 1; }
     if (ds.some(e => e.suppressed) || assumeSup) add('守方被壓制');
-    if (cover(t)) { D *= 2; add('守方有地形掩蔽'); }
-    return { A, D: Math.max(D, 0.5), why, calc: '攻方：' + parts.join('；') + '。守方：' + dparts.join('＋') + (cover(t) ? '，有掩蔽 ×2' : '') + '＝' + fmt1(Math.max(D, 0.5)) };
+    if (note.cover) add('守方有地形掩蔽'); if (note.out) add('守方正要出擊的單位沒有掩蔽'); if (note.far) add('對方鄰格的部隊一起迎戰');
+    return { A, D: Math.max(D, 0.5), why, calc: '攻方：' + parts.join('；') + '。守方：' + dparts.join('＋') + '＝' + fmt1(Math.max(D, 0.5)) };
   }
   // 下令時的預估：照目前排好的命令，打 t 這一格的戰力比大概多少
   function estimate(S, O, side, t) {
@@ -824,12 +829,26 @@ function makeGame(MAP) {
       u.nx = '發起攻擊';
       const key = side + '|' + o.target; (groups[key] = groups[key] || { side, t: o.target, as: [] }).as.push({ u, via, hold: !!o.hold });
     }
+    // 互相攻擊（遭遇戰）：紅軍打藍軍那一格，那一格裡又有藍軍單位同時打紅軍攻擊部隊所在的格。雙方所有參與的部隊合併成一場——
+    // 攻擊戰力高的一方算進攻；另一方原本要出擊的單位全部改成迎戰（站在被攻擊那一格的、和從鄰格一起出擊的，兵力都算進守方），因為正要出擊，沒有掩蔽加成
+    S.sortie = new Set();
+    for (let guard = 0; S.meet && guard < 40; guard++) {
+      let pair = null;
+      for (const a of Object.values(groups)) { if (a.side !== 'red' || pair) continue;
+        for (const b of Object.values(groups)) { if (b.side !== 'blue') continue; const bIn = b.as.filter(x => x.u.k === a.t), aIn = a.as.filter(x => x.u.k === b.t); if (bIn.length && aIn.length) { pair = { a, b, aIn, bIn }; break; } } }
+      if (!pair) break;
+      const sa = strength(S, 'red', pair.a.t, pair.a.as).A, sb = strength(S, 'blue', pair.b.t, pair.b.as).A, redWins = sa > sb || (sa === sb && rnd(S) < 0.5);
+      const win = redWins ? pair.a : pair.b, lose = redWins ? pair.b : pair.a, out = redWins ? pair.bIn : pair.aIn, rest = lose.as.filter(x => !out.includes(x));
+      lose.as.forEach(x => { S.sortie.add(x.u.id); x.u.nx = '互相攻擊，改為迎戰'; }); win.extra = (win.extra || []).concat(rest.map(x => x.u));
+      log('meet', win.as.map(a => uname(a.u)).join('、') + '與' + lose.as.map(x => uname(x.u)).join('、') + '互相攻擊，合併成一場交戰：' + SIDE[win.side] + '攻擊戰力較高（' + fmt1(redWins ? sa : sb) + ' 對 ' + fmt1(redWins ? sb : sa) + '），算' + SIDE[win.side] + '進攻；' + lose.as.map(x => uname(x.u)).join('、') + (lose.as.length > 1 ? '全部' : '') + '改為迎戰' + (cover(win.t) ? '（正要出擊，沒有掩蔽加成）' : '') + '。', [win.t, lose.t], 'meet');
+      delete groups[lose.side + '|' + lose.t];
+    }
     const results = [];
     for (const g of Object.values(groups)) {
       if (!unitsAt(S, g.t).some(e => e.side !== g.side)) { g.empty = true; continue; }       // 目標格已經沒有對手：稍後處理追擊
-      const st = strength(S, g.side, g.t, g.as); let idx = column(st.A / st.D); const base = idx, d = rnd(S); if (d < 1 / 6) idx--; else if (d > 5 / 6) idx++; idx = Math.max(0, Math.min(5, idx)); const luck = idx < base ? '運氣不好，結果降一級' : idx > base ? '運氣好，結果升一級' : '運氣持平';
+      const st = strength(S, g.side, g.t, g.as, false, g.extra); let idx = column(st.A / st.D); const base = idx, d = rnd(S); if (d < 1 / 6) idx--; else if (d > 5 / 6) idx++; idx = Math.max(0, Math.min(5, idx)); const luck = idx < base ? '運氣不好，結果降一級' : idx > base ? '運氣好，結果升一級' : '運氣持平';
       const R = CRT[idx], amb = H[g.t].t === 'city' && idx <= 3, ctr = false;
-      results.push({ g, st, idx, R, amb, ctr, luck, al: R.a + (amb ? 1 : 0), ds: unitsAt(S, g.t).filter(e => e.side !== g.side) });
+      results.push({ g, st, idx, R, amb, ctr, luck, al: R.a + (amb ? 1 : 0), ds: unitsAt(S, g.t).filter(e => e.side !== g.side).concat((g.extra || []).filter(e => e.str > 0 && e.k !== g.t)) });
     }
     const hitU = new Set(), retreated = new Set();
     for (const r of results) r.g.as.forEach(x => { x.u.str0 = x.u.str; });
@@ -837,9 +856,9 @@ function makeGame(MAP) {
       const g = r.g; let dl = 0, al = 0; const inv = r.ds.concat(g.as.map(a => a.u)), b4 = {}; inv.forEach(u => { b4[u.id] = u.str; });
       for (let i = 0; i < r.R.d; i++) { const e = r.ds.filter(x => x.str > 0).sort((x, y) => y.str - x.str)[0]; if (!e) break; dl += hurt(e, 1); hitU.add(e); }
       const as = g.as.slice().sort((x, y) => TYPES[y.u.type].atk - TYPES[x.u.type].atk);
-      for (let i = 0; i < r.al; i++) { const a = as.filter(x => x.u.str > 0)[i % Math.max(1, as.filter(x => x.u.str > 0).length)]; if (!a) break; al += hurt(a.u, 1); hitU.add(a.u); }
+      for (let i = 0; i < r.al; i++) { const live = as.filter(x => x.u.str > 0), a = S.spread ? live.slice().sort((x, y) => y.u.str - x.u.str)[0] : live[i % Math.max(1, live.length)]; if (!a) break; al += hurt(a.u, 1); hitU.add(a.u); }       // 攻方損失給誰：每次扣當下兵力最多的那個（一樣多就照攻擊力高低），所以會輪流扣，和守方一致
       r.dl = dl; r.alDone = al;
-      log('attack', g.as.map(a => uname(a.u)).join('、') + (g.as.length > 1 ? '合力' : '') + '攻擊' + hexName(g.t) + '的' + r.ds.map(uname).join('、')
+      log('attack', g.as.map(a => uname(a.u)).join('、') + (g.as.length > 1 ? '合力' : '') + '攻擊' + hexName(g.t) + '的' + r.ds.filter(e => e.k === g.t).map(uname).join('、') + (r.ds.some(e => e.k !== g.t) ? '（' + r.ds.filter(e => e.k !== g.t).map(uname).join('、') + '從鄰格一起迎戰）' : '')
         + '：攻方戰力 ' + fmt1(r.st.A) + '，守方戰力 ' + fmt1(r.st.D) + '（' + ratioText(r.st.A / r.st.D) + (r.st.why.length ? '；' + r.st.why.join('、') : '') + '）。結果「' + r.R.name + '」：守方損失 ' + dl + ' 點，攻方' + (r.amb ? '遭巷戰伏擊' : '') + '損失 ' + al + ' 點' + (r.R.r ? '，守方被迫後撤。' : '。'),
         g.as.map(a => a.u.k).concat([g.t]), r.ctr ? 'counter' : (r.amb ? 'city' : (r.ds.some(e => e.suppressed) ? 'assault' : (cover(g.t) ? 'cover' : 'odds'))), { t: 'clash', k: g.t, side: g.side, as: g.as.map(a => a.u.id), ds: r.ds.map(e => e.id), loss: Object.fromEntries(inv.map(u => [u.id, b4[u.id] - u.str]).filter(x => x[1] > 0)), name: r.R.name, r: !!r.R.r });
       ev[ev.length - 1].calc = r.st.calc + '。戰力比 ' + fmt1(r.st.A) + '：' + fmt1(r.st.D) + '，' + r.luck + '，套用「' + r.R.name + '」。'; ev[ev.length - 1].stat = { side: g.side, retreat: !!r.R.r, weak: g.as.every(x => x.u.str0 * 2 <= TYPES[x.u.type].str) };
@@ -874,6 +893,7 @@ function makeGame(MAP) {
       if (!a) { log('take', hexName(r.g.t) + '的守軍已經離開，這一格空出來了。', [r.g.t]); continue; }
       a.u.k = r.g.t; a.u.nx = '攻占後前進'; a.u.moved = true; log('take', uname(a.u) + '乘勝前進，占領' + hexName(r.g.t) + '。', [r.g.t], 'advance');
     }
+    delete S.sortie;       // 只在這回合的交戰結算裡用
 
     // 六、工兵作業
     for (const side of ['blue', 'red']) for (const id of Object.keys(O[side].units)) {
@@ -3217,7 +3237,8 @@ const CARDS = {
   exposed: ['火力對雙方一視同仁', '遠程火力每次固定讓那一格的每個單位各損失 1 點，空中支援 2 點，整格被壓制。不看有沒有掩蔽、是誰的部隊，雙方算法完全一樣。'],
   suppress: ['壓制', '被火力命中的那一格，所有部隊這一回合都抬不起頭：攻擊和防禦的戰力都只剩一半、最多只能移動一格。火力最大的用處不是殺傷，而是讓對方還不了手。擠在同一格的部隊會一起被壓制。', '畢德爾《軍事力量》第三章：壓制火力；薩賓《模擬戰爭》第六章：密集的部隊更怕砲火'],
   assault: ['先壓制，再突擊', '這次攻擊打在被壓制的對手身上，守方戰力只剩一半，戰力比一下子翻倍。火力和突擊在同一回合配合，就是「兵種協同」。', '畢德爾《軍事力量》第三章：兵種協同'],
-  odds: ['看戰力比，不是看誰先開槍', '打同一格的部隊會合併計算：攻方攻擊力加起來，除以守方兵力加起來。不到 1 比 1，攻方吃虧；1 比 1 互有損失；2 比 1 以上，守方被逼退；3 比 1 以上攻方不再有損失；4 比 1 以上，守方被擊潰。所以要集中兵力打一點，不要一個營一個營輪流上。', '薩賓《模擬戰爭》第六章、第十章：戰力比與戰鬥結果表'],
+  odds: ['看戰力比，不是看誰先開槍', '打同一格的部隊會合併計算：攻方攻擊力加起來，除以守方兵力加起來。不到 0.5 比 1，完全打不動，只有攻方損失；0.5 到 1 比 1 是「強攻消耗」，守方損失 1 點、攻方損失 2 點，兵力不夠也能硬磨，但要用二換一的代價；1 比 1 互有損失；2 比 1 以上，守方被逼退；3 比 1 以上攻方不再有損失；4 比 1 以上，守方被擊潰。所以要集中兵力打一點；真的非拿下不可的地方，也可以不惜代價一回合接一回合磨。', '薩賓《模擬戰爭》第六章、第十章：戰力比與戰鬥結果表'],
+  meet: ['互相攻擊合併成一場', '雙方同一回合互相下令攻擊對方時，不會各打各的，而是所有參與的部隊合併成一場交戰：攻擊戰力比較高的一方算進攻；另一方原本要出擊的部隊全部改成迎戰，兵力一起算進守方。因為它們正要出擊、離開了陣地，這一回合沒有掩蔽加成。想進攻之前，先看看對方是不是也準備打過來。', ''],
   disengage: ['脫離接觸的代價', '回合開始時已經和對方相鄰（接敵）、又正要被攻擊的部隊，如果選擇這回合撤走，會在撤離途中被追擊：每個撤走的單位損失 1 點兵力，原本那一格也會被攻方占領。還沒接敵的部隊提早撤走則不受追擊，攻方撲空、占領那一格。想走可以，但要早點走，別等對方貼上來。', '薩賓《模擬戰爭》第五、六章：控制區與脫離接觸'],
   retreat: ['被逼退', '戰力比夠高時，守方除了損失兵力還得往後退一格。無路可退的部隊會多損失一點兵力，所以別把自己擠到河邊或被包圍。', '薩賓《模擬戰爭》第六章：後撤是地面戰鬥最常見的結果'],
   advance: ['乘勝前進', '守軍被趕走或被擊潰後，攻擊力最強的攻方單位會直接占領那一格，不用再等一回合。想留在原地（例如守著港口不離開），下令時可以改成「打完留在原地」。', '薩賓《模擬戰爭》第六章：戰鬥後前進'],
@@ -3229,7 +3250,7 @@ const CARDS = {
   landing: ['逆登陸', '99 旅陸戰一營從別的防區跨區增援，在紅軍灘頭的南邊上岸。攻方把兵力往前推的時候，後方的灘頭和港口就空了；守方從海上繞到後面，逼攻方回頭。兵力不多，但位置要命。', ''],
   heli: ['機降', '特戰營搭直升機，直接落在淡海新市鎮，不用走被堵住的橋和路。空中機動的好處是快、能跳過地面的阻礙；代價是只帶得了輕裝備，碰上裝甲部隊會吃虧。', ''],
   amph: ['兩棲裝甲', '紅軍的兩棲裝甲營在第 3、4 回合各上岸一個。它的火力不強（攻擊力 2、兵力 2），但車子會浮水：不靠橋、也不靠渡河點，河岸任何地方都能直接開過去。藍軍就算把橋炸了，也擋不住它；整條河岸都得有人看著。', ''],
-  arty: ['砲兵', '藍軍的砲兵營在淡江大學北邊、台2線旁的山坡上，開局就在。只要它還在，藍軍每回合除了一次海馬士多管火箭（HIMARS），還可以多一次「砲兵營射擊」，兩種在「支援」裡是分開的按鈕，威力一樣。但砲兵一開火位置就曝光，對方的遠程火力和空中支援都打得到它；它只有 2 點兵力，很容易被打掉。對紅軍來說，先打掉砲兵通常是最划算的事。', ''],
+  arty: ['砲兵', '藍軍的砲兵營在林口市區東側、緊鄰市區的台地樹林裡，開局就在。只要它還在，藍軍每回合除了一次海馬士多管火箭（HIMARS），還可以多一次「砲兵營射擊」，兩種在「支援」裡是分開的按鈕，威力一樣。但砲兵一開火位置就曝光，對方的遠程火力和空中支援都打得到它；它只有 2 點兵力，很容易被打掉。對紅軍來說，先打掉砲兵通常是最划算的事。', ''],
   reservist: ['臨時動員', '後備營是戰事開打後才臨時召集起來的部隊：人剛到齊、裝備和訓練都不足，所以兵力只有 1 點、攻擊力 1。它擋不住正規部隊的進攻，能做的只是占住一個位置、多拖一點時間。動員需要時間，所以它們第 5、6 回合才出現。', ''],
   reserve: ['增援到了', '藍軍後方的預備隊在第 2 回合抵達關渡大橋東端一帶。守方的任務不是一開始就打贏，而是撐到預備隊趕到，再回頭反擊或牽制。', '畢德爾《軍事力量》第三章：縱深與預備隊'],
   cover: ['地形是守方的朋友', '躲在市區、舊市區或山地的部隊，防禦戰力加倍。硬攻不划算，要先用火力壓制，或集中好幾個營一起打。', '畢德爾《軍事力量》第三章'],
@@ -3760,7 +3781,7 @@ function oddsBox() {
   return s + '<div class="dim">這是照目前的命令估的。實際結果還要看對方這回合怎麼動，另外有一點運氣成分。</div></div>';
 }
 const f1 = x => (Math.round(x * 10) / 10).toString();
-const VERD = [['打不下來', 'bad'], ['打不下來', 'bad'], ['只能互相消耗，占不到', 'mid'], ['打得下來', 'ok'], ['穩穩拿下', 'ok'], ['一舉擊潰', 'ok']];
+const VERD = [['打不下來', 'bad'], ['打不下來，但磨得動（二換一）', 'bad'], ['只能互相消耗，占不到', 'mid'], ['打得下來', 'ok'], ['穩穩拿下', 'ok'], ['一舉擊潰', 'ok']];
 const WHY = { '步兵在開闊地打不動裝甲': '我方步兵在開闊地打戰車，戰力減半', '裝甲不利市區': '我方戰車開進市區，戰力減半', '裝甲衝擊開闊地': '我方戰車在開闊地衝鋒，戰力 1.5 倍', '隔河強渡': '我方隔著河打，戰力減半',
   '攻方被壓制': '我方被壓制，戰力減半', '攻方兵力不足': '我方單位已經有損失，戰力跟著變少', '守方被壓制': '對方被火力壓制，戰力減半', '守方有地形掩蔽': '對方躲在市區或山地，戰力加倍' };
 const chanceWord = p => p >= 0.99 ? '幾乎確定' : p >= 0.8 ? '很高（6 次裡約 5 次）' : p > 0.1 ? '很低（6 次裡約 1 次）' : '幾乎沒有';
@@ -4019,7 +4040,9 @@ function helpHtml() {
     + '<li>點自己的棋子，地圖會亮起可以下令的格子：綠色是一般移動（慢，哪裡都能走），黃色是走大路（快，只能沿道路），紅色是可以攻擊的對手。</li>'
     + '<li><b>攻擊：</b>直接點紅色的對手，或按右邊的「攻擊 →」按鈕。對手不在旁邊也沒關係，部隊會先靠上去，同一回合就打。</li>'
     + '<li><b>集中兵力：</b>好幾個單位打同一格會合併計算。右邊的「這回合的攻擊預估」會告訴你戰力比夠不夠。</li>'
-    + '<li><b>戰力比：</b>攻方攻擊力總和 ÷ 守方兵力總和。不到 1 比 1 攻方吃虧；1 比 1 互有損失；2 比 1 以上守方被逼退；3 比 1 以上攻方不再有損失；4 比 1 以上守方被擊潰。守軍被趕走後，攻方會直接前進占領。</li>'
+    + '<li><b>損失輪流扣：</b>合攻時攻方該扣的兵力，每次扣在當下兵力最多的那個單位身上，不會全壓在同一個營。</li>'
+    + '<li><b>互相攻擊合併成一場：</b>你打對方、對方同一回合也打你，雙方參與的部隊合成一場交戰。攻擊戰力高的一方算進攻；另一方全部改成迎戰，兵力一起算進守方，但因為正要出擊，沒有掩蔽加成。</li>'
+    + '<li><b>戰力比：</b>攻方攻擊力總和 ÷ 守方兵力總和。不到 0.5 比 1 完全打不動；0.5 到 1 比 1 是強攻消耗（守方損失 1、攻方損失 2，可以硬磨）；1 比 1 互有損失；2 比 1 以上守方被逼退；3 比 1 以上攻方不再有損失；4 比 1 以上守方被擊潰。守軍被趕走後，攻方會直接前進占領。</li>'
     + '<li><b>會合：</b>一格可以站兩個單位。選了棋子之後，點另一個自己人所在、亮起來的格子，或按右邊的「會合 →」按鈕。兩個單位也可以同一回合走到同一個空格。</li>'
     + '<li><b>火力：</b>遠程火力每回合都能用一次：藍軍是海馬士多管火箭（HIMARS），紅軍是 191 遠程多管火箭。藍軍的砲兵營還在時，另外多一次「砲兵營射擊」（所以紅軍通常要先打掉砲兵營）；空中支援整場次數有限，雙方都打得到全圖。只要那一格有對方部隊：每個單位各損失 ' + G.FIRE_DMG + ' 點（空中支援 ' + G.AIR_DMG + ' 點），那一格的每個單位都受損、都被壓制（攻防減半、最多走一格）。不看掩蔽，雙方算法相同。</li>'
     + '<li><b>攻擊力看兵力：</b>攻擊力＝兵種攻擊力 × 剩餘兵力 ÷ 滿編兵力。戰車營滿編是 4，剩 2 點兵力就只有 2。</li>'
@@ -4170,7 +4193,7 @@ function makeCard() {
 const tutOn = () => safeGet('ts_tut') !== 'off';
 function tutSteps() {
   const side = st.side, o = () => (st.O && st.O[side]) || G.emptyOrders(), n = () => Object.keys(o().units).length, my = side === 'red' ? '紅色' : '藍色';
-  return (side === 'blue' ? [{ t: '<b>藍軍的開局任務。</b>紅軍一上岸就會全力打台北港，港口守不住是預期中的事，不用勉強。前兩回合該做的是：① 讓紅軍多付出代價；② 讓工兵開始準備爆破；③ 把機步一營、戰車一營擺到能反擊的位置；④ 砲兵營在淡江大學北邊的山坡上，趁它還在，每回合的海馬士多管火箭和砲兵營射擊都要用掉（紅軍一定會先打它）。<br>第 2、3 回合增援會陸續趕到（預備隊、66 旅陸戰營、逆登陸的陸戰營、機降的特戰營），那時候才是反擊的時機。', done: () => false, skip: '知道了，開始下命令 ▸' }] : []).concat([
+  return (side === 'blue' ? [{ t: '<b>藍軍的開局任務。</b>紅軍一上岸就會全力打台北港，港口守不住是預期中的事，不用勉強。前兩回合該做的是：① 讓紅軍多付出代價；② 讓工兵開始準備爆破；③ 把機步一營、戰車一營擺到能反擊的位置；④ 砲兵營在林口市區東邊的樹林裡，趁它還在，每回合的海馬士多管火箭和砲兵營射擊都要用掉（紅軍一定會先打它）。<br>第 2、3 回合增援會陸續趕到（預備隊、66 旅陸戰營、逆登陸的陸戰營、機降的特戰營），那時候才是反擊的時機。', done: () => false, skip: '知道了，開始下命令 ▸' }] : []).concat([
     { t: '<b>先選一個單位。</b>點地圖上自己的棋子（' + my + '牌子），或點下面「我的單位」清單裡的任何一列。', done: () => !!st.sel || n() > 0 },
     { t: '<b>替它下命令。</b>地圖上亮起來的格子，就是它這回合能做的事：<span class="tg mv">綠色</span>是走過去，<span class="tg rd">黃色</span>是沿大路快速前進，<span class="tg at">紅色</span>是攻擊那一格的對手。點其中一格就下好了。<small>（沒有亮起來？再點一次棋子。）</small>', done: () => n() > 0 },
     { t: '<b>命令下好了。</b>地圖上多了箭頭和一個半透明的「影子棋子」，那是它這回合要去的地方；清單上也寫著它的任務，下錯了就按那一列右邊的 ✕。<br>現在再替<b>另外兩個單位</b>下命令。好幾個單位攻擊同一格，戰力會加在一起。', done: () => n() >= 3 },
