@@ -342,6 +342,26 @@ button.primary.danger{background:#c0461a;border-color:#ffb36b}
 .bri button.go:after,.bri button.det:after{content:"▶";position:absolute;right:.6rem;top:50%;transform:translateY(-50%);font-size:1rem;opacity:.9}
 .bri button.go:active,.bri button.det:active{transform:translateY(.12rem);box-shadow:none}
 
+/* 勝利條件視窗（上方按鈕列隨時可開） */
+.winbox{border:2px solid #ffd866;background:#1c2530}
+.winbox .wh{display:flex;justify-content:space-between;align-items:center;font-size:1.15rem;color:#ffe89a;margin-bottom:.35rem}
+.winbox .wnow{padding:.4rem .6rem;border-radius:.4rem;background:#0f1820;margin-bottom:.45rem}
+.winbox .wnow b{color:#ffb35c;font-size:1.15em}
+.winbox .wside{padding:.4rem .6rem;border-radius:.4rem;margin-bottom:.4rem;border-left:4px solid}
+.winbox .wside.red{border-color:#e0554b;background:#3a1c1c}
+.winbox .wside.blue{border-color:#4f8fe6;background:#16263c}
+.winbox .wside ul{margin:.2rem 0 0;padding-left:1.2rem}
+.winbox .wsec{margin:.5rem 0 .2rem}
+.winbox table.wt{width:100%;border-collapse:collapse;font-size:.92rem}
+.winbox table.wt td{padding:.22rem .3rem;border-bottom:1px solid #2c3a48;vertical-align:top}
+.winbox table.wt td:nth-child(2){white-space:nowrap;color:#ffb35c;font-weight:700}
+.winbox table.wt .r{color:#ff8a80}.winbox table.wt .b{color:#8fc0ff}
+.top button.on{background:#ffd866;color:#111;border-color:#ffd866}
+/* 上方按鈕列：按鈕文字不折行，放不下就整列換行 */
+.top{flex-wrap:wrap;row-gap:.35rem}
+.top button{white-space:nowrap}
+.top .fsb{white-space:nowrap}
+
 .hx{fill:transparent;stroke:#1b2a37;stroke-opacity:.55;stroke-width:1.6}
 .hx.d3{stroke:#fff;stroke-opacity:.8;stroke-width:2}
 .hxc{fill:none;stroke:#0b1620;stroke-opacity:.5;stroke-width:5.5;pointer-events:none}
@@ -2660,7 +2680,7 @@ function make3D(el, MAP, cb) {
     if (fxList.length) fxList.length = 0;       // 還收不乾淨就直接清空
     units.forEach((o, id) => { if (o.dying) { scene.remove(o.g); units.delete(id); } });
     units.forEach(o => { o.mv = o.mv2 = o.act = null; o.g.visible = true; o.tag.visible = true; if (o.g.userData.rim) o.g.userData.rim.visible = true; o.sink = 0; if (o.shown != null) { o.shown = null; tagDraw(o); } o.tag.material.color.set(0xffffff); });
-    hidCut.forEach(id => { const o = units.get(id); if (o) o.g.visible = false; });       // 等著播登場過場的增援繼續藏著
+    dropHide.clear(); hidCut.forEach(id => { const o = units.get(id); if (o) o.g.visible = false; });       // 等著播登場過場的增援繼續藏著
     if (cb.onCut) cb.onCut(null); render();
   }
   const fxAdd = a => { fxList.push(a); if (!fxOn) { fxOn = true; requestAnimationFrame(fxTick); } };
@@ -2847,15 +2867,15 @@ function make3D(el, MAP, cb) {
   }
   function fxDrop(f, t0) {
     say(f.id, pickW(LINES.drop), Math.max(0, t0 - now()) + 3.4);
-    const [x, z] = hexXZ(f.k), y = heightAt(x, z), p = mkTransport(), alt = 1.7, dur = 3.6, x0 = -5, x1 = W + 6, c = SIDE.red, o = units.get(f.id); let dropped = 0; const N = 6, props = []; p.traverse(m => { if (m.userData.prop) props.push(m); });
+    const [x, z] = hexXZ(f.k), y = heightAt(x, z), p = mkTransport(), alt = 1.7, dur = 3.6, x0 = -5, x1 = W + 6, c = SIDE.red, O = () => units.get(f.id), land = () => { dropHide.delete(f.id); const o = O(); if (o) o.g.visible = true; }; let dropped = 0; dropHide.add(f.id); { const o = O(); if (o) o.g.visible = false; } const N = 6, props = []; p.traverse(m => { if (m.userData.prop) props.push(m); });
     const kOver = (x - x0) / (x1 - x0);
-    fxAdd({ t0, start: () => { scene.add(p); if (o) o.g.visible = false; }, update: t => {
+    fxAdd({ t0, start: () => { scene.add(p); const o = O(); if (o && dropHide.has(f.id)) o.g.visible = false; }, update: t => {
       const k = t / dur; if (k >= 1) return false; p.position.set(lerp(x0, x1, k), y + alt + Math.sin(t * 2) * 0.03, z - 0.15); props.forEach(m => { m.rotation.x = t * 50; });
       while (dropped < N && k > kOver - 0.05 + dropped * 0.022) { const i = dropped++, ch = mkChute(c), sx = p.position.x - 0.3, sy = p.position.y - 0.12, sz = p.position.z, a = i / N * Math.PI * 2, ex = x + Math.cos(a) * 0.22 + (Math.random() - 0.5) * 0.1, ez = z + Math.sin(a) * 0.2, ey = heightAt(ex, ez) + 0.11, fall = 2.3 + Math.random() * 0.4, ph = Math.random() * 6;
         fxAdd({ t0: now(), start: () => scene.add(ch), update: tt => { const q = tt / fall; if (q >= 1) return false; const open = cl01(q / 0.18), cvs = 0.15 * (0.25 + 0.75 * open); ch.userData.canopy.scale.set(cvs, 0.15 * (0.5 + 0.5 * open), cvs); ch.userData.lines.scale.set(0.25 + 0.75 * open, 1, 0.25 + 0.75 * open); const e = 1 - Math.pow(1 - q, 1.6); ch.position.set(lerp(sx, ex, e) + Math.sin(tt * 2.2 + ph) * 0.05 * (1 - q), lerp(sy, ey, q < 0.18 ? q * 1.6 : 0.288 + (q - 0.18) * 0.868), lerp(sz, ez, e)); ch.rotation.z = Math.sin(tt * 2.2 + ph) * 0.12; },
-          end: () => { scene.remove(ch); if (i === N - 1 && o) { o.g.visible = true; puff(x, y + 0.05, z, 0xd9d4c6, 0.3, 0.6, 0.1, 0); } } }); }
-    }, end: () => { scene.remove(p); if (o && dropped === 0) o.g.visible = true; } });
-    fxAdd({ t0: t0 + 6.5, update: () => false, end: () => { if (o) o.g.visible = true; } });       // 保險：不管動畫有沒有跑完，最後一定把部隊顯示出來
+          end: () => { scene.remove(ch); if (i === N - 1) { land(); puff(x, y + 0.05, z, 0xd9d4c6, 0.3, 0.6, 0.1, 0); } } }); }
+    }, end: () => { scene.remove(p); if (dropped === 0) land(); } });
+    fxAdd({ t0: t0 + 6.5, update: () => false, end: land });       // 保險：不管動畫有沒有跑完，最後一定把部隊顯示出來
     return 5.2;
   }
   function fxBlast(f, t0) {
@@ -2942,6 +2962,7 @@ function make3D(el, MAP, cb) {
     return best;
   }
   let cutNow = null;       // 正在播（或排隊中）的那一批過場
+  const dropHide = new Set();       // 正在空降、傘兵還沒落地的單位：棋子和牌子先不顯示
   const hidCut = new Set();       // 已經抵達、但登場過場還沒播的增援：先不顯示
   function reveal() { if (!hidCut.size) return; hidCut.forEach(id => { const o = units.get(id); if (o) o.g.visible = true; }); hidCut.clear(); render(); }       // 不播過場了（換到別的畫面、下一回合已經開打）：直接顯示
   function cutAbort() {       // 使用者拖曳、縮放或要求略過：過場立刻結束，鏡頭馬上還給使用者
@@ -3020,7 +3041,8 @@ function make3D(el, MAP, cb) {
     return { fireEnd };
   }
   function playClash(moveEnd) {       // 第三段：等所有部隊都走到位（moveEnd 秒後）才開打；打完才後撤、前進
-    if (!pend) return; const list = pend.list, clashAt = now() + moveEnd + 0.25; let tc = clashAt, ce = clashAt, seenClash = false; const done = {}, deadPre = [], deadPost = [];
+    if (!pend) return; dropHide.forEach(id => { const o = units.get(id); if (o) o.g.visible = false; });       // 剛建立的空降單位先藏起來，等傘兵落地
+    const list = pend.list, clashAt = now() + moveEnd + 0.25; let tc = clashAt, ce = clashAt, seenClash = false; const done = {}, deadPre = [], deadPost = [];
     for (const f of list) { if (f.t === 'dead') (seenClash ? deadPost : deadPre).push(f.id); else if (f.t === 'clash') { seenClash = true; if (!done[f.k + '|' + f.side]) { done[f.k + '|' + f.side] = 1; ce = Math.max(ce, tc + fxClash(f, tc)); tc += 1.4; } } }       // 每場交戰錯開一點播
     let legs = 0; units.forEach((o, id) => { if (o.mv2) { o.mv2.t0 = ce + 0.1; legs = 1; }
       if (o.dying) { const at = deadPre.includes(id) ? pend.a + Math.max(0, pend.fireEnd - 0.2) : (deadPost.includes(id) ? ce + 0.2 : clashAt); fxAdd({ t0: at, update: () => false, end: () => { scene.remove(o.g); if (units.get(id) === o) units.delete(id); } }); } });
@@ -3445,8 +3467,9 @@ function act(a, arg) {
   else if (a === 'unsup') { o.support.splice(+arg, 1); }
   else if (a === 'det') { const i = o.detonate.indexOf(arg); if (i >= 0) o.detonate.splice(i, 1); else o.detonate.push(arg); }
   else if (a === 'hi') { st.hi = st.events[+arg] ? st.events[+arg].hexes : []; drawMap(); return; }
-  else if (a === 'help') { st.help = !st.help; st.histOpen = false; }
-  else if (a === 'hist') { st.histOpen = !st.histOpen; st.help = false; }
+  else if (a === 'win') { st.winOpen = !st.winOpen; st.help = false; st.histOpen = false; if (st.winOpen) st.pkey = null; }       // 勝利條件：紅藍雙方隨時都能打開看
+  else if (a === 'help') { st.help = !st.help; st.histOpen = false; st.winOpen = false; }
+  else if (a === 'hist') { st.histOpen = !st.histOpen; st.help = false; st.winOpen = false; }
   else if (a === 'histcopy') { histCopy(); return; }
   else if (a === 'histsave') { histSave(); return; }
   else if (a === 'fs') { st.fs = Math.max(14, Math.min(26, st.fs + (+arg))); safeSet('ts_fs', st.fs); }
@@ -3967,13 +3990,29 @@ function render() {
   if (st.view === 'host') p = hostPanel();
   if (st.view === 'lobby') p = '<div class="who ' + net.role + '">' + SIDE[net.role] + '｜房間 ' + net.room + '</div><div class="box hint">已經加入，等待老師開始。</div>';
   if (st.view === 'wait') p = '<div class="who ' + net.role + '">' + SIDE[net.role] + '命令已送出</div>' + scoreBox() + '<div class="box hint">等待對方下完命令，老師那邊會一起結算。</div>' + (net.deadline ? '<div class="cd">剩下 <b id="cd">' + fmt(remain()) + '</b></div>' : '') + btn('unsend', null, '還想修改命令', 'ghost');
-  $('#panel').innerHTML = (st.view === 'menu' ? '' : '<div class="top">' + (ONLINE ? '<span class="room">' + (net.role === 'ref' ? '老師' : SIDE[net.role]) + '｜' + net.room + '</span>' : btn('menu', null, '主選單', 'ghost sm')) + btn('help', null, '怎麼玩', 'ghost sm') + btn('hist', null, '歷程紀錄', 'ghost sm') + '<span class="fsb">字 ' + btn('fs', -2, '－', 'ghost sm') + btn('fs', 2, '＋', 'ghost sm') + '</span></div>') + (st.help ? helpHtml() : '') + (st.histOpen ? histHtml() : '') + tutHtml() + p;
+  $('#panel').innerHTML = (st.view === 'menu' ? '' : '<div class="top">' + (ONLINE ? '<span class="room">' + (net.role === 'ref' ? '老師' : SIDE[net.role]) + '｜' + net.room + '</span>' : btn('menu', null, '主選單', 'ghost sm')) + btn('win', null, '勝利條件', 'ghost sm' + (st.winOpen ? ' on' : '')) + btn('help', null, '怎麼玩', 'ghost sm') + btn('hist', null, '歷程紀錄', 'ghost sm') + '<span class="fsb">字 ' + btn('fs', -2, '－', 'ghost sm') + btn('fs', 2, '＋', 'ghost sm') + '</span></div>') + (st.winOpen ? winHtml() : '') + (st.help ? helpHtml() : '') + (st.histOpen ? histHtml() : '') + tutHtml() + p;
   wrapTerms($('#panel'));
   tutMark();
   { const key = st.view + (st.rp ? ':' + st.rp.i + ':' + st.rp.step : ''); if (st.pkey !== key) { st.pkey = key; $('#panel').scrollTop = 0; } }       // 換畫面時，右邊面板捲回最上面
   if (ONLINE && net.role !== 'ref' && st.view === 'plan' && !net.sent) draftSync();
   if (st.view !== 'menu') drawMap();
   drawNews();
+}
+function winHtml() {       // 勝利條件：雙方怎麼贏、紅軍怎麼得分、現在幾比幾
+  const S = st.S; if (!S) return '';
+  const goal = S.vpGoal, half = Math.ceil(goal * 0.5), most = Math.ceil(goal * 0.8), T10 = G.TURNS;
+  let s = '<div class="box winbox"><div class="wh"><b>勝利條件</b>' + btn('win', null, '關閉 ✕', 'ghost sm') + '</div>';
+  s += '<div class="wnow">現在：第 ' + Math.min(S.turn, T10) + ' / ' + T10 + ' 回合，紅軍戰果 <b>' + S.vp + '</b> / ' + goal + ' 分' + (S.over ? '（本局已結束）' : '，還差 ' + Math.max(0, goal - S.vp) + ' 分') + '</div>';
+  s += '<div class="wside red"><b>紅軍怎麼贏</b><ul><li>在 ' + T10 + ' 回合內，把戰果累積到 <b>' + goal + ' 分</b>。</li><li>第 7 回合以前達成算「大勝」，之後達成算「勝」。</li></ul></div>';
+  s += '<div class="wside blue"><b>藍軍怎麼贏</b><ul><li>撐過 ' + T10 + ' 回合，不讓紅軍累積到 ' + goal + ' 分。</li><li>結束時紅軍不到 ' + half + ' 分算「大勝」，不到 ' + most + ' 分算「勝」，其餘算「險勝」。</li><li>把紅軍全部殲滅，直接「大勝」。</li></ul></div>';
+  s += '<div class="wsec"><b>紅軍的戰果怎麼算</b>（每回合結束時結算一次）</div><table class="wt">';
+  G.VP_SITE.forEach(x => { s += '<tr><td>回合結束時控制' + x[1] + '</td><td>每回合 +' + x[2] + '</td><td>' + (S.control[x[0]] === 'red' ? '<span class="r">紅軍控制中</span>' : '<span class="b">藍軍控制中</span>') + '</td></tr>'; });
+  s += '<tr><td>一個紅軍單位從突破口往台北突破</td><td>每個 +' + G.VP_EXIT + '</td><td>已突破 ' + (S.exited || 0) + ' 個</td></tr>';
+  s += '<tr><td>藍軍炸掉一座橋</td><td>每座 +' + G.VP_BLOW + '</td><td>已炸 ' + ((S.stats && S.stats.blown) || []).length + ' 座</td></tr>';
+  s += '<tr><td>殲滅一個藍軍單位</td><td>每個 +' + G.VP_KILL + '</td><td></td></tr><tr><td>一個紅軍單位被殲滅</td><td>每個 −' + G.VP_KILL + '</td><td></td></tr></table>';
+  s += '<div class="dim">藍軍沒有自己的分數：藍軍的目標就是壓低紅軍的戰果，守住據點、奪回據點、殲滅紅軍單位都算。</div>';
+  if (S.vpHist && S.vpHist.length) s += '<div class="wsec"><b>每回合得分紀錄</b></div><table class="wt wh2">' + S.vpHist.map(h => '<tr><td>第 ' + h.turn + ' 回合</td><td>' + (h.got >= 0 ? '+' : '') + h.got + '</td><td>累計 ' + h.vp + '</td><td class="dim">' + (h.parts || []).map(p => esc(p[0]) + ' ' + (p[1] > 0 ? '+' : '') + p[1]).join('、') + '</td></tr>').join('') + '</table>';
+  return s + '</div>';
 }
 function helpHtml() {
   return '<div class="box help"><b>怎麼下命令</b><ul>'

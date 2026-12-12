@@ -263,8 +263,9 @@ function act(a, arg) {
   else if (a === 'unsup') { o.support.splice(+arg, 1); }
   else if (a === 'det') { const i = o.detonate.indexOf(arg); if (i >= 0) o.detonate.splice(i, 1); else o.detonate.push(arg); }
   else if (a === 'hi') { st.hi = st.events[+arg] ? st.events[+arg].hexes : []; drawMap(); return; }
-  else if (a === 'help') { st.help = !st.help; st.histOpen = false; }
-  else if (a === 'hist') { st.histOpen = !st.histOpen; st.help = false; }
+  else if (a === 'win') { st.winOpen = !st.winOpen; st.help = false; st.histOpen = false; if (st.winOpen) st.pkey = null; }       // 勝利條件：紅藍雙方隨時都能打開看
+  else if (a === 'help') { st.help = !st.help; st.histOpen = false; st.winOpen = false; }
+  else if (a === 'hist') { st.histOpen = !st.histOpen; st.help = false; st.winOpen = false; }
   else if (a === 'histcopy') { histCopy(); return; }
   else if (a === 'histsave') { histSave(); return; }
   else if (a === 'fs') { st.fs = Math.max(14, Math.min(26, st.fs + (+arg))); safeSet('ts_fs', st.fs); }
@@ -785,13 +786,29 @@ function render() {
   if (st.view === 'host') p = hostPanel();
   if (st.view === 'lobby') p = '<div class="who ' + net.role + '">' + SIDE[net.role] + '｜房間 ' + net.room + '</div><div class="box hint">已經加入，等待老師開始。</div>';
   if (st.view === 'wait') p = '<div class="who ' + net.role + '">' + SIDE[net.role] + '命令已送出</div>' + scoreBox() + '<div class="box hint">等待對方下完命令，老師那邊會一起結算。</div>' + (net.deadline ? '<div class="cd">剩下 <b id="cd">' + fmt(remain()) + '</b></div>' : '') + btn('unsend', null, '還想修改命令', 'ghost');
-  $('#panel').innerHTML = (st.view === 'menu' ? '' : '<div class="top">' + (ONLINE ? '<span class="room">' + (net.role === 'ref' ? '老師' : SIDE[net.role]) + '｜' + net.room + '</span>' : btn('menu', null, '主選單', 'ghost sm')) + btn('help', null, '怎麼玩', 'ghost sm') + btn('hist', null, '歷程紀錄', 'ghost sm') + '<span class="fsb">字 ' + btn('fs', -2, '－', 'ghost sm') + btn('fs', 2, '＋', 'ghost sm') + '</span></div>') + (st.help ? helpHtml() : '') + (st.histOpen ? histHtml() : '') + tutHtml() + p;
+  $('#panel').innerHTML = (st.view === 'menu' ? '' : '<div class="top">' + (ONLINE ? '<span class="room">' + (net.role === 'ref' ? '老師' : SIDE[net.role]) + '｜' + net.room + '</span>' : btn('menu', null, '主選單', 'ghost sm')) + btn('win', null, '勝利條件', 'ghost sm' + (st.winOpen ? ' on' : '')) + btn('help', null, '怎麼玩', 'ghost sm') + btn('hist', null, '歷程紀錄', 'ghost sm') + '<span class="fsb">字 ' + btn('fs', -2, '－', 'ghost sm') + btn('fs', 2, '＋', 'ghost sm') + '</span></div>') + (st.winOpen ? winHtml() : '') + (st.help ? helpHtml() : '') + (st.histOpen ? histHtml() : '') + tutHtml() + p;
   wrapTerms($('#panel'));
   tutMark();
   { const key = st.view + (st.rp ? ':' + st.rp.i + ':' + st.rp.step : ''); if (st.pkey !== key) { st.pkey = key; $('#panel').scrollTop = 0; } }       // 換畫面時，右邊面板捲回最上面
   if (ONLINE && net.role !== 'ref' && st.view === 'plan' && !net.sent) draftSync();
   if (st.view !== 'menu') drawMap();
   drawNews();
+}
+function winHtml() {       // 勝利條件：雙方怎麼贏、紅軍怎麼得分、現在幾比幾
+  const S = st.S; if (!S) return '';
+  const goal = S.vpGoal, half = Math.ceil(goal * 0.5), most = Math.ceil(goal * 0.8), T10 = G.TURNS;
+  let s = '<div class="box winbox"><div class="wh"><b>勝利條件</b>' + btn('win', null, '關閉 ✕', 'ghost sm') + '</div>';
+  s += '<div class="wnow">現在：第 ' + Math.min(S.turn, T10) + ' / ' + T10 + ' 回合，紅軍戰果 <b>' + S.vp + '</b> / ' + goal + ' 分' + (S.over ? '（本局已結束）' : '，還差 ' + Math.max(0, goal - S.vp) + ' 分') + '</div>';
+  s += '<div class="wside red"><b>紅軍怎麼贏</b><ul><li>在 ' + T10 + ' 回合內，把戰果累積到 <b>' + goal + ' 分</b>。</li><li>第 7 回合以前達成算「大勝」，之後達成算「勝」。</li></ul></div>';
+  s += '<div class="wside blue"><b>藍軍怎麼贏</b><ul><li>撐過 ' + T10 + ' 回合，不讓紅軍累積到 ' + goal + ' 分。</li><li>結束時紅軍不到 ' + half + ' 分算「大勝」，不到 ' + most + ' 分算「勝」，其餘算「險勝」。</li><li>把紅軍全部殲滅，直接「大勝」。</li></ul></div>';
+  s += '<div class="wsec"><b>紅軍的戰果怎麼算</b>（每回合結束時結算一次）</div><table class="wt">';
+  G.VP_SITE.forEach(x => { s += '<tr><td>回合結束時控制' + x[1] + '</td><td>每回合 +' + x[2] + '</td><td>' + (S.control[x[0]] === 'red' ? '<span class="r">紅軍控制中</span>' : '<span class="b">藍軍控制中</span>') + '</td></tr>'; });
+  s += '<tr><td>一個紅軍單位從突破口往台北突破</td><td>每個 +' + G.VP_EXIT + '</td><td>已突破 ' + (S.exited || 0) + ' 個</td></tr>';
+  s += '<tr><td>藍軍炸掉一座橋</td><td>每座 +' + G.VP_BLOW + '</td><td>已炸 ' + ((S.stats && S.stats.blown) || []).length + ' 座</td></tr>';
+  s += '<tr><td>殲滅一個藍軍單位</td><td>每個 +' + G.VP_KILL + '</td><td></td></tr><tr><td>一個紅軍單位被殲滅</td><td>每個 −' + G.VP_KILL + '</td><td></td></tr></table>';
+  s += '<div class="dim">藍軍沒有自己的分數：藍軍的目標就是壓低紅軍的戰果，守住據點、奪回據點、殲滅紅軍單位都算。</div>';
+  if (S.vpHist && S.vpHist.length) s += '<div class="wsec"><b>每回合得分紀錄</b></div><table class="wt wh2">' + S.vpHist.map(h => '<tr><td>第 ' + h.turn + ' 回合</td><td>' + (h.got >= 0 ? '+' : '') + h.got + '</td><td>累計 ' + h.vp + '</td><td class="dim">' + (h.parts || []).map(p => esc(p[0]) + ' ' + (p[1] > 0 ? '+' : '') + p[1]).join('、') + '</td></tr>').join('') + '</table>';
+  return s + '</div>';
 }
 function helpHtml() {
   return '<div class="box help"><b>怎麼下命令</b><ul>'

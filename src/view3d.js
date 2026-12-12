@@ -1460,7 +1460,7 @@ function make3D(el, MAP, cb) {
     if (fxList.length) fxList.length = 0;       // 還收不乾淨就直接清空
     units.forEach((o, id) => { if (o.dying) { scene.remove(o.g); units.delete(id); } });
     units.forEach(o => { o.mv = o.mv2 = o.act = null; o.g.visible = true; o.tag.visible = true; if (o.g.userData.rim) o.g.userData.rim.visible = true; o.sink = 0; if (o.shown != null) { o.shown = null; tagDraw(o); } o.tag.material.color.set(0xffffff); });
-    hidCut.forEach(id => { const o = units.get(id); if (o) o.g.visible = false; });       // 等著播登場過場的增援繼續藏著
+    dropHide.clear(); hidCut.forEach(id => { const o = units.get(id); if (o) o.g.visible = false; });       // 等著播登場過場的增援繼續藏著
     if (cb.onCut) cb.onCut(null); render();
   }
   const fxAdd = a => { fxList.push(a); if (!fxOn) { fxOn = true; requestAnimationFrame(fxTick); } };
@@ -1647,15 +1647,15 @@ function make3D(el, MAP, cb) {
   }
   function fxDrop(f, t0) {
     say(f.id, pickW(LINES.drop), Math.max(0, t0 - now()) + 3.4);
-    const [x, z] = hexXZ(f.k), y = heightAt(x, z), p = mkTransport(), alt = 1.7, dur = 3.6, x0 = -5, x1 = W + 6, c = SIDE.red, o = units.get(f.id); let dropped = 0; const N = 6, props = []; p.traverse(m => { if (m.userData.prop) props.push(m); });
+    const [x, z] = hexXZ(f.k), y = heightAt(x, z), p = mkTransport(), alt = 1.7, dur = 3.6, x0 = -5, x1 = W + 6, c = SIDE.red, O = () => units.get(f.id), land = () => { dropHide.delete(f.id); const o = O(); if (o) o.g.visible = true; }; let dropped = 0; dropHide.add(f.id); { const o = O(); if (o) o.g.visible = false; } const N = 6, props = []; p.traverse(m => { if (m.userData.prop) props.push(m); });
     const kOver = (x - x0) / (x1 - x0);
-    fxAdd({ t0, start: () => { scene.add(p); if (o) o.g.visible = false; }, update: t => {
+    fxAdd({ t0, start: () => { scene.add(p); const o = O(); if (o && dropHide.has(f.id)) o.g.visible = false; }, update: t => {
       const k = t / dur; if (k >= 1) return false; p.position.set(lerp(x0, x1, k), y + alt + Math.sin(t * 2) * 0.03, z - 0.15); props.forEach(m => { m.rotation.x = t * 50; });
       while (dropped < N && k > kOver - 0.05 + dropped * 0.022) { const i = dropped++, ch = mkChute(c), sx = p.position.x - 0.3, sy = p.position.y - 0.12, sz = p.position.z, a = i / N * Math.PI * 2, ex = x + Math.cos(a) * 0.22 + (Math.random() - 0.5) * 0.1, ez = z + Math.sin(a) * 0.2, ey = heightAt(ex, ez) + 0.11, fall = 2.3 + Math.random() * 0.4, ph = Math.random() * 6;
         fxAdd({ t0: now(), start: () => scene.add(ch), update: tt => { const q = tt / fall; if (q >= 1) return false; const open = cl01(q / 0.18), cvs = 0.15 * (0.25 + 0.75 * open); ch.userData.canopy.scale.set(cvs, 0.15 * (0.5 + 0.5 * open), cvs); ch.userData.lines.scale.set(0.25 + 0.75 * open, 1, 0.25 + 0.75 * open); const e = 1 - Math.pow(1 - q, 1.6); ch.position.set(lerp(sx, ex, e) + Math.sin(tt * 2.2 + ph) * 0.05 * (1 - q), lerp(sy, ey, q < 0.18 ? q * 1.6 : 0.288 + (q - 0.18) * 0.868), lerp(sz, ez, e)); ch.rotation.z = Math.sin(tt * 2.2 + ph) * 0.12; },
-          end: () => { scene.remove(ch); if (i === N - 1 && o) { o.g.visible = true; puff(x, y + 0.05, z, 0xd9d4c6, 0.3, 0.6, 0.1, 0); } } }); }
-    }, end: () => { scene.remove(p); if (o && dropped === 0) o.g.visible = true; } });
-    fxAdd({ t0: t0 + 6.5, update: () => false, end: () => { if (o) o.g.visible = true; } });       // 保險：不管動畫有沒有跑完，最後一定把部隊顯示出來
+          end: () => { scene.remove(ch); if (i === N - 1) { land(); puff(x, y + 0.05, z, 0xd9d4c6, 0.3, 0.6, 0.1, 0); } } }); }
+    }, end: () => { scene.remove(p); if (dropped === 0) land(); } });
+    fxAdd({ t0: t0 + 6.5, update: () => false, end: land });       // 保險：不管動畫有沒有跑完，最後一定把部隊顯示出來
     return 5.2;
   }
   function fxBlast(f, t0) {
@@ -1742,6 +1742,7 @@ function make3D(el, MAP, cb) {
     return best;
   }
   let cutNow = null;       // 正在播（或排隊中）的那一批過場
+  const dropHide = new Set();       // 正在空降、傘兵還沒落地的單位：棋子和牌子先不顯示
   const hidCut = new Set();       // 已經抵達、但登場過場還沒播的增援：先不顯示
   function reveal() { if (!hidCut.size) return; hidCut.forEach(id => { const o = units.get(id); if (o) o.g.visible = true; }); hidCut.clear(); render(); }       // 不播過場了（換到別的畫面、下一回合已經開打）：直接顯示
   function cutAbort() {       // 使用者拖曳、縮放或要求略過：過場立刻結束，鏡頭馬上還給使用者
@@ -1820,7 +1821,8 @@ function make3D(el, MAP, cb) {
     return { fireEnd };
   }
   function playClash(moveEnd) {       // 第三段：等所有部隊都走到位（moveEnd 秒後）才開打；打完才後撤、前進
-    if (!pend) return; const list = pend.list, clashAt = now() + moveEnd + 0.25; let tc = clashAt, ce = clashAt, seenClash = false; const done = {}, deadPre = [], deadPost = [];
+    if (!pend) return; dropHide.forEach(id => { const o = units.get(id); if (o) o.g.visible = false; });       // 剛建立的空降單位先藏起來，等傘兵落地
+    const list = pend.list, clashAt = now() + moveEnd + 0.25; let tc = clashAt, ce = clashAt, seenClash = false; const done = {}, deadPre = [], deadPost = [];
     for (const f of list) { if (f.t === 'dead') (seenClash ? deadPost : deadPre).push(f.id); else if (f.t === 'clash') { seenClash = true; if (!done[f.k + '|' + f.side]) { done[f.k + '|' + f.side] = 1; ce = Math.max(ce, tc + fxClash(f, tc)); tc += 1.4; } } }       // 每場交戰錯開一點播
     let legs = 0; units.forEach((o, id) => { if (o.mv2) { o.mv2.t0 = ce + 0.1; legs = 1; }
       if (o.dying) { const at = deadPre.includes(id) ? pend.a + Math.max(0, pend.fireEnd - 0.2) : (deadPost.includes(id) ? ce + 0.2 : clashAt); fxAdd({ t0: at, update: () => false, end: () => { scene.remove(o.g); if (units.get(id) === o) units.delete(id); } }); } });
