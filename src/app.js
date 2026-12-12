@@ -669,7 +669,9 @@ function planPanel() {
     if (!sel.off) {
       { const hx = MAP.hexes.find(h => G.K(h.c, h.r) === sel.k), far = Math.max(0, ...Object.values(op.road).map(p => p.length)), N = [];
         if (T.art) N.push('要它開火，按下面「支援」裡的「砲兵營射擊」。');
-        if (T.amph) N.push('<b>兩棲裝甲營：</b>站在河邊時，對岸亮藍色的格子都可以直接過河，不用靠橋或渡河點。');
+        if (T.amph) { const blk = op.ford.filter(f => op.attack.includes(f.to)).length;
+          if (!op.ford.length) N.push('<b>兩棲裝甲營：它現在不在河邊，這回合不能渡河。</b>先把它移動到淡水河邊的格子（例如八里、淡江大橋南端、關渡大橋西端），下一回合就能直接渡河，不用靠橋或渡河點。面海的格子（台北港、灘頭）不算河邊。');
+          else N.push('<b>兩棲裝甲營：它現在在河邊，可以直接渡河。</b>按下面的「渡河 →」，或直接點對岸亮藍色的格子。渡河要花一整個回合，上岸後這回合不能再走。' + (blk ? (blk === op.ford.length ? '<br><b class="warn">對岸能上岸的格子現在都有藍軍</b>，不能直接開過去，只能隔河攻擊（攻擊力減半）；或換一段河岸再渡。' : '<br>對岸有藍軍的那幾格不能直接上岸，只能隔河攻擊（攻擊力減半）。') : '')); }
         if (sel.suppressed) N.push('<b class="warn">被火力壓制</b>：這回合最多走一格，攻防減半。');
         if (hx && !hx.road) N.push('它現在不在道路上：要先走到旁邊的道路格「上路」（這一步算兩格），再沿路前進。');
         N.push('走大路這回合最遠 ' + far + ' 格（滿額 ' + G.roadOf(S, sel) + ' 格）。途中遭遇敵方部隊（接敵）就必須停下，所以前面有對方時走不遠；舊市區一格算兩格。');

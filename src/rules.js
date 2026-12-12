@@ -128,8 +128,13 @@ function makeGame(MAP) {
   const roadCost = k => H[k].t === 'city' ? 2 : 1;      // 走大路穿過巷弄狹窄的舊市區，一格算兩格
   const enterCost = k => cover(k) ? 2 : 1;
   // 兩棲裝甲營可以過河的地方：兩岸隔河相望的任何兩格（緊鄰，或中間只隔一格水面）
-  const AMPH = {}; { const L = Object.keys(H).filter(k => land(k) && (H[k].bank === 'A' || H[k].bank === 'B'));
-    for (const a of L) for (const b of L) { if (H[a].bank === H[b].bank) continue; const d = dist(a, b); if (d === 1 || (d === 2 && nbrs(a).some(n => H[n] && H[n].t === 'water' && nbrs(b).includes(n)))) (AMPH[a] = AMPH[a] || []).push(b); } }
+  const AMPH = {}, AMPH_NEAR = {}; { const L = Object.keys(H).filter(k => land(k) && (H[k].bank === 'A' || H[k].bank === 'B'));
+    for (const a of L) for (const b of L) { if (H[a].bank === H[b].bank) continue; const d = dist(a, b); if (d === 1 || (d === 2 && nbrs(a).some(n => H[n] && H[n].t === 'water' && nbrs(b).includes(n)))) (AMPH[a] = AMPH[a] || []).push(b); }
+    // 河口比較寬（中間隔兩格水）的河岸格，照上面的規則找不到對岸：補上「隔兩格水」的對岸，讓河邊每一格都渡得了河。面海的格子（台北港、灘頭）不算河岸
+    const far = a => { const seen = new Set(), q = [], out = new Set(); nbrs(a).forEach(n => { if (H[n] && H[n].t === 'water') { seen.add(n); q.push([n, 1]); } });
+      while (q.length) { const [w, d] = q.shift(); nbrs(w).forEach(n => { if (!H[n]) return; if (H[n].t === 'water') { if (d < 2 && !seen.has(n)) { seen.add(n); q.push([n, d + 1]); } } else if (land(n) && H[n].bank && H[n].bank !== H[a].bank) out.add(n); }); }
+      return [...out]; };
+    for (const a of Object.keys(AMPH)) AMPH_NEAR[a] = AMPH[a].slice(); const near = Object.keys(AMPH); for (const a of L) { if (near.includes(a)) continue; for (const b of far(a)) { AMPH[a] = AMPH[a] || []; if (!AMPH[a].includes(b)) AMPH[a].push(b); AMPH[b] = AMPH[b] || []; if (!AMPH[b].includes(a)) AMPH[b].push(a); } } }
   const fordEnd = (link, from) => String(link).startsWith('amph:') ? String(link).slice(5) : (LINKS[link] ? (LINKS[link].a === from ? LINKS[link].b : LINKS[link].a) : null);
   const fordName = link => String(link).startsWith('amph:') ? '河岸' : (LINKS[link] ? LINKS[link].name : '渡河點');
   function canFord(S, u) {
@@ -506,7 +511,7 @@ function makeGame(MAP) {
     return ev;
   }
 
-  return { mpOf, roadOf, FLEE, ART_FIRE, RED_AMPH, AMPH, fordEnd, fordName, BLUE_REINF, oddsDist, CRT, FIRE_TURN, FIRE_DMG, AIR_DMG, VP_GOAL, VP_SITE, VP_EXIT, VP_BLOW, VP_KILL, DROP_MAX, dropZone, MAP, H, K, P, LINKS, SITE, OBJ, TYPES, SIDE, EXITS, EXIT_NEED, roadCost, urban, PORT_TURNS, STACK, TURNS, RANGE, ADR, unitsAt, room, other, nbrs, dist, land, cover, steps, options, canFord, enterCost,
+  return { mpOf, roadOf, FLEE, ART_FIRE, RED_AMPH, AMPH, AMPH_NEAR, fordEnd, fordName, BLUE_REINF, oddsDist, CRT, FIRE_TURN, FIRE_DMG, AIR_DMG, VP_GOAL, VP_SITE, VP_EXIT, VP_BLOW, VP_KILL, DROP_MAX, dropZone, MAP, H, K, P, LINKS, SITE, OBJ, TYPES, SIDE, EXITS, EXIT_NEED, roadCost, urban, PORT_TURNS, STACK, TURNS, RANGE, ADR, unitsAt, room, other, nbrs, dist, land, cover, steps, options, canFord, enterCost,
     newState, resolve, emptyOrders, estimate, strength, adjVia, CRT, alive, unitAt, score, engLinks, contact, anchors, inAD, inFireRange, farFromBase, hexName, uname, linkBetween, rnd };
 }
 root.makeGame = makeGame;

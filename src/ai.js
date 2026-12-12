@@ -14,7 +14,7 @@ function makeAI(G) {
       const cand = G.steps(S, k, 'normal', true).map(s => ({ to: s.to, link: s.link, via: 'land' }));
       if (u.side === 'red' ? TYPES[u.type].ford : hasEng)
         for (const l of Object.values(LINKS)) if (l.type === 'ford' && (l.a === k || l.b === k)) cand.push({ to: l.a === k ? l.b : l.a, link: l.id, via: 'ford' });
-      if (TYPES[u.type].amph) for (const to of (G.AMPH[k] || [])) cand.push({ to, link: 'amph:' + to, via: 'ford' });       // 兩棲裝甲營：河岸任何地方都能過
+      if (TYPES[u.type].amph) for (const to of (G.AMPH_NEAR[k] || [])) cand.push({ to, link: 'amph:' + to, via: 'ford' });       // 兩棲裝甲營：河岸任何地方都能過
       for (const s of cand) {
         let c = s.via === 'ford' ? 1.6 : (H[k].road && H[s.to].road ? 0.3 : (G.enterCost(s.to) === 2 ? 1 : 0.5));
         if (s.via === 'land' && s.link && S.links[s.link].state === 'blocked') { if (!hasEng) continue; c += 2; }
