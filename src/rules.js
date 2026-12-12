@@ -257,7 +257,7 @@ function makeGame(MAP) {
       log('blow', '藍軍引爆' + l.name + '。這座橋之後雙方都不能再使用。', [l.a, l.b], 'blow', { t: 'blast', link: id });
     }
     // 二、遠程火力與空中支援：打得到任何一格的對方部隊。暴露的會有損失，躲著沒暴露的只會被壓制
-    const pend = [], FNAME = { red: '紅軍 191 遠程多管火箭', blue: '藍軍多管火箭（MLRS）' };
+    const pend = [], FNAME = { red: '紅軍 191 遠程多管火箭', blue: '藍軍海馬士多管火箭（HIMARS）' };
     for (const side of ['blue', 'red']) for (const s of O[side].support) {
       if (s.type !== 'fire' && s.type !== 'air' && s.type !== 'arty') continue;
       if (!(S.sup[side][s.type] > 0) || !H[s.target]) continue;
