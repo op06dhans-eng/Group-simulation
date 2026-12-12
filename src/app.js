@@ -14,7 +14,7 @@ const CARDS = {
   suppress: ['壓制', '被火力命中的那一格，所有部隊這一回合都抬不起頭：攻擊和防禦的戰力都只剩一半、最多只能移動一格。火力最大的用處不是殺傷，而是讓對方還不了手。擠在同一格的部隊會一起被壓制。', '畢德爾《軍事力量》第三章：壓制火力；薩賓《模擬戰爭》第六章：密集的部隊更怕砲火'],
   assault: ['先壓制，再突擊', '這次攻擊打在被壓制的對手身上，守方戰力只剩一半，戰力比一下子翻倍。火力和突擊在同一回合配合，就是「兵種協同」。', '畢德爾《軍事力量》第三章：兵種協同'],
   odds: ['看戰力比，不是看誰先開槍', '打同一格的部隊會合併計算：攻方攻擊力加起來，除以守方兵力加起來。不到 1 比 1，攻方吃虧；1 比 1 互有損失；2 比 1 以上，守方被逼退；3 比 1 以上攻方不再有損失；4 比 1 以上，守方被擊潰。所以要集中兵力打一點，不要一個營一個營輪流上。', '薩賓《模擬戰爭》第六章、第十章：戰力比與戰鬥結果表'],
-  disengage: ['脫離接觸的代價', '已經被對方貼上、又正要被攻擊的部隊，如果選擇這回合撤走，會在撤離途中被追擊：每個撤走的單位損失 1 點兵力，原本那一格也會被攻方占領。想走可以，但不是免費的；要撤就早點撤，別等對方打上門。', '薩賓《模擬戰爭》第五章：控制區與脫離接觸'],
+  disengage: ['脫離接觸的代價', '回合開始時已經和對方相鄰（接敵）、又正要被攻擊的部隊，如果選擇這回合撤走，會在撤離途中被追擊：每個撤走的單位損失 1 點兵力，原本那一格也會被攻方占領。還沒接敵的部隊提早撤走則不受追擊，攻方撲空、占領那一格。想走可以，但要早點走，別等對方貼上來。', '薩賓《模擬戰爭》第五、六章：控制區與脫離接觸'],
   retreat: ['被逼退', '戰力比夠高時，守方除了損失兵力還得往後退一格。無路可退的部隊會多損失一點兵力，所以別把自己擠到河邊或被包圍。', '薩賓《模擬戰爭》第六章：後撤是地面戰鬥最常見的結果'],
   advance: ['乘勝前進', '守軍被趕走或被擊潰後，攻擊力最強的攻方單位會直接占領那一格，不用再等一回合。想留在原地（例如守著港口不離開），下令時可以改成「打完留在原地」。', '薩賓《模擬戰爭》第六章：戰鬥後前進'],
   contest: ['占住，不等於能用', '港口要能卸貨，周圍必須安全。只要港口 2 格內還有藍軍，紅軍占著港口也不計入回合數。紅軍得把周邊的藍軍趕走；藍軍則要想辦法留在港口附近牽制，躲在八里市區這類有掩蔽的地方最耐打。'],
@@ -660,9 +660,9 @@ function planPanel() {
     if (st.pend.kind === 'sup') s += '<div class="sec">可以打的目標（點一下直接下令）</div>' + fireTargets(st.pend.type);
   } else if (sel) {
     const T = TYPES[sel.type], op = G.options(S, sel);
-    s += '<div class="box unit ' + side + '"><div class="un">' + esc(sel.label) + '</div><div class="ud">攻擊力 ' + (sel.str < T.str ? '<b class="warn">' + (Math.round(T.atk * sel.str / T.str * 10) / 10) + '</b>（滿編 ' + T.atk + '）' : T.atk) + '　兵力 ' + sel.str + ' / ' + T.str + '　移動 ' + T.mp + '（大路 ' + T.road + ' 格）' + (sel.exposed ? '　<span class="warn">已暴露：' + esc(sel.why) + '</span>' : '') + '</div>';
+    s += '<div class="box unit ' + side + '"><div class="un">' + esc(sel.label) + '</div><div class="ud">攻擊力 ' + (sel.str < T.str ? '<b class="warn">' + (Math.round(T.atk * sel.str / T.str * 10) / 10) + '</b>（滿編 ' + T.atk + '）' : T.atk) + '　兵力 ' + sel.str + ' / ' + T.str + '　移動 ' + G.mpOf(S, sel) + '（大路 ' + G.roadOf(S, sel) + ' 格）' + (sel.exposed ? '　<span class="warn">已暴露：' + esc(sel.why) + '</span>' : '') + '</div>';
     s += '<div class="cur">目前命令：' + orderText(S, sel, o.units[sel.id]) + '</div>';
-    if (UNITINFO[sel.type]) s += '<details class="uintro" open><summary>🪖 這是什麼部隊？</summary>' + unitIntro(sel.type) + '</details>';
+    if (UNITINFO[sel.type]) s += '<details class="uintro" open><summary>🪖 這是什麼部隊？</summary>' + unitIntro(sel.type, sel) + '</details>';
     if (o.units[sel.id]) s += btn('hold', null, '✕ 取消這個單位的命令', 'cancelb');
     if (!sel.off) {
       { const hx = MAP.hexes.find(h => G.K(h.c, h.r) === sel.k), far = Math.max(0, ...Object.values(op.road).map(p => p.length)), N = [];
@@ -670,7 +670,7 @@ function planPanel() {
         if (T.amph) N.push('<b>兩棲裝甲營：</b>站在河邊時，對岸亮藍色的格子都可以直接過河，不用靠橋或渡河點。');
         if (sel.suppressed) N.push('<b class="warn">被火力壓制</b>：這回合最多走一格，攻防減半。');
         if (hx && !hx.road) N.push('它現在不在道路上：要先走到旁邊的道路格「上路」（這一步算兩格），再沿路前進。');
-        N.push('走大路這回合最遠 ' + far + ' 格（滿額 ' + T.road + ' 格）。途中遭遇敵方部隊（接敵）就必須停下，所以前面有對方時走不遠；舊市區一格算兩格。');
+        N.push('走大路這回合最遠 ' + far + ' 格（滿額 ' + G.roadOf(S, sel) + ' 格）。途中遭遇敵方部隊（接敵）就必須停下，所以前面有對方時走不遠；舊市區一格算兩格。');
         s += '<div class="dim why">' + N.join('<br>') + '</div>'; }
       s += '<div class="legend"><span><i class="lg move"></i>一般移動（慢，哪裡都能走）</span><span><i class="lg road"></i>走大路（快，只能沿道路）</span><span><i class="lg atk"></i>攻擊</span></div>';
       op.eng.forEach(e => { s += btn('eng', e.act + ':' + e.link, { block: '設置阻絕', clear: '撤除阻絕', prime: '準備爆破' }[e.act] + '：' + LINKS[e.link].name + (e.act === 'prime' ? '<small>花一回合裝好炸藥，之後才能引爆；引爆時紅軍 +' + G.VP_BLOW + ' 分，橋從此不能通行</small>' : '')); });
@@ -680,7 +680,7 @@ function planPanel() {
         s += btn('join', k, '會合 → ' + G.hexName(k) + '（和' + plannedAt(k, sel.id).map(e => e.label).join('、') + '同一格）' + (op.normal[k] ? '' : '<small>走大路</small>'), 'joinb'); });
       op.ford.forEach(f => { if (!op.attack.includes(f.to)) s += btn('fordgo', f.link, '渡河 → ' + G.hexName(f.to), 'fordb'); });
     }
-    const cur = o.units[sel.id]; if (cur && cur.type === 'attack') s += btn('adv', sel.id, cur.hold ? '目前：打完留在原地（按一下改成前進占領）' : '目前：打贏就前進占領（按一下改成留在原地）', 'ghost');
+    const cur = o.units[sel.id]; if (cur && cur.type === 'attack') s += '<div class="dim why">攻擊的對象是「那一格」，不是某一支部隊。雙方同時行動、先移動後交戰：對方如果同一回合撤走，這次攻擊會撲空，我軍前進占領那一格，不會追上去。</div>' + btn('adv', sel.id, cur.hold ? '目前：打完留在原地（按一下改成前進占領）' : '目前：打贏就前進占領（按一下改成留在原地）', 'ghost');
     s += '</div>';
   } else s += '<div class="box hint">點自己的棋子，再點地圖上亮起來的格子下命令：紅色的對手可以直接下令攻擊（還沒貼上去的會先靠過去再打）。沒下命令的棋子會原地固守。一格可以站兩個單位。</div>';
   s += oddsBox() + threatBox() + sitesBox();
@@ -806,7 +806,7 @@ function helpHtml() {
     + '<li><b>掩蔽：</b>市區、舊市區、山地的守軍防禦加倍（港區沒有掩蔽）。</li>'
     + '<li><b>裝甲與步兵：</b>戰車、重裝營打開闊地是一倍半，打市區只剩一半。步兵、空降、守備營、工兵在開闊地打裝甲單位只剩一半，在市區和山地不打折。機步營不受這條影響。</li>'
     + '<li><b>一回合的先後順序：</b>雙方同時下令，結算時固定是 ① 火力與空中支援（這時候所有部隊都還在原地，所以火力不會打到空地）→ ② 移動與空降 → ③ 交戰。動畫也照這個順序播，畫面上方會寫現在是哪一段。</li>'
-    + '<li><b>想跑不是免費的：</b>被攻擊的那一格，如果守軍這回合撤走，會被追擊：每個撤走的單位損失 1 點兵力，那一格由攻方占領。</li>'
+    + '<li><b>想跑要趁早：</b>已經和對方接敵的守軍，被攻擊的那一回合才撤走，會被追擊：每個撤走的單位損失 1 點兵力。還沒接敵就先撤走的不扣，攻方撲空。兩種情況那一格都由攻方占領。</li>'
     + '<li><b>想多知道一點：</b>點地圖上的地名、地標（連戰場外的總統府、台北車站也可以）或空的格子，右邊會出現「地圖小知識」；點任何一個部隊，不管是自己的還是對方的，會出現那種部隊的小介紹。</li><li><b>看得出誰要去哪：</b>右邊清單每個單位底下都寫著它這回合的任務。下了移動命令的單位，地圖上會在目的地多一個半透明的「影子棋子」（寫著「戰1」「步2」這種簡稱，要攻擊的右上角有紅色的「攻」），兩個單位去同一格就並排兩個影子。點清單或棋子，那個單位的路線會加粗、其他變淡。</li>'
     + '<li>車輛（戰車、機步、重裝）走得比步兵快：一般移動 3 點移動力、走大路 6 格；步兵是 2 點、4 格。陸戰營和特戰營機動力最強：一般移動 6 點，走大路陸戰營 12 格、特戰營 8 格，可以長距離調動。進市區或山地要花 2 點。途中遭遇敵方部隊（接敵）就必須停下。</li>'
     + '<li>南邊的五股、蘆洲、三重是「舊市區」：走大路一格算兩格，攻方沒能擊退守軍時會多損失一點兵力。</li>'
@@ -1244,7 +1244,7 @@ function triviaKeys(k, ex) {       // 這一下點擊要顯示哪幾則：先看
   return keys.length ? keys.slice(0, 3) : null;
 }
 function triviaBox() {
-  if (st.uinfo) { const u = st.S.units.find(x => x.id === st.uinfo); if (u) return '<div class="box trivia uinfo"><div class="th"><b>🪖 部隊小介紹｜' + SIDE[u.side] + esc(u.label) + '</b>' + btn('trivx', null, '✕', 'x') + '</div>' + unitIntro(u.type) + '</div>'; }
+  if (st.uinfo) { const u = st.S.units.find(x => x.id === st.uinfo); if (u) return '<div class="box trivia uinfo"><div class="th"><b>🪖 部隊小介紹｜' + SIDE[u.side] + esc(u.label) + '</b>' + btn('trivx', null, '✕', 'x') + '</div>' + unitIntro(u.type, u) + '</div>'; }
   if (!st.trivia || !st.trivia.length) return '';
   return st.trivia.map((key, i) => { const t = TRIVIA[key]; return t ? '<div class="box trivia"><div class="th"><b>📍 地圖小知識｜' + t[0] + '</b>' + (i === 0 ? btn('trivx', null, '✕', 'x') : '') + '</div><div>' + t[1] + '</div>' + (t[2] ? '<div class="dim">' + t[2] + '</div>' : '') + '</div>' : ''; }).join('');
 }
@@ -1264,9 +1264,10 @@ const UNITINFO = {
   art: ['砲兵營', '用火砲從很遠的地方支援前線的部隊。打得遠、威力大，但自己幾乎沒有近戰能力；而且一開火，對方就能用雷達和觀測算出它的位置再打回來，這叫「反砲兵」。', '只要它還在，藍軍每回合除了海馬士多管火箭，還可以多一次「砲兵營射擊」，威力和海馬士一樣。兵力只有 2 點，對方的火箭和空中支援都打得到它。'],
   res: ['後備營', '平常是一般民眾的後備軍人，戰事開打後才臨時召集、編成部隊。人剛到齊，裝備和訓練都不足。', '兵力和攻擊力都只有 1 點。別拿它去進攻，占住位置、多拖一點時間就好。']
 };
-function unitIntro(type) {
+function unitIntro(type, u) {       // u：實際的單位（紅軍有移動力加成，數字要看陣營）
   const T = TYPES[type], x = UNITINFO[type]; if (!T || !x) return '';
-  return '<div>' + x[1] + '</div><div class="ust">攻擊力 ' + T.atk + '　滿編兵力 ' + T.str + '　一般移動 ' + T.mp + ' 點　走大路 ' + T.road + ' 格</div><div class="dim"><b>在這場推演裡：</b>' + x[2] + '</div>';
+  const mp = u && st.S ? G.mpOf(st.S, u) : T.mp, rd = u && st.S ? G.roadOf(st.S, u) : T.road, plus = mp - T.mp;
+  return '<div>' + x[1] + '</div><div class="ust">攻擊力 ' + T.atk + '　滿編兵力 ' + T.str + '　一般移動 ' + mp + ' 點　走大路 ' + rd + ' 格' + (plus > 0 ? '<br><span class="dim">紅軍是進攻的一方，握有主動權：所有紅軍單位的移動力都比同型部隊多 ' + plus + '。</span>' : '') + '</div><div class="dim"><b>在這場推演裡：</b>' + x[2] + '</div>';
 }
 
 // ---------- 部隊對話框（只有文字，沒有語音） ----------

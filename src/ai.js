@@ -34,8 +34,8 @@ function makeAI(G) {
   function advance(S, u, path, allowRoad, load) {
     const opt = G.options(S, u), keys = path.map(p => p.k);
     let road = [], norm = [];
-    for (let i = 0; i < keys.length && i < G.TYPES[u.type].road; i++) { const p = keys.slice(0, i + 1); if (opt.road[keys[i]] && opt.road[keys[i]].join('|') === p.join('|')) road = p; else break; }
-    for (let i = 0; i < keys.length && i < G.TYPES[u.type].mp; i++) { if (opt.normal[keys[i]]) norm = opt.normal[keys[i]]; else break; }
+    for (let i = 0; i < keys.length && i < G.roadOf(S, u); i++) { const p = keys.slice(0, i + 1); if (opt.road[keys[i]] && opt.road[keys[i]].join('|') === p.join('|')) road = p; else break; }
+    for (let i = 0; i < keys.length && i < G.mpOf(S, u); i++) { if (opt.normal[keys[i]]) norm = opt.normal[keys[i]]; else break; }
     const free = p => { while (p.length && load && (load[p[p.length - 1]] || 0) >= G.STACK) p = p.slice(0, -1); return p; };
     road = free(road); norm = free(norm);
     if (allowRoad && road.length > norm.length) return { type: 'road', path: road };
