@@ -91,6 +91,7 @@ function make3D(el, MAP, cb) {
   const VC = new T.MeshLambertMaterial({ vertexColors: true, map: WIN });
   const BGM = [];
   const SHIPM = new T.MeshLambertMaterial({ vertexColors: true });       // 外海的船共用的材質（顏色存在頂點上）
+  const MD = root.MODELS || {}, geoCache = {}, VCOL = new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide });
   const box = (parent, w, h, d, c, x, y, z) => { const m = new T.Mesh(BOX, LAM(c)); m.scale.set(w, h, d); m.position.set(x, y, z); m.castShadow = true; parent.add(m); return m; };
   let onRoad = null; const BLD = [];       // onRoad：道路占用格網（道路全部定案後才建立）；BLD：實際擺上去的樓房，給檢查程式用
   function merged(list, filt) {          // 把很多上了色的方塊合成一個物件，畫起來才快；filt 不是 false 時，壓到路面的方塊一律不放
@@ -1103,6 +1104,9 @@ function make3D(el, MAP, cb) {
       for (let b = 0; b < 3; b++) { const bl = new T.Mesh(BOX, TW); bl.scale.set(0.003, 0.17, 0.012); bl.position.y = 0.085; const arm = new T.Group(); arm.rotation.x = b * Math.PI * 2 / 3; arm.add(bl); hub.add(arm); }
       spin.push({ g: hub, v: rnd(0.9, 1.4), a: rnd(0, 6) }); wt++; }
   }
+  // 藍軍的海馬士發射陣地（造景，不是棋子）：放在關渡平原東緣、最東邊那排六角格的外面（沒有單位站得到），藍軍的多管火箭從這裡打出去
+  let HIM = MD.himars ? { x: W - 0.2, z: 7.22 } : null;
+  if (HIM) { const g = new T.Group(); if (asset(g, 'himars', { size: 0.52, rot: -Math.PI / 2 + 0.55, tint: 0x6f7d52, low: 0.075 })) { HIM.y = heightAt(HIM.x, HIM.z); g.position.set(HIM.x, HIM.y, HIM.z); scene.add(g); } else HIM = null; }
   // 外海的船（裝飾用，不是棋子）：兩艘船塢登陸艦靠近灘頭，四艘巡防艦在外圍警戒，幾艘登陸艇正往灘頭開。
   // 船身是「船形輪廓往上拉高」：尖艦艏、往外飄的舷側、內收的艦艉；上層結構用上窄下寬的梯形塊。每艘船最後合成一個物件，畫起來才快
   {
@@ -1165,6 +1169,7 @@ function make3D(el, MAP, cb) {
     };
     // 船塢登陸艦：寬船身、前段高大的上層結構、兩座封閉式桅杆、後段大片飛行甲板、艦艉塢門
     const lpd = (withHelo) => {
+      if (MD.yuzhao) { const g = new T.Group(); if (asset(g, 'yuzhao', { size: 0.8, rot: -Math.PI / 2, y: -0.03, tint: 0x99a2a8 })) { wake(g, 0.6, 0.36, -0.33, 0.5); wake(g, 0.5, 0.24, 0.37, 0.25); return g; } }       // 玉昭級（071 型）外部模型：染成和其他軍艦一樣的灰色，吃水線以下沉進海裡
       const K = kit(), { b, t, cy, sp, add } = K, L = 0.76, B = 0.15, H = 0.07, D = 0.082, y1 = D + 0.062;
       add(hullGeo(L * 1.004, B * 1.02, 0.013, 0.17, 0.96, 0.9, 0.25), BK, 0, 0, 0, 1, 1, 1); add(hullGeo(L, B, H, 0.17, 0.96, 0.84, 0.3), HG, 0, 0.008, 0, 1, 1, 1); add(hullGeo(L * 0.985, B * 0.93, 0.004, 0.165, 0.96, 1, 0), DK, 0, 0.078, 0, 1, 1, 1);
       for (const s of [-1, 1]) b(0.5, 0.004, 0.002, DK2, -0.05, 0.05, s * 0.0745);                                                               // 舷側的飾條
@@ -1202,8 +1207,7 @@ function make3D(el, MAP, cb) {
   }
 
   // ---------- 外部立體模型（公開素材，已減面；顏色存在頂點上，可以整個染成陣營色） ----------
-  const MD = root.MODELS || {}, geoCache = {}, VCOL = new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide });
-  function assetGeo(name, tint, low, hi, ex) {       // ex：推土機這類模型的額外上色——trk [外側多寬, 多前面, 多高] 以內塗成履帶深色；bz 以前（推土鏟）塗成 bc 的顏色
+  function assetGeo(name, tint, low, hi, ex) {       // ex：額外上色——trk [外側多寬, 多前面, 多高] 以內塗成履帶深色（車身沿 z 軸的模型）；whl [外側多寬, 多高] 塗成輪胎深色（車身沿 x 軸的模型）；bz 以前（推土鏟）塗成 bc 的顏色
     const key = [name, tint, low, hi, ex ? JSON.stringify(ex) : ''].join('|'); if (geoCache[key] !== undefined) return geoCache[key];
     const o = MD[name]; if (!o) return (geoCache[key] = null);
     const b = s => { const bin = atob(s), a = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) a[i] = bin.charCodeAt(i); return a; };
@@ -1213,7 +1217,7 @@ function make3D(el, MAP, cb) {
     for (let v = 0; v < c.length / 3; v++) {
       let r = c[v * 3] / 255, g = c[v * 3 + 1] / 255, bl = c[v * 3 + 2] / 255;
       if (tc) { const l = Math.min(1.12, 0.66 + 0.75 * (0.3 * r + 0.59 * g + 0.11 * bl)), y = pf[v * 3 + 1], use = th && y > o.dim[1] * 0.62 ? th : tc; r = use.r * l; g = use.g * l; bl = use.b * l; if (low && y < low) { r = 0.17; g = 0.18; bl = 0.17; }
-        if (ex) { const x = pf[v * 3], z = pf[v * 3 + 2]; if (ex.bz != null && z > ex.bz) { const bc = exc || (exc = new T.Color(ex.bc)); r = bc.r * l; g = bc.g * l; bl = bc.b * l; } else if (ex.trk && Math.abs(x) > ex.trk[0] && z < ex.trk[1] && y < ex.trk[2]) { r = 0.17; g = 0.18; bl = 0.17; } } }
+        if (ex) { const x = pf[v * 3], z = pf[v * 3 + 2]; if (ex.bz != null && z > ex.bz) { const bc = exc || (exc = new T.Color(ex.bc)); r = bc.r * l; g = bc.g * l; bl = bc.b * l; } else if ((ex.trk && Math.abs(x) > ex.trk[0] && z < ex.trk[1] && y < ex.trk[2]) || (ex.whl && Math.abs(z) > ex.whl[0] && y < ex.whl[1])) { r = 0.17; g = 0.18; bl = 0.17; } } }
       cf[v * 3] = r; cf[v * 3 + 1] = g; cf[v * 3 + 2] = bl;
     }
     const g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(pf, 3)); g.setAttribute('color', new T.BufferAttribute(cf, 3)); g.setIndex(new T.BufferAttribute(idx, 1)); g.computeVertexNormals();
@@ -1258,7 +1262,8 @@ function make3D(el, MAP, cb) {
     else if (t === 'heavy' && u.side === 'red' && asset(m, 'ztz', { size: 0.56, rot: Math.PI / 2, tint: c.dark, hi: c.main, low: 0.075, y: 0.05, x: -0.05 })) { box(m, 0.2, 0.012, 0.012, c.lite, -0.02, 0.2, 0.07); box(m, 0.2, 0.012, 0.012, c.lite, -0.02, 0.2, -0.07); }
     else if (t === 'arm') tank(m, c, 0.92);
     else if (t === 'heavy') { tank(m, c, 1.02); box(m, 0.2, 0.012, 0.012, c.lite, 0, 0.13, 0.068); box(m, 0.2, 0.012, 0.012, c.lite, 0, 0.13, -0.068); }
-    else if (t === 'mech') {            // 輪型裝甲車：八輪、斜車頭、小砲塔
+    else if (t === 'mech' && asset(m, 'boxer', { size: 0.41, tint: c.main, y: 0.05, ex: { whl: [0.125, 0.2] } })) { /* 機步營：八輪甲車（外部模型，染成陣營色，輪胎深色） */ }
+    else if (t === 'mech') {            // 沒有模型時的備用畫法：八輪、斜車頭、小砲塔
       wheels(m, [-0.12, -0.04, 0.04, 0.12], 0.075, 0.03); box(m, 0.33, 0.07, 0.12, c.main, 0, 0.135, 0); const f = box(m, 0.09, 0.012, 0.12, c.lite, 0.165, 0.14, 0); f.rotation.z = -0.6;
       box(m, 0.2, 0.02, 0.1, c.dark, -0.04, 0.178, 0); box(m, 0.07, 0.04, 0.07, c.dark, 0.03, 0.205, 0); cyl(m, 0.006, 0.14, STEEL, 0.12, 0.21, 0, 'x'); box(m, 0.02, 0.03, 0.08, DARK, -0.17, 0.13, 0);
     } else if (t === 'mar') {           // 陸戰營：兩棲突擊車（外部模型，染成陣營色），車後插一面黃色的錨旗
@@ -1292,16 +1297,16 @@ function make3D(el, MAP, cb) {
       box(m, 0.025, 0.09, 0.2, 0xe8b530, 0.19, 0.09, 0); box(m, 0.06, 0.014, 0.014, DARK, 0.15, 0.1, 0.06); box(m, 0.06, 0.014, 0.014, DARK, 0.15, 0.1, -0.06);
       const a1 = box(m, 0.16, 0.018, 0.018, 0xe8b530, 0.04, 0.24, 0); a1.rotation.z = 0.6; const a2 = box(m, 0.1, 0.016, 0.016, 0xe8b530, 0.135, 0.25, 0); a2.rotation.z = -0.9; box(m, 0.035, 0.03, 0.04, DARK, 0.165, 0.2, 0);
     } else if (t === 'lav') {           // 空降輕裝甲營：小一號的裝甲車，旁邊是收攏的降落傘
-      if (!asset(m, 'ztz', { size: 0.4, rot: Math.PI / 2, tint: c.lite, low: 0.06, y: 0.05, x: -0.04 })) tank(m, c, 0.75);
+      if (!asset(m, 'zbd97', { size: 0.4, rot: -Math.PI / 2, tint: c.lite, y: 0.05, x: -0.02, ex: { trk: [0.16, 9, 0.17] } }) && !asset(m, 'ztz', { size: 0.4, rot: Math.PI / 2, tint: c.lite, low: 0.06, y: 0.05, x: -0.04 })) tank(m, c, 0.75);
       const cp = new T.Mesh(new T.SphereGeometry(0.1, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2), LAM(c.main)); cp.scale.set(1.1, 0.36, 0.8); cp.position.set(-0.12, 0.05, 0.17); cp.castShadow = true; m.add(cp);
     } else if (t === 'air') {           // 空降營：四個傘兵、落地後收攏的降落傘、空投補給箱
       soldier(m, c, 0.1, -0.04, 0); soldier(m, c, 0.02, 0.09, -0.2); soldier(m, c, 0.0, -0.13, 0.2); soldier(m, c, -0.1, 0.02, 0.1);
       const cp = new T.Mesh(new T.SphereGeometry(0.1, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2), LAM(c.main)); cp.scale.set(1.15, 0.38, 0.85); cp.position.set(-0.1, 0.05, 0.16); cp.rotation.z = 0.25; cp.castShadow = true; m.add(cp);
       const cp2 = new T.Mesh(new T.SphereGeometry(0.1, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2), LAM(c.lite)); cp2.scale.set(0.8, 0.3, 0.7); cp2.position.set(0.12, 0.05, 0.17); cp2.castShadow = true; m.add(cp2);
       box(m, 0.07, 0.055, 0.07, 0x5a6b45, -0.14, 0.078, -0.12); box(m, 0.074, 0.008, 0.02, 0xd9d4c6, -0.14, 0.108, -0.12); box(m, 0.02, 0.008, 0.074, 0xd9d4c6, -0.14, 0.108, -0.12);
-    } else if (t === 'amph') {          // 兩棲裝甲營：05 式兩棲突擊車（外部模型，染成陣營色），車頂一面白色波浪旗
-      if (!asset(m, 'ztd', { size: 0.48, rot: Math.PI / 2, tint: c.main, low: 0.085, y: 0.05, x: 0.0 }) && !asset(m, 'lvtp', { size: 0.37, tint: c.main, low: 0.1, y: 0.05, x: -0.01 })) tank(m, c, 0.8);
-      box(m, 0.006, 0.12, 0.006, DARK, -0.14, 0.25, -0.05); box(m, 0.07, 0.04, 0.004, 0xffffff, -0.103, 0.29, -0.05); box(m, 0.07, 0.01, 0.005, 0x2f7fd0, -0.103, 0.283, -0.05);
+    } else if (t === 'amph') {          // 兩棲裝甲營：ZBD-97 步兵戰車（外部模型，染成陣營色），車尾一面白色波浪旗
+      if (!asset(m, 'zbd97', { size: 0.45, rot: -Math.PI / 2, tint: c.main, y: 0.05, ex: { trk: [0.16, 9, 0.17] } }) && !asset(m, 'lvtp', { size: 0.37, tint: c.main, low: 0.1, y: 0.05, x: -0.01 })) tank(m, c, 0.8);
+      box(m, 0.006, 0.14, 0.006, DARK, -0.2, 0.26, 0.06); box(m, 0.07, 0.04, 0.004, 0xffffff, -0.163, 0.31, 0.06); box(m, 0.07, 0.01, 0.005, 0x2f7fd0, -0.163, 0.303, 0.06);
     } else if (t === 'art') {           // 砲兵營：M109 自走砲（外部模型，砲管抬高三十度，染成陣營色），旁邊兩個砲手
       if (!asset(m, 'm109', { size: 0.47, tint: c.main, low: 0.1, y: 0.05, x: 0.025 })) {
       tracks(m, 0.3, 0.08, 0.95); box(m, 0.34, 0.07, 0.15, c.main, 0, 0.145, 0); box(m, 0.17, 0.085, 0.14, c.dark, -0.07, 0.222, 0); box(m, 0.05, 0.03, 0.06, c.lite, -0.1, 0.28, 0.02);
@@ -1519,7 +1524,8 @@ function make3D(el, MAP, cb) {
     return (planeParts[kind] = P);
   }
   function mkBomber(c, kind) {
-    kind = kind || 'red'; const P = planeKit(kind), g = new T.Group();
+    kind = kind || 'red'; if (kind === 'red' && MD.h6) { const h = new T.Group(); if (asset(h, 'h6', { size: 1.32, rot: Math.PI / 2, y: -0.09 })) return h; }       // 紅軍：轟-6（外部模型，保留原本的塗裝）
+    const P = planeKit(kind), g = new T.Group();
     const add = (geo, mat, x, y, z, sz) => { const m = new T.Mesh(geo, mat); m.position.set(x || 0, y || 0, z || 0); if (sz) m.scale.z = sz; m.castShadow = true; g.add(m); return m; };
     const blob = (mat, x, y, z, sx, sy, sz) => { const m = add(UNIT_SPH, mat, x, y, z); m.scale.set(sx, sy, sz); return m; }, disc = (col, x, y, z, ry, rz) => { const m = add(UNIT_DISC, MATT(col), x, y, z); m.scale.set(1, ry, rz); return m; };
     const pbox = (col, w, h, d, x, y, z) => { const m = new T.Mesh(BOX, MATT(col)); m.scale.set(w, h, d); m.position.set(x, y, z); m.castShadow = true; g.add(m); return m; };
@@ -1607,7 +1613,7 @@ function make3D(el, MAP, cb) {
   }
   function fxFire(f, t0) {       // 遠程火力：四枚火箭齊射，拖著尾焰和白煙沿拋物線飛到目標
     nearUnits(f.k).forEach((id, i) => say(id, pickW(LINES.fire), Math.max(0, t0 - now()) + 1.4 + i * 0.2));
-    const [x, z] = hexXZ(f.k), y = heightAt(x, z), src0 = f.side === 'red' ? { x: hexXZ('0,3')[0], z: hexXZ('0,3')[1], y: 0.14 } : { x: W + 2.5, z: 0.5, y: 0.4 }, src = f.from ? { x: hexXZ(f.from)[0], z: hexXZ(f.from)[1], y: heightAt(hexXZ(f.from)[0], hexXZ(f.from)[1]) + 0.3 } : src0, spread = f.miss ? 0.75 : 0.32;
+    const [x, z] = hexXZ(f.k), y = heightAt(x, z), src0 = f.side === 'red' ? { x: hexXZ('0,3')[0], z: hexXZ('0,3')[1], y: 0.14 } : (HIM ? { x: HIM.x, z: HIM.z, y: HIM.y + 0.24 } : { x: W + 2.5, z: 0.5, y: 0.4 }), src = f.from ? { x: hexXZ(f.from)[0], z: hexXZ(f.from)[1], y: heightAt(hexXZ(f.from)[0], hexXZ(f.from)[1]) + 0.3 } : src0, spread = f.miss ? 0.75 : 0.32;
     for (let i = 0; i < 4; i++) {
       const tx = x + (Math.random() - 0.5) * spread, tz = z + (Math.random() - 0.5) * spread, m = mkRocket(), d0 = i * 0.3, dur = 1.25, sx = src.x + (i - 1.5) * 0.05, H = 2.6 + Math.random() * 0.4, nx = new T.Vector3();
       const at = k => nx.set(lerp(sx, tx, k), lerp(src.y, y, k) + Math.sin(k * Math.PI) * H, lerp(src.z, tz, k));
@@ -1963,7 +1969,7 @@ function make3D(el, MAP, cb) {
   }
   resize();
   function screenOf(k) { const [x, z] = hexXZ(k), v = new T.Vector3(x, heightAt(x, z), z).project(camera), r = renderer.domElement.getBoundingClientRect(); return [r.left + (v.x + 1) / 2 * r.width, r.top + (1 - v.y) / 2 * r.height]; }       // 某一格在畫面上的位置（測試用）
-  return { dbg: () => [...units].map(([id, o]) => ({ id, shown: o.shown, fin: o.fin, h: o.h, x: o.g.position.x, z: o.g.position.z, y: o.g.userData.m ? o.g.userData.m.position.y : 0, ry: o.g.userData.m ? o.g.userData.m.rotation.y : 0 })), setOverlay, setUnits, setGhosts, setFocus, setLinks, setLabels, play, playClash, cut, cutState, cutJump, skip, flush, phase, demo, screenOf, busy: () => fxList.length > 0, say, setTime, setSkin, skin: () => skin, shot: () => { renderer.render(scene, camera); return renderer.domElement; }, resize, render,
+  return { dbg: () => [...units].map(([id, o]) => ({ id, shown: o.shown, fin: o.fin, h: o.h, x: o.g.position.x, z: o.g.position.z, y: o.g.userData.m ? o.g.userData.m.position.y : 0, ry: o.g.userData.m ? o.g.userData.m.rotation.y : 0 })), himars: HIM ? [HIM.x * 100, HIM.z * 100] : null, setOverlay, setUnits, setGhosts, setFocus, setLinks, setLabels, play, playClash, cut, cutState, cutJump, skip, flush, phase, demo, screenOf, busy: () => fxList.length > 0, say, setTime, setSkin, skin: () => skin, shot: () => { renderer.render(scene, camera); return renderer.domElement; }, resize, render,
     turn: d => { cam.az += d; render(); }, zoom: f => { cam.dist *= f; render(); }, tilt: d => { cam.pol += d; render(); }, reset: () => { flush(); pts.clear(); pinch = 0; mid = null; Object.assign(cam, home); render(); }, view: o => { Object.assign(cam, o); render(); }, getView: () => ({ tx: cam.tx, tz: cam.tz, dist: cam.dist }) };
 }
 root.make3D = make3D;
