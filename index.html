@@ -943,7 +943,10 @@ function makeGame(MAP) {
       }
     }
     for (const u of alive(S, 'red')) {
-      if (!EXITS.includes(u.k) || TYPES[u.type].drop) continue;       // 空降部隊站上突破口不算突破：突破指的是地面部隊打通一條路
+      if (!EXITS.includes(u.k)) continue;
+      if (TYPES[u.type].drop) {       // 空降部隊站上突破口不算突破：突破指的是地面部隊打通一條路。第一次站上去時在戰報說明一次，免得玩家以為是故障
+        if (!u.exitNote) { u.exitNote = 1; log('note', uname(u) + '站上' + hexName(u.k) + '的突破口，但空降部隊不算突破：要地面部隊從灘頭一路打通過來才算。它會留在地圖上，不得分。', [u.k]); }
+        continue; }
       u.out = true; S.exited++; log('exit', uname(u) + '從' + hexName(u.k) + '突破，往台北市區前進。', [u.k], 'exit');
     }
     // 港口要「能用」才算數：紅軍占著，而且緊鄰港口的格子沒有藍軍（對方貼在旁邊，船就卸不了貨）
@@ -3300,7 +3303,7 @@ function safeGet(k) { try { return localStorage.getItem(k); } catch (e) { return
 function safeSet(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* 預覽環境可能沒有儲存空間 */ } }
 
 function start(ctl) {
-  st.ctl = ctl; st.cutSeen = 0; st.cutLock = 0; st.S = G.newState((Math.random() * 1e9) | 0); st.seen = {}; st.events = []; st.lastO = null; st.hist = []; st.rec = []; st.rp = null; st.cardUrl = null;
+  st.ctl = ctl; st.cutSeen = 0; st.cutLock = 0; st.S = G.newState((Math.random() * 1e9) | 0); st.seen = {}; st.events = []; st.lastO = null; st.hist = []; st.settled = false; st.rec = []; st.rp = null; st.cardUrl = null;
   st.tut = tutOn() && Object.values(ctl).includes('human') ? { n: 0 } : null;
   beginTurn();
 }
@@ -3316,7 +3319,7 @@ function submit() {
   runTurn();
 }
 // ---------- 遊戲歷程紀錄：每回合記下開始時的部隊、雙方命令、結算過程（含算式）和得分，可以複製或下載 ----------
-st.hist = []; st.rec = []; st.rp = null; st.tut = null; st.cardUrl = null;
+st.hist = []; st.settled = false; st.rec = []; st.rp = null; st.tut = null; st.cardUrl = null;
 function histUnits(S) { return ['red', 'blue'].map(sd => SIDE[sd] + '：' + S.units.filter(u => u.side === sd && u.str > 0 && !u.out).map(u => u.label + ' 兵力' + u.str + '/' + TYPES[u.type].str + '＠' + (u.off ? '場外' : G.hexName(u.k))).join('；')).join('\n'); }
 function histOrders(S, O, sd) {
   const o = O[sd] || { units: {}, support: [], detonate: [] }, L = [];
@@ -3326,10 +3329,12 @@ function histOrders(S, O, sd) {
   return L.join('\n');
 }
 function histPre(O) { const S = st.S; return { turn: S.turn, units: histUnits(S), red: histOrders(S, O, 'red'), blue: histOrders(S, O, 'blue') }; }
+// 勝負公布了沒：最後一回合結算完先不公布，按「遊戲結算」之後才算
+const revealed = () => !st.S || !st.S.over || st.settled || st.view === 'over' || (ONLINE && (net.phase === 'over' || (net.pub && net.pub.phase === 'over')));
 function histPost(pre) {
   const S = st.S; if (st.hist.some(h => h.turn === pre.turn)) return; const last = S.vpHist[S.vpHist.length - 1];
   st.hist.push({ turn: pre.turn, text: '== 第 ' + pre.turn + ' 回合 ==\n【回合開始時的部隊】\n' + pre.units + '\n【紅軍命令】\n' + pre.red + '\n【藍軍命令】\n' + pre.blue
-    + '\n【結算過程】\n' + st.events.map((e, i) => (i + 1) + '. ' + e.text + (e.calc ? '\n   算式：' + e.calc : '')).join('\n')
+    + '\n【結算過程】\n' + st.events.filter(e => e.k !== 'over').map((e, i) => (i + 1) + '. ' + e.text + (e.calc ? '\n   算式：' + e.calc : '')).join('\n')
     + '\n【回合結束】紅軍這回合 ' + (last && last.turn === pre.turn ? (last.got >= 0 ? '+' : '') + last.got + ' 分（' + (last.parts.map(p => p[0] + ' ' + (p[1] >= 0 ? '+' : '') + p[1]).join('、') || '沒有得分') + '）' : '') + '，累計 ' + S.vp + ' / ' + S.vpGoal + ' 分。'
     + '\n【回合結束時的部隊】\n' + histUnits(S) + (S.over ? '\n【勝負】' + SIDE[S.over.winner] + (S.over.level || '勝') + '：' + S.over.why : '') });
 }
@@ -3343,7 +3348,7 @@ function histText() {
     + '  戰果表（依戰力比）：' + G.CRT.map(c => '≥' + c.min + ' ' + c.name + '（守方 -' + c.d + '、攻方 -' + c.a + (c.r ? '、守方後撤' : '') + '）').join('；') + '。六分之一機率升一級、六分之一機率降一級。舊市區在「逼退守軍」以下攻方多損失 1 點。\n'
     + '【火力】遠程火力：雙方每回合各 1 次（藍軍：海馬士多管火箭 HIMARS；紅軍：191 遠程多管火箭；藍軍砲兵營還在時另有 1 次砲兵營射擊），全圖都打得到，目標格每個單位各損失 ' + G.FIRE_DMG + ' 點、整格被壓制。空中支援：紅軍整場 2 次、藍軍 1 次，損失 ' + G.AIR_DMG + ' 點，飛進對方防空範圍有一半機率被攔截。\n'
     + '【得分】紅軍累積 ' + (S ? S.vpGoal : G.VP_GOAL) + ' 分獲勝，' + G.TURNS + ' 回合未達則藍軍獲勝。每回合結束紅軍控制：' + G.VP_SITE.map(v => v[1] + ' +' + v[2]).join('、') + '；每個突破單位 +' + G.VP_EXIT + '；藍軍每炸一座橋 +' + G.VP_BLOW + '；殲滅藍軍單位 +' + G.VP_KILL + '、紅軍單位被殲滅 -' + G.VP_KILL + '。\n\n'
-    + (st.hist.length ? st.hist.map(h => h.text).join('\n\n') : '（還沒有結算過任何回合）') + '\n';
+    + (st.hist.length ? st.hist.map(h => revealed() ? h.text : h.text.replace(/\n【勝負】[^\n]*/g, '')).join('\n\n') : '（還沒有結算過任何回合）') + '\n';
 }
 function histHtml() { return '<div class="box histbox"><div class="sec">遊戲歷程紀錄（每回合的命令、算式與結果）</div><textarea id="histta" readonly>' + esc(histText()) + '</textarea><div class="hbtn">' + btn('histcopy', null, '複製全部') + btn('histsave', null, '下載文字檔') + btn('hist', null, '關閉', 'ghost') + '</div><div class="dim">把這份紀錄貼給 Claude 或同事，就能逐回合檢查規則有沒有照著算。</div></div>'; }
 function histCopy() { const t = histText(), done = () => toast('已複製，可以直接貼上。'), fb = () => { const ta = $('#histta'); if (ta) { ta.focus(); ta.select(); try { document.execCommand('copy'); done(); } catch (e) { toast('請手動全選複製。'); } } };
@@ -3358,7 +3363,7 @@ function runTurn() {
   histPost(pre);
   recPush({ turn: st.lastTurn, S0, O: JSON.parse(JSON.stringify(st.O)), before: st.before, events: st.events, S1: JSON.stringify(Object.assign({}, st.S, { ai: {} })) });
   st.newCards = []; st.events.forEach(e => { if (e.card && !st.seen[e.card]) { st.seen[e.card] = 1; st.newCards.push(e.card); } });
-  st.view = st.S.over ? 'over' : 'result'; st.sel = null; st.pend = null; st.hi = [];
+  st.view = 'result'; st.settled = false; st.sel = null; st.pend = null; st.hi = [];       // 最後一回合也先看戰報；按「遊戲結算」才公布勝負
   if (ONLINE) return;
   render();
 }
@@ -3492,7 +3497,7 @@ function act(a, arg) {
   else if (a === 'recut') { if (V3 && V3.cut && !V3.busy()) V3.cut(st.events.filter(e => e.k === 'reinf' && e.fx && e.fx.how).map(e => e.fx)); return; }
   else if (a === 'next') { st.tut = null;
     if (V3 && V3.flush) V3.flush();       // 動畫還沒播完就按下一回合：剩下的直接收掉，不要拖到下令階段
-    if (ONLINE) { netAct('h_next'); return; } if (st.S.over) st.view = 'over'; else { beginTurn(); return; } }
+    if (ONLINE) { netAct('h_next'); return; } if (st.S.over) { st.settled = true; st.view = 'over'; } else { beginTurn(); return; } }
   else if (a === 'demo') { runTurn(); return; }
   else if (a === 'sel') { st.sel = arg; st.pend = null; const u = S.units.find(x => x.id === arg); if (u && u.off && st.view === 'plan') st.pend = { kind: 'land', id: arg }; }       // 場外的空降單位：一選就亮出可以空降的格子
   else if (a === 'hold') { delete o.units[st.sel]; if (st.pend && st.pend.kind === 'land') { st.pend = null; st.sel = null; } }
@@ -3515,7 +3520,7 @@ function act(a, arg) {
   else if (a === 'histcopy') { histCopy(); return; }
   else if (a === 'histsave') { histSave(); return; }
   else if (a === 'fs') { st.fs = Math.max(14, Math.min(26, st.fs + (+arg))); safeSet('ts_fs', st.fs); }
-  else if (a === 'review') { st.view = 'over'; }
+  else if (a === 'review') { st.settled = true; st.view = 'over'; }
   else if (a === 'cam') { camAct(arg); return; }
   else if (a === 'rp_start') { rpStart(); return; }
   else if (a === 'rp_end') { rpEnd(); return; }
@@ -3914,6 +3919,7 @@ function planPanel() {
     if (!sel.off) {
       { const hx = MAP.hexes.find(h => G.K(h.c, h.r) === sel.k), far = Math.max(0, ...Object.values(op.road).map(p => p.length)), N = [];
         if (T.art) N.push('要它開火，按下面「支援」裡的「砲兵營射擊」。');
+        if (T.drop && G.EXITS.includes(sel.k)) N.push('<b>它站在突破口上，但空降部隊不算突破：</b>要地面部隊從灘頭一路打通過來才算分，所以它會留在地圖上、不得分。');
         if (T.amph) { const go = op.ford.filter(f => !op.attack.includes(f.to)), blk = op.ford.length - go.length, here = go.some(f => !f.path);
           const rule = '渡河算 2 點移動力，上岸後這回合不能再走；對岸有藍軍的格子不能上岸；走到河邊時如果已經遭遇藍軍（接敵）就得停下，渡不過去。';
           if (go.length) N.push('<b>兩棲裝甲營：這回合可以渡河。</b>按下面的「渡河 →」，或直接點對岸亮藍色的格子' + (here ? '。' : '——它現在不在河邊也沒關係，一道命令會先走到河邊、再游到對岸。') + '不用靠橋或渡河點。<br>' + rule + (blk ? '<br>對岸有藍軍的那幾格只能隔河攻擊（攻擊力減半）。' : ''));
@@ -3965,8 +3971,9 @@ const HALT = {
   late: '攻擊之前要先走到目標旁邊。路上被擋住或距離太遠，這回合就打不到。' };
 function evList() {
   let s = '<div class="evs">';
-  if (!st.events.some(e => e.k !== 'moved')) s += '<div class="ev">這回合雙方都沒有接觸。</div>';
-  st.events.forEach((e, i) => { if (e.k === 'moved') return; s += '<div class="ev k-' + e.k + (e.halt ? ' halt' : '') + '" data-a="hi" data-arg="' + i + '">' + (e.halt ? '<b class="hl">⚠ 沒走到指定位置</b>' : '') + esc(e.text) + (e.halt && HALT[e.halt] ? '<small class="calc">為什麼：' + HALT[e.halt] + '</small>' : '') + (e.calc ? '<small class="calc">算式：' + esc(e.calc) + '</small>' : '') + '</div>'; });
+  const hideOver = !revealed();
+  if (!st.events.some(e => e.k !== 'moved' && !(hideOver && e.k === 'over'))) s += '<div class="ev">這回合雙方都沒有接觸。</div>';
+  st.events.forEach((e, i) => { if (e.k === 'moved' || (hideOver && e.k === 'over')) return; s += '<div class="ev k-' + e.k + (e.halt ? ' halt' : '') + '" data-a="hi" data-arg="' + i + '">' + (e.halt ? '<b class="hl">⚠ 沒走到指定位置</b>' : '') + esc(e.text) + (e.halt && HALT[e.halt] ? '<small class="calc">為什麼：' + HALT[e.halt] + '</small>' : '') + (e.calc ? '<small class="calc">算式：' + esc(e.calc) + '</small>' : '') + '</div>'; });
   return s + '</div><div class="dim">點一則紀錄，地圖上會標出位置。</div>';
 }
 // 增援登場的回合：把三支部隊是誰、在哪裡、怎麼來的、能做什麼，集中寫在一張卡上
@@ -3987,8 +3994,9 @@ function resultPanel() {
   const rfb = reinfBox();
   st.newCards.forEach(k => { if (rfb && RFTXT[k]) return; s += cardHtml(k); });
   s += rfb + evList();
-  if (ONLINE && net.role !== 'ref') s += '<div class="box hint">等待老師進入下一回合。</div>';
-  else s += btn('next', null, S.over ? '看戰後檢討' : '下一回合', 'primary');
+  if (S.over) s += '<div class="box hint"><b>推演到這裡結束。</b>先看完上面這一回合的戰報；' + (ONLINE && net.role !== 'ref' ? '勝負由老師按「遊戲結算」公布。' : '準備好了，再按下面的「遊戲結算」公布勝負與戰後檢討。') + '</div>';
+  if (ONLINE && net.role !== 'ref') s += '<div class="box hint">' + (S.over ? '等待老師公布遊戲結算。' : '等待老師進入下一回合。') + '</div>';
+  else s += btn('next', null, S.over ? '遊戲結算' : '下一回合', 'primary');
   return s;
 }
 function reviewPanel() {
@@ -4161,7 +4169,7 @@ function replayPanel() {
     const h = S.vpHist.find(x => x.turn === r.turn);
     s += '<div class="box"><b>第 ' + r.turn + ' 回合結束：紅軍戰果 ' + (h ? h.vp : S.vp) + ' / ' + S.vpGoal + ' 分</b>' + (h ? '<div class="dim">這回合 ' + (h.got >= 0 ? '+' : '') + h.got + ' 分（' + (h.parts.map(p => esc(p[0]) + ' ' + (p[1] > 0 ? '+' : '') + p[1]).join('、') || '沒有得分') + '）</div>' : '') + '</div>';
     s += evList();
-    s += lastOne ? (S.over ? '<div class="box hint">重播到這裡結束：' + SIDE[S.over.winner] + (S.over.level || '獲勝') + '。</div>' : '') + btn('rp_end', null, '重播結束，回到剛才的畫面', 'primary') : btn('rp_next', null, '下一回合的命令 ▶', 'primary');
+    s += lastOne ? (S.over && revealed() ? '<div class="box hint">重播到這裡結束：' + SIDE[S.over.winner] + (S.over.level || '獲勝') + '。</div>' : '') + btn('rp_end', null, '重播結束，回到剛才的畫面', 'primary') : btn('rp_next', null, '下一回合的命令 ▶', 'primary');
   }
   s += '<div class="rpb">' + btn('rp_prev', null, '◀ 上一步', 'ghost', rp.i === 0 && rp.step === 0) + btn('rp_auto', null, rp.auto ? '⏸ 停止自動播放' : '▶ 自動播放整局', rp.auto ? 'on' : 'ghost') + btn('rp_end', null, '結束重播', 'ghost') + '</div>';
   return s;
@@ -4624,7 +4632,7 @@ function hostResolve() {
   st.ctl = { blue: net.ai === 'blue' ? 'ai' : 'human', red: net.ai === 'red' ? 'ai' : 'human' };
   st.O = { blue: cleanOrders(net.ord.blue && net.ord.blue.O), red: cleanOrders(net.ord.red && net.ord.red.O) };
   try { runTurn(); } catch (e) { st.O = { blue: G.emptyOrders(), red: G.emptyOrders() }; toast('有一份命令格式錯誤，已略過。'); runTurn(); }
-  net.phase = st.S.over ? 'over' : 'result'; net.deadline = 0; st.view = 'host'; hostPublish(); render();
+  net.phase = 'result'; net.deadline = 0; st.view = 'host'; hostPublish(); render();
 }
 function hostCheck() {
   if (net.phase !== 'plan' || !net.auto) return;       // 預設由老師按「結算」；選了自動結算才會兩組送出就結算
@@ -4643,9 +4651,9 @@ function netAct(a, arg) {
   else if (a === 'h_auto') { net.auto = arg === '1'; }
   else if (a === 'h_hide') { net.hide = !net.hide; }
   else if (a === 'h_ai') { net.ai = arg; }
-  else if (a === 'h_start') { st.S = G.newState((Math.random() * 1e9) | 0); net.gid = Date.now(); st.hist = []; st.rec = []; st.rp = null; st.cardUrl = null; st.events = []; st.lastO = null; st.before = []; st.seen = {}; net.showQr = false; net.hide = false; hostPlan(); return; }
+  else if (a === 'h_start') { st.S = G.newState((Math.random() * 1e9) | 0); net.gid = Date.now(); st.hist = []; st.settled = false; st.rec = []; st.rp = null; st.cardUrl = null; st.events = []; st.lastO = null; st.before = []; st.seen = {}; net.showQr = false; net.hide = false; hostPlan(); return; }
   else if (a === 'h_now') { hostResolve(); return; }
-  else if (a === 'h_next') { if (net.phase === 'result') hostPlan(); return; }
+  else if (a === 'h_next') { if (net.phase === 'result') { if (st.S.over) { net.phase = 'over'; st.settled = true; hostPublish(); render(); } else hostPlan(); } return; }
   else if (a === 'h_lobby') { net.phase = 'lobby'; st.S = G.newState(1); st.events = []; st.lastO = null; st.cardUrl = null; hostPublish(); }
   else if (a === 'h_qr') { net.showQr = !net.showQr; }
   render();
@@ -4698,9 +4706,10 @@ async function netInit() {
     st.view = 'lobby';
     net.be.on('pub', v => {
       if (!v || !v.S) { net.pub = null; st.S = null; st.view = 'lobby'; render(); return; }
-      const fresh = !net.pub || net.pub.gid !== v.gid || net.pub.S.turn !== v.S.turn || net.pub.phase !== v.phase;
+      const reveal = net.pub && net.pub.gid === v.gid && net.pub.S.turn === v.S.turn && net.pub.phase === 'result' && v.phase === 'over';       // 老師按了「遊戲結算」：只公布勝負，不重播動畫
+      const fresh = (!net.pub || net.pub.gid !== v.gid || net.pub.S.turn !== v.S.turn || net.pub.phase !== v.phase) && !reveal;
       if (st.rp) { clearTimeout(rpT); st.rp = null; }
-      if (!net.pub || net.pub.gid !== v.gid) { st.seen = {}; st.rec = []; st.cardUrl = null; net.planS = null; st.tut = v.phase === 'plan' && v.S.turn === 1 && tutOn() ? { n: 0 } : null; }
+      if (!net.pub || net.pub.gid !== v.gid) { st.seen = {}; st.rec = []; st.settled = false; st.cardUrl = null; net.planS = null; st.tut = v.phase === 'plan' && v.S.turn === 1 && tutOn() ? { n: 0 } : null; }
       net.pub = v; st.S = v.S; net.secs = v.secs;
       if (v.phase === 'plan') {
         if (fresh) { st.O = { blue: G.emptyOrders(), red: G.emptyOrders() }; st.side = net.role; st.sel = null; st.pend = null; st.hi = []; net.sent = false; st.view = 'plan'; net.deadline = v.secs ? Date.now() + v.remain * 1000 : 0; net.planS = { turn: v.S.turn, s: JSON.stringify(v.S) }; }
@@ -4708,7 +4717,7 @@ async function netInit() {
         st.events = v.events || []; st.lastO = v.lastO; st.before = v.before || []; st.lastTurn = v.lastTurn; if (st.lastO && st.events.length && st.S) { if (st.lastTurn <= 1) st.hist = st.hist.filter(h => h.turn < 1); histPost({ turn: st.lastTurn, units: '（連線端沒有這一段）', red: histOrders(st.S, st.lastO, 'red'), blue: histOrders(st.S, st.lastO, 'blue') }); } st.side = net.role;
         if (fresh && net.planS && net.planS.turn === v.lastTurn && v.lastO) recPush({ turn: v.lastTurn, S0: net.planS.s, O: v.lastO, before: v.before || [], events: v.events || [], S1: JSON.stringify(v.S) });
         if (fresh) { st.newCards = []; st.events.forEach(e => { if (e.card && !st.seen[e.card]) { st.seen[e.card] = 1; st.newCards.push(e.card); } }); st.hi = []; st.fxQueue = st.events.filter(e => e.fx).map(e => e.fx); }
-        st.view = v.phase === 'over' ? 'over' : 'result'; net.deadline = 0;
+        if (v.phase === 'over') st.settled = true; st.view = v.phase === 'over' ? 'over' : 'result'; net.deadline = 0;
       }
       render();
     });

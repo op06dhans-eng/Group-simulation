@@ -477,7 +477,10 @@ function makeGame(MAP) {
       }
     }
     for (const u of alive(S, 'red')) {
-      if (!EXITS.includes(u.k) || TYPES[u.type].drop) continue;       // 空降部隊站上突破口不算突破：突破指的是地面部隊打通一條路
+      if (!EXITS.includes(u.k)) continue;
+      if (TYPES[u.type].drop) {       // 空降部隊站上突破口不算突破：突破指的是地面部隊打通一條路。第一次站上去時在戰報說明一次，免得玩家以為是故障
+        if (!u.exitNote) { u.exitNote = 1; log('note', uname(u) + '站上' + hexName(u.k) + '的突破口，但空降部隊不算突破：要地面部隊從灘頭一路打通過來才算。它會留在地圖上，不得分。', [u.k]); }
+        continue; }
       u.out = true; S.exited++; log('exit', uname(u) + '從' + hexName(u.k) + '突破，往台北市區前進。', [u.k], 'exit');
     }
     // 港口要「能用」才算數：紅軍占著，而且緊鄰港口的格子沒有藍軍（對方貼在旁邊，船就卸不了貨）
