@@ -293,3 +293,9 @@ details.sites summary{cursor:pointer;list-style:none}details.sites summary::-web
 .dbad{padding:.3rem .5rem;border-radius:.35rem;background:#4a2020;color:#ffd0d0}
 .detbox button{width:100%;margin-top:.5rem}
 button.primary.danger{background:#c0461a;border-color:#ffb36b}
+
+/* 部隊小介紹 */
+.trivia.uinfo{border-color:#ffd866;background:#2e2a14}.trivia.uinfo .th b{color:#ffe89a}
+.ust{margin:.3rem 0;padding:.2rem .5rem;border-radius:.35rem;background:#0f1c26;color:#ffd866;font-size:.88rem}
+.uintro{margin:.4rem 0;padding:.35rem .55rem;border-radius:.45rem;background:#14222e;border-left:.25rem solid #ffd866;font-size:.92rem;line-height:1.55}
+.uintro summary{cursor:pointer;font-weight:700;color:#ffe89a;margin-bottom:.2rem}

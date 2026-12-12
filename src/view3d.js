@@ -1833,7 +1833,7 @@ function make3D(el, MAP, cb) {
       if (L.sub) { const x0 = (w - pw) / 2, y0 = th + 3, ph = 32, r = 16; g.beginPath(); g.moveTo(x0 + r, y0); g.arcTo(x0 + pw, y0, x0 + pw, y0 + ph, r); g.arcTo(x0 + pw, y0 + ph, x0, y0 + ph, r); g.arcTo(x0, y0 + ph, x0, y0, r); g.arcTo(x0, y0, x0 + pw, y0, r); g.closePath();
         g.fillStyle = L.sub.bg; g.fill(); g.lineWidth = 3; g.strokeStyle = '#ffffff'; g.stroke(); g.font = '800 21px ' + FT; g.fillStyle = '#ffffff'; g.fillText(L.sub.text, w / 2, y0 + ph / 2 + 1); }
       const sp = new T.Sprite(new T.SpriteMaterial({ map: new T.CanvasTexture(c), depthTest: false, transparent: true })); const k = 0.0062;
-      sp.scale.set(w * k, c.height * k, 1); sp.center.set(0.5, 1); sp.position.set(L.x / 100, heightAt(L.x / 100, L.y / 100) + (L.up || 0), L.y / 100 + (L.dz === undefined ? 0.42 : L.dz)); sp.renderOrder = 20; labels.add(sp);
+      sp.scale.set(w * k, c.height * k, 1); sp.center.set(0.5, 1); sp.position.set(L.x / 100, heightAt(L.x / 100, L.y / 100) + (L.up || 0), L.y / 100 + (L.dz === undefined ? 0.42 : L.dz)); sp.renderOrder = 20; sp.userData.text = L.text || ''; labels.add(sp);
     }
     render();
   }
@@ -1953,8 +1953,9 @@ function make3D(el, MAP, cb) {
     const r = dom.getBoundingClientRect(); ray.setFromCamera(new T.Vector2((clientX - r.left) / r.width * 2 - 1, -((clientY - r.top) / r.height) * 2 + 1), camera);
     const hs = [], got = new Set();
     for (const h of ray.intersectObjects([...units.values()].filter(o => o.g.visible && o.d).map(o => o.g), true)) { const id = h.object.userData.uid, o = units.get(id); if (id && o && o.d && !got.has(id)) { got.add(id); hs.push({ k: o.d.k, id }); } }
-    const hit = ray.intersectObject(terrain)[0];
-    cb.onPick(hs, hit ? cb.hexAt(hit.point.x * 100, hit.point.z * 100) : null);
+    const hit = ray.intersectObject(terrain)[0]; let lab = null;
+    try { const lh = ray.intersectObjects(labels.children, false).find(h => h.object.userData.text); if (lh) lab = lh.object.userData.text; } catch (e) {}       // 點到地名、地標的名字：告訴外面是哪一個，好顯示小知識
+    cb.onPick(hs, hit ? cb.hexAt(hit.point.x * 100, hit.point.z * 100) : null, { label: lab, x: hit ? hit.point.x * 100 : null, y: hit ? hit.point.z * 100 : null });
   }
   resize();
   function screenOf(k) { const [x, z] = hexXZ(k), v = new T.Vector3(x, heightAt(x, z), z).project(camera), r = renderer.domElement.getBoundingClientRect(); return [r.left + (v.x + 1) / 2 * r.width, r.top + (1 - v.y) / 2 * r.height]; }       // 某一格在畫面上的位置（測試用）

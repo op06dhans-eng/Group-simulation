@@ -145,7 +145,7 @@ function setAttack(u, k, op) {
   if (path.length && plannedAt(from, u.id).length >= G.STACK) toast('提醒：' + G.hexName(k) + '旁邊走得到的格子這回合都排滿了，' + u.label + '可能擠不進去、打不到。');
   ord().units[u.id] = { type: 'attack', target: k, path, hold: G.OBJ.some(x => x.k === from) && !G.OBJ.some(x => x.k === k) };
 }
-function onHex(k, uid) {
+function onHex(k, uid, ex) {
   if (st.view !== 'plan' || !k) { return; }
   const S = st.S, o = ord();
   if (st.pend && st.pend.kind === 'sup') { supTarget(k); return; }
@@ -171,11 +171,14 @@ function onHex(k, uid) {
     if (tokenClick) st.sel = uid; else { const i = mine.findIndex(u => u.id === st.sel); st.sel = mine[(i + 1) % mine.length].id; }
     render(); return;
   }
-  st.trivia = !sel && !st.pend && triviaFor(k) ? k : null;
+  // 點到對方的部隊：顯示那種部隊的小介紹。點到地名、地標或空的格子：顯示地圖小知識
+  const foes = k ? G.unitsAt(S, k).filter(u => u.side !== st.side && !u.off) : [];
+  st.uinfo = !sel && !st.pend && foes.length ? ((uid && foes.find(u => u.id === uid)) || foes[0]).id : null;
+  st.trivia = !sel && !st.pend && !st.uinfo ? triviaKeys(k, ex) : null;
   st.sel = null; render();
 }
 // 立體地圖上的點擊：可能同時點到幾個重疊的立牌，優先處理「選取中的棋子可以攻擊的對手」
-function pick3(hits, hexK) {
+function pick3(hits, hexK, ex) {
   const S = st.S; if (st.view !== 'plan' || !S) return;
   const sel = !st.pend && st.sel && S.units.find(x => x.id === st.sel);
   if (sel && !sel.off) {
@@ -185,7 +188,8 @@ function pick3(hits, hexK) {
     if (hexK && hexK !== sel.k && (op.normal[hexK] || op.road[hexK] || op.ford.some(f => f.to === hexK))) { onHex(hexK); return; }
   }
   if (st.pend) { const foe = hits.find(h => { const u = S.units.find(x => x.id === h.id); return u && u.side !== st.side; }); onHex(st.pend.kind === 'sup' ? (foe ? foe.k : (hexK || (hits[0] && hits[0].k))) : (hexK || (hits[0] && hits[0].k))); return; }
-  if (hits.length) onHex(hits[0].k, hits[0].id); else onHex(hexK);
+  if (!hits.length && !hexK) { const keys = triviaKeys(null, ex); if (keys) { st.trivia = keys; st.uinfo = null; st.sel = null; render(); } return; }       // 點在戰場外：只可能是看地標的小知識
+  if (hits.length) onHex(hits[0].k, hits[0].id); else onHex(hexK, null, ex);
 }
 function act(a, arg) {
   const S = st.S, o = st.O && st.O[st.side];
@@ -205,7 +209,7 @@ function act(a, arg) {
   else if (a === 'hiK') { st.hi = [arg]; drawMap(); return; }
   else if (a === 'term') { showTerm(arg); return; }
   else if (a === 'termx') { const el = $('#termpop'); if (el) el.classList.remove('on'); return; }
-  else if (a === 'trivx') { st.trivia = null; }
+  else if (a === 'trivx') { st.trivia = null; st.uinfo = null; }
   else if (a === 'rp_key') { const km = keyMoment(); if (!km) return; rpStart(); st.rp.i = Math.max(0, st.rec.findIndex(r => r.turn === km.turn)); st.rp.step = 0; st.rp.q = km; rpApply(); return; }
   else if (a === 'passok') { st.side = 'red'; st.view = 'plan'; if (st.tut) st.tut = { n: 0 }; }
   else if (a === 'recut') { if (V3 && V3.cut && !V3.busy()) V3.cut(st.events.filter(e => e.k === 'reinf' && e.fx && e.fx.how).map(e => e.fx)); return; }
@@ -608,12 +612,12 @@ function planPanel() {
     const T = TYPES[sel.type], op = G.options(S, sel);
     s += '<div class="box unit ' + side + '"><div class="un">' + esc(sel.label) + '</div><div class="ud">攻擊力 ' + (sel.str < T.str ? '<b class="warn">' + (Math.round(T.atk * sel.str / T.str * 10) / 10) + '</b>（滿編 ' + T.atk + '）' : T.atk) + '　兵力 ' + sel.str + ' / ' + T.str + '　移動 ' + T.mp + '（大路 ' + T.road + ' 格）' + (sel.exposed ? '　<span class="warn">已暴露：' + esc(sel.why) + '</span>' : '') + '</div>';
     s += '<div class="cur">目前命令：' + orderText(S, sel, o.units[sel.id]) + '</div>';
+    if (UNITINFO[sel.type]) s += '<details class="uintro" open><summary>🪖 這是什麼部隊？</summary>' + unitIntro(sel.type) + '</details>';
     if (o.units[sel.id]) s += btn('hold', null, '✕ 取消這個單位的命令', 'cancelb');
     if (!sel.off) {
       { const hx = MAP.hexes.find(h => G.K(h.c, h.r) === sel.k), far = Math.max(0, ...Object.values(op.road).map(p => p.length)), N = [];
-        if (T.art) N.push('<b>砲兵營：</b>只要它還在，藍軍每回合多 ' + G.ART_FIRE + ' 次遠程火力（按下面的「遠程火力」使用）。它只有 2 點兵力，對方的火力打得到它，被打掉加成就沒了。');
+        if (T.art) N.push('多出來的那一次火力，按下面「支援」裡的「遠程火力」使用。');
         if (T.amph) N.push('<b>兩棲裝甲營：</b>站在河邊時，對岸亮藍色的格子都可以直接過河，不用靠橋或渡河點。');
-        if (sel.type === 'res') N.push('<b>後備營：</b>臨時動員的部隊，兵力只有 1 點。別拿它去進攻，占住位置拖時間就好。');
         if (sel.suppressed) N.push('<b class="warn">被火力壓制</b>：這回合最多走一格，攻防減半。');
         if (hx && !hx.road) N.push('它現在不在道路上：要先走到旁邊的道路格「上路」（這一步算兩格），再沿路前進。');
         N.push('走大路這回合最遠 ' + far + ' 格（滿額 ' + T.road + ' 格）。途中遭遇敵方部隊（接敵）就必須停下，所以前面有對方時走不遠；舊市區一格算兩格。');
@@ -752,7 +756,7 @@ function helpHtml() {
     + '<li><b>裝甲與步兵：</b>戰車、重裝營打開闊地是一倍半，打市區只剩一半。步兵、空降、守備營、工兵在開闊地打裝甲單位只剩一半，在市區和山地不打折。機步營不受這條影響。</li>'
     + '<li><b>一回合的先後順序：</b>雙方同時下令，結算時固定是 ① 火力與空中支援（這時候所有部隊都還在原地，所以火力不會打到空地）→ ② 移動與空降 → ③ 交戰。動畫也照這個順序播，畫面上方會寫現在是哪一段。</li>'
     + '<li><b>想跑不是免費的：</b>被攻擊的那一格，如果守軍這回合撤走，會被追擊：每個撤走的單位損失 1 點兵力，那一格由攻方占領。</li>'
-    + '<li><b>看得出誰要去哪：</b>右邊清單每個單位底下都寫著它這回合的任務。下了移動命令的單位，地圖上會在目的地多一個半透明的「影子棋子」（寫著「戰1」「步2」這種簡稱，要攻擊的右上角有紅色的「攻」），兩個單位去同一格就並排兩個影子。點清單或棋子，那個單位的路線會加粗、其他變淡。</li>'
+    + '<li><b>想多知道一點：</b>點地圖上的地名、地標（連戰場外的總統府、台北車站也可以）或空的格子，右邊會出現「地圖小知識」；點任何一個部隊，不管是自己的還是對方的，會出現那種部隊的小介紹。</li><li><b>看得出誰要去哪：</b>右邊清單每個單位底下都寫著它這回合的任務。下了移動命令的單位，地圖上會在目的地多一個半透明的「影子棋子」（寫著「戰1」「步2」這種簡稱，要攻擊的右上角有紅色的「攻」），兩個單位去同一格就並排兩個影子。點清單或棋子，那個單位的路線會加粗、其他變淡。</li>'
     + '<li>車輛（戰車、機步、重裝）走得比步兵快：一般移動 3 點移動力、走大路 6 格；步兵是 2 點、4 格。陸戰營和特戰營機動力最強：一般移動 6 點，走大路陸戰營 12 格、特戰營 8 格，可以長距離調動。進市區或山地要花 2 點。途中遭遇敵方部隊（接敵）就必須停下。</li>'
     + '<li>南邊的五股、蘆洲、三重是「舊市區」：走大路一格算兩格，攻方沒能擊退守軍時會多損失一點兵力。</li>'
     + '<li>炸橋要兩步：藍軍工兵先在橋頭兩格內花一回合「準備爆破」，之後的回合才能下令引爆；對方只要占住任一端橋頭就炸不了。工兵也能設阻絕、撤阻絕。</li>'
@@ -1131,14 +1135,84 @@ const TRIVIA = {
   '淡海新市鎮': ['淡海新市鎮', '淡水北邊規劃開發的新市鎮，淡海輕軌經過這裡。', ''],
   '關渡平原': ['關渡平原', '關渡、北投之間僅存的大片稻田與濕地。', '開闊地上裝甲衝擊力最強，步兵在這裡打戰車會吃虧。']
 };
-function triviaFor(k) {
-  const h = MAP.hexes.find(x => G.K(x.c, x.r) === k); if (!h) return null;
-  for (const l of Object.values(LINKS)) if (l.type === 'bridge' && (l.a === k || l.b === k) && TRIVIA[l.name]) return TRIVIA[l.name];
-  return h.name && TRIVIA[h.name] ? TRIVIA[h.name] : null;
+// 不是格子名稱的地標：只在立體地圖上有名字或模型。點名字、點它附近，或點它所在的格子，都看得到
+Object.assign(TRIVIA, {
+  '淡海輕軌': ['淡海輕軌', '淡水的輕軌電車。綠山線 2018 年 12 月通車，從捷運紅樹林站沿淡金路到淡海新市鎮的崁頂站，共 11 站，各站的公共藝術都由繪本作家幾米設計；藍海線第一期 2020 年 11 月通車，通到淡水漁人碼頭。', '地圖上那條綠色的軌道就是綠山線，其中一站就叫「淡江大學」。'],
+  '台2線（淡金路）': ['台2線（淡金公路）', '省道台2線沿著北海岸和東北角走，從關渡經淡水、三芝、金山、基隆一路到宜蘭蘇澳。淡水到金山這一段叫淡金公路，淡水市區這一段就是大家說的淡金路。', '遊戲裡，它是淡水這一側往北的主要道路；走大路的部隊沿著它跑得最快。'],
+  '台61線': ['台61線（西濱快速公路）', '沿著西海岸走的快速公路，北端在八里的台北港旁，南到台南七股，全長約 300 公里，是台灣最長的快速公路。', '推演裡，紅軍上岸後的裝甲部隊就是沿著台61線集結、往港口推進。'],
+  '觀音山隧道': ['觀音山隧道', '台64線快速公路（八里到新店）穿過觀音山的隧道，讓八里、台北港和五股、板橋之間不必繞山。', '遊戲裡它是八里往五股的捷徑。隧道口很窄，工兵設了阻絕，對方就得繞路。'],
+  '渡河點': ['渡河點', '淡水河在這幾個地方河面比較窄、兩岸好上下，步兵可以搭小艇或涉水過去。', '遊戲裡：步兵、陸戰營、特戰營可以自己過；戰車這類車輛要有工兵連在渡河點旁邊架門橋才過得去。隔著河打，攻方戰力減半。'],
+  '突破口': ['突破口', '地圖邊緣通往台北市區的兩個出口：北邊走北投，南邊走三重。', '紅軍的地面部隊每走出去一個單位，就得 ' + G.VP_EXIT + ' 分；藍軍只要有部隊站在上面，紅軍就得先把它打退。'],
+  '捷運淡水信義線': ['捷運淡水信義線', '淡水到台北車站這一段 1997 年通車，路線沿用的是 1988 年停駛的台鐵淡水線。過了關渡之後沿著淡水河右岸走，終點就是淡水站。', '地圖上淡水、紅樹林、竹圍三站都在戰場裡。'],
+  '總統府': ['總統府', '1919 年落成，原本是日治時期的台灣總督府。紅磚配白色橫帶，中央高塔約 60 公尺，從空中看整棟樓是一個「日」字。', '它在戰場外。紅軍往台北「突破」的終點，指的就是這一帶的政治中樞。'],
+  '中正紀念堂': ['中正紀念堂', '1980 年落成啟用，藍色琉璃瓦配白色大理石牆，主建築高約 70 公尺，前面是自由廣場。', ''],
+  '龍山寺': ['艋舺龍山寺', '1738 年創建，主祀觀世音菩薩，是台北最有名的老廟之一，也是國定古蹟。', ''],
+  '北門': ['北門（承恩門）', '清代台北府城的北門，1884 年建成。台北城原本有五座城門，只有這一座還保持當年的樣子。', ''],
+  '台北車站': ['台北車站', '現在的車站大樓 1989 年啟用，台鐵、高鐵、捷運和機場捷運都在這裡交會，是台北最大的交通樞紐。', ''],
+  '圓山大飯店': ['圓山大飯店', '蓋在劍潭山上的宮殿式大飯店，1952 年創立，現在紅柱金瓦的主樓 1973 年落成，多年來是接待外國貴賓的地方。', '它在基隆河邊，過了這裡就進台北市中心了。'],
+  '台北市區': ['台北市區', '台北盆地的中心，政府機關、車站和商業區都集中在這裡。', '整場推演，藍軍守的就是通往這裡的路。'],
+  '士林': ['士林', '基隆河北岸的老市區，士林夜市和故宮博物院都在士林區。', ''],
+  '天母': ['天母', '士林北邊、陽明山腳下的住宅區，早年有不少外國僑民住在這裡。', ''],
+  '社子島': ['社子島', '基隆河和淡水河交會處的沙洲。因為地勢低、容易淹水，幾十年來一直限制開發，還看得到大片菜園和矮房子。', '遊戲裡這一塊不開放，部隊不能進去。'],
+  '新莊': ['新莊', '淡水河西岸的老市街，清代靠河運興起，是北台灣很早就繁榮起來的地方。', ''],
+  '板橋': ['板橋', '新北市政府所在地，林本源園邸（林家花園）就在這裡。', ''],
+  '基隆河': ['基隆河', '從平溪發源，繞過基隆、汐止、內湖、士林，最後在關渡流進淡水河，全長約 86 公里。', ''],
+  '淡水河': ['淡水河', '由大漢溪、新店溪、基隆河匯流而成，全長約 159 公里，是台灣第三長的河。清代到日治初期，船可以從河口一路開到艋舺和大稻埕。', '整場推演就是圍繞這條河打的：誰控制河口的兩座橋，誰就控制進台北的路。']
+});
+TRIVIA['淡江大學'][2] = '國際事務與戰略研究所（大家說的「淡江戰略所」）1982 年成立，是國內第一個研究和教授戰略的研究所。' + (TRIVIA['淡江大學'][2] || '');
+// 這些地標在地圖上的位置（平面地圖的座標）
+let POIS = null;
+function poiList() {
+  if (POIS) return POIS; const g = (e, n) => [(e - MAP.geo.e0) / MAP.geo.mpp, (MAP.geo.n1 - n) / MAP.geo.mpp], L = [], add = (key, xy) => L.push({ key, x: xy[0], y: xy[1], hex: hexAt(xy[0], xy[1]) });
+  add('淡江大學', g(MAP.tk.campus[0], MAP.tk.campus[1])); add('淡海輕軌', g(MAP.tk.st[4][1], MAP.tk.st[4][2])); add('台2線（淡金路）', g(MAP.tk.st[1][1], MAP.tk.st[1][2])); add('台61線', MAP.roadlines[0].pts[20]);
+  for (const l of Object.values(LINKS)) { const a = ctr(l.a), b = ctr(l.b), m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; if (l.type === 'ford') add('渡河點', m); else if (l.type === 'tunnel') add('觀音山隧道', m); }
+  for (const e of G.EXITS) add('突破口', ctr(e));
+  for (const [t, e, n] of [['台北市區', 303700, 2772600], ['士林', 302954, 2776181], ['天母', 303449, 2778620], ['社子島', 299419, 2777497], ['新莊', 295410, 2769840], ['板橋', 296730, 2767408], ['基隆河', 301100, 2775500], ['淡水河', 300440, 2772060],
+    ['捷運淡水信義線', 301500, 2778750], ['總統府', 301655, 2770306], ['中正紀念堂', 302666, 2769711], ['龍山寺', 300445, 2769991], ['北門', 301591, 2771169], ['台北車站', 302166, 2771172], ['圓山大飯店', 303081, 2774576]]) add(t, g(e, n));
+  return (POIS = L);
+}
+function triviaKeyFor(k) {       // 這一格本身的小知識（橋頭算橋的）
+  const h = k && MAP.hexes.find(x => G.K(x.c, x.r) === k); if (!h) return null;
+  for (const l of Object.values(LINKS)) if (l.type === 'bridge' && (l.a === k || l.b === k) && TRIVIA[l.name]) return l.name;
+  return h.name && TRIVIA[h.name] ? h.name : null;
+}
+function triviaFor(k) { const key = triviaKeyFor(k); return key ? TRIVIA[key] : null; }
+function triviaKeyOfLabel(t) {       // 地圖上的名字 → 小知識
+  if (!t) return null; if (t.includes('淡江大學')) return '淡江大學'; if (t.startsWith('突破口')) return '突破口'; if (TRIVIA[t]) return t;
+  for (const l of Object.values(LINKS)) if (t.startsWith(l.name) && TRIVIA[l.name]) return l.name;
+  return null;
+}
+function triviaKeys(k, ex) {       // 這一下點擊要顯示哪幾則：先看有沒有點到名字，再看點的位置附近有沒有地標，最後是那一格本身和格子裡的地標
+  const lk = ex && triviaKeyOfLabel(ex.label); if (lk) return [lk];
+  const keys = [], push = key => { if (key && TRIVIA[key] && !keys.includes(key)) keys.push(key); };
+  if (ex && ex.x != null) { let best = null, bd = 60; for (const p of poiList()) { const d = Math.hypot(p.x - ex.x, p.y - ex.y); if (d < bd) { bd = d; best = p.key; } } push(best); }
+  push(triviaKeyFor(k)); if (k) for (const p of poiList()) if (p.hex === k) push(p.key);
+  return keys.length ? keys.slice(0, 3) : null;
 }
 function triviaBox() {
-  if (!st.trivia) return ''; const t = triviaFor(st.trivia); if (!t) return '';
-  return '<div class="box trivia"><div class="th"><b>📍 地圖小知識｜' + t[0] + '</b>' + btn('trivx', null, '✕', 'x') + '</div><div>' + t[1] + '</div>' + (t[2] ? '<div class="dim">' + t[2] + '</div>' : '') + '</div>';
+  if (st.uinfo) { const u = st.S.units.find(x => x.id === st.uinfo); if (u) return '<div class="box trivia uinfo"><div class="th"><b>🪖 部隊小介紹｜' + SIDE[u.side] + esc(u.label) + '</b>' + btn('trivx', null, '✕', 'x') + '</div>' + unitIntro(u.type) + '</div>'; }
+  if (!st.trivia || !st.trivia.length) return '';
+  return st.trivia.map((key, i) => { const t = TRIVIA[key]; return t ? '<div class="box trivia"><div class="th"><b>📍 地圖小知識｜' + t[0] + '</b>' + (i === 0 ? btn('trivx', null, '✕', 'x') : '') + '</div><div>' + t[1] + '</div>' + (t[2] ? '<div class="dim">' + t[2] + '</div>' : '') + '</div>' : ''; }).join('');
+}
+// ---------- 部隊小介紹：這種部隊在真實世界裡是做什麼的、在這場推演裡怎麼用 ----------
+const UNITINFO = {
+  gar: ['守備營', '負責固守一個地區的步兵部隊。平常就駐在當地、熟悉地形，任務是守住港口、橋頭、市區這些要點，而不是到處機動打擊。', '防守很硬（兵力 4），攻擊力弱、走得慢。讓它留在市區或橋頭固守最划算。'],
+  mech: ['機步營', '「機步」是機械化步兵的簡稱：步兵搭裝甲車行動，跟得上戰車的速度，到了目的地再下車作戰。', '速度和戰車一樣快，在市區不像戰車那樣吃虧，適合拿來補防線的缺口。'],
+  arm: ['戰車營', '以戰車為主的部隊，火力和防護都最強，在開闊地一衝起來很難擋。但進到巷弄狹窄的市區，視野和行動都受限，容易被躲在建築物裡的步兵從近距離伏擊。', '在開闊地攻擊時戰力是 1.5 倍；攻進市區戰力減半。'],
+  heavy: ['重裝營', '戰車加上重型裝備的後續梯隊。這些裝備又大又重，要靠港口的碼頭和吊具才卸得下來，所以搶到港口之前上不了岸。', '全場最強的單位（攻擊力 5、兵力 5）。紅軍連續控制台北港兩回合後，每回合上岸一個。'],
+  inf: ['步兵營', '徒步作戰的部隊。走得慢、火力不如戰車，但在市區和山地最好用，也能搭小艇或涉水過河。', '可以從渡河點自己過河；在開闊地打戰車，攻擊力減半。'],
+  eng: ['工兵連', '負責架橋、排除障礙、設置阻絕（用障礙物把路封起來）和爆破的部隊，是幫別的部隊開路或擋路的，不是拿來正面作戰的。', '可以在橋和隧道設阻絕、撤除對方的阻絕；藍軍的工兵還能準備炸橋。有工兵在渡河點旁邊，車輛才過得了河。'],
+  air: ['空降營', '搭運輸機、用降落傘跳到對方後方的輕裝步兵。可以繞過前線直接落在橋頭這類要點上，但落地時人會散開、沒有重裝備，要靠地面部隊盡快趕來會合。', '一開始在場外，下令後空降到指定的格子；落在對方防空範圍內有可能被攔截。兵力只有 2 點。'],
+  lav: ['空降輕裝甲營', '可以用運輸機空投的輕型裝甲車部隊。比空降步兵火力強、跑得快，但裝甲薄，碰上正規的戰車營會吃虧。', '和空降營一樣從場外空降；落地後是車輛的速度。'],
+  amph: ['兩棲裝甲營', '車體能浮在水上的裝甲車部隊，可以直接開進河裡游到對岸，不需要橋。為了能浮水，車身做得輕，火力和裝甲都比一般戰車弱。', '河岸任何地方都能過河，藍軍炸了橋也擋不住它；但攻擊力和兵力都只有 2 點。'],
+  mar: ['陸戰營', '海軍陸戰隊的部隊，專長是從海上登陸：搭兩棲突擊車從軍艦下水，自己游上岸，上岸後繼續當裝甲運兵車用。因為能跨海調動，常被拿來增援別的防區，或是繞到對方背後上岸，這就叫「逆登陸」。', '機動力全場最強（一般移動 6 點、走大路 12 格），可以自己過河。遊戲裡有 66 旅和 99 旅各一個營。'],
+  sof: ['特戰營', '受過跳傘、機降（搭直升機直接降落）、山地和夜間作戰訓練的輕裝精銳步兵。直升機可以把它直接送到最需要的地方，但人少、裝備輕，打不了長時間的正面硬仗。', '機動力強、可以自己過河；在開闊地打戰車，攻擊力減半。'],
+  art: ['砲兵營', '用火砲從很遠的地方支援前線的部隊。打得遠、威力大，但自己幾乎沒有近戰能力；而且一開火，對方就能用雷達和觀測算出它的位置再打回來，這叫「反砲兵」。', '只要它還在，藍軍每回合多 ' + G.ART_FIRE + ' 次遠程火力。兵力只有 2 點，對方的火力和空中支援都打得到它。'],
+  res: ['後備營', '平常是一般民眾的後備軍人，戰事開打後才臨時召集、編成部隊。人剛到齊，裝備和訓練都不足。', '兵力和攻擊力都只有 1 點。別拿它去進攻，占住位置、多拖一點時間就好。']
+};
+function unitIntro(type) {
+  const T = TYPES[type], x = UNITINFO[type]; if (!T || !x) return '';
+  return '<div>' + x[1] + '</div><div class="ust">攻擊力 ' + T.atk + '　滿編兵力 ' + T.str + '　一般移動 ' + T.mp + ' 點　走大路 ' + T.road + ' 格</div><div class="dim"><b>在這場推演裡：</b>' + x[2] + '</div>';
 }
 
 // ---------- 部隊對話框（只有文字，沒有語音） ----------
