@@ -1203,23 +1203,24 @@ function make3D(el, MAP, cb) {
 
   // ---------- 外部立體模型（公開素材，已減面；顏色存在頂點上，可以整個染成陣營色） ----------
   const MD = root.MODELS || {}, geoCache = {}, VCOL = new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide });
-  function assetGeo(name, tint, low, hi) {
-    const key = [name, tint, low, hi].join('|'); if (geoCache[key] !== undefined) return geoCache[key];
+  function assetGeo(name, tint, low, hi, ex) {       // ex：推土機這類模型的額外上色——trk [外側多寬, 多前面, 多高] 以內塗成履帶深色；bz 以前（推土鏟）塗成 bc 的顏色
+    const key = [name, tint, low, hi, ex ? JSON.stringify(ex) : ''].join('|'); if (geoCache[key] !== undefined) return geoCache[key];
     const o = MD[name]; if (!o) return (geoCache[key] = null);
     const b = s => { const bin = atob(s), a = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) a[i] = bin.charCodeAt(i); return a; };
     const p = new Int16Array(b(o.p).buffer), c = b(o.c), ib = b(o.i), idx = o.w === 4 ? new Uint32Array(ib.buffer) : new Uint16Array(ib.buffer);
-    const pf = new Float32Array(p.length), cf = new Float32Array(c.length), tc = tint != null ? new T.Color(tint) : null, th = hi != null ? new T.Color(hi) : null;
+    const pf = new Float32Array(p.length), cf = new Float32Array(c.length), tc = tint != null ? new T.Color(tint) : null, th = hi != null ? new T.Color(hi) : null; let exc = null;
     for (let k = 0; k < p.length; k++) pf[k] = p[k] / 30000;
     for (let v = 0; v < c.length / 3; v++) {
       let r = c[v * 3] / 255, g = c[v * 3 + 1] / 255, bl = c[v * 3 + 2] / 255;
-      if (tc) { const l = Math.min(1.12, 0.66 + 0.75 * (0.3 * r + 0.59 * g + 0.11 * bl)), y = pf[v * 3 + 1], use = th && y > o.dim[1] * 0.62 ? th : tc; r = use.r * l; g = use.g * l; bl = use.b * l; if (low && y < low) { r = 0.17; g = 0.18; bl = 0.17; } }
+      if (tc) { const l = Math.min(1.12, 0.66 + 0.75 * (0.3 * r + 0.59 * g + 0.11 * bl)), y = pf[v * 3 + 1], use = th && y > o.dim[1] * 0.62 ? th : tc; r = use.r * l; g = use.g * l; bl = use.b * l; if (low && y < low) { r = 0.17; g = 0.18; bl = 0.17; }
+        if (ex) { const x = pf[v * 3], z = pf[v * 3 + 2]; if (ex.bz != null && z > ex.bz) { const bc = exc || (exc = new T.Color(ex.bc)); r = bc.r * l; g = bc.g * l; bl = bc.b * l; } else if (ex.trk && Math.abs(x) > ex.trk[0] && z < ex.trk[1] && y < ex.trk[2]) { r = 0.17; g = 0.18; bl = 0.17; } } }
       cf[v * 3] = r; cf[v * 3 + 1] = g; cf[v * 3 + 2] = bl;
     }
     const g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(pf, 3)); g.setAttribute('color', new T.BufferAttribute(cf, 3)); g.setIndex(new T.BufferAttribute(idx, 1)); g.computeVertexNormals();
     return (geoCache[key] = g);
   }
   function asset(parent, name, o) {       // o：size 大小、rot 轉向、tint 陣營色、low 低於這個高度塗成履帶的深色、hi 上半部用的顏色
-    const g = assetGeo(name, o.tint, o.low, o.hi); if (!g) return null;
+    const g = assetGeo(name, o.tint, o.low, o.hi, o.ex); if (!g) return null;
     const m = new T.Mesh(g, VCOL); m.scale.setScalar(o.size || 1); m.rotation.y = o.rot || 0; m.position.set(o.x || 0, o.y || 0, o.z || 0); m.castShadow = true; parent.add(m); return m;
   }
 
@@ -1285,7 +1286,8 @@ function make3D(el, MAP, cb) {
       for (const z of [-0.045, 0.045]) { box(h, 0.14, 0.006, 0.006, DARK, 0, 0.012, z); box(h, 0.005, 0.03, 0.005, DARK, 0.04, 0.03, z); box(h, 0.005, 0.03, 0.005, DARK, -0.04, 0.03, z); }
       }
       g.userData.men = [soldier(m, c, 0.15, 0.1, 0), soldier(m, c, 0.13, -0.08, 0.2), soldier(m, c, 0.05, 0.17, -0.2)];
-    } else if (t === 'eng') {           // 工兵車：履帶底盤、推土鏟、挖斗手臂
+    } else if (t === 'eng' && asset(m, 'dozer', { size: 0.36, rot: Math.PI / 2, tint: c.main, y: 0.05, ex: { trk: [0.185, 0.29, 0.27], bz: 0.29, bc: 0xe8b530 } })) {       // 工兵：推土機（外部模型，車身染成陣營色、推土鏟黃色、履帶深色）
+    } else if (t === 'eng') {           // 沒有模型時的備用畫法：履帶底盤、推土鏟、挖斗手臂
       tracks(m, 0.28, 0.075, 0.9); box(m, 0.24, 0.06, 0.12, c.main, -0.01, 0.125, 0); box(m, 0.09, 0.06, 0.09, c.dark, -0.06, 0.185, 0);
       box(m, 0.025, 0.09, 0.2, 0xe8b530, 0.19, 0.09, 0); box(m, 0.06, 0.014, 0.014, DARK, 0.15, 0.1, 0.06); box(m, 0.06, 0.014, 0.014, DARK, 0.15, 0.1, -0.06);
       const a1 = box(m, 0.16, 0.018, 0.018, 0xe8b530, 0.04, 0.24, 0); a1.rotation.z = 0.6; const a2 = box(m, 0.1, 0.016, 0.016, 0xe8b530, 0.135, 0.25, 0); a2.rotation.z = -0.9; box(m, 0.035, 0.03, 0.04, DARK, 0.165, 0.2, 0);
@@ -1297,12 +1299,14 @@ function make3D(el, MAP, cb) {
       const cp = new T.Mesh(new T.SphereGeometry(0.1, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2), LAM(c.main)); cp.scale.set(1.15, 0.38, 0.85); cp.position.set(-0.1, 0.05, 0.16); cp.rotation.z = 0.25; cp.castShadow = true; m.add(cp);
       const cp2 = new T.Mesh(new T.SphereGeometry(0.1, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2), LAM(c.lite)); cp2.scale.set(0.8, 0.3, 0.7); cp2.position.set(0.12, 0.05, 0.17); cp2.castShadow = true; m.add(cp2);
       box(m, 0.07, 0.055, 0.07, 0x5a6b45, -0.14, 0.078, -0.12); box(m, 0.074, 0.008, 0.02, 0xd9d4c6, -0.14, 0.108, -0.12); box(m, 0.02, 0.008, 0.074, 0xd9d4c6, -0.14, 0.108, -0.12);
-    } else if (t === 'amph') {          // 兩棲裝甲營：會浮水的裝甲車（外部模型，染成陣營色），車頂一面白色波浪旗
-      if (!asset(m, 'lvtp', { size: 0.37, tint: c.main, low: 0.1, y: 0.05, x: -0.01 })) tank(m, c, 0.8);
+    } else if (t === 'amph') {          // 兩棲裝甲營：05 式兩棲突擊車（外部模型，染成陣營色），車頂一面白色波浪旗
+      if (!asset(m, 'ztd', { size: 0.48, rot: Math.PI / 2, tint: c.main, low: 0.085, y: 0.05, x: 0.0 }) && !asset(m, 'lvtp', { size: 0.37, tint: c.main, low: 0.1, y: 0.05, x: -0.01 })) tank(m, c, 0.8);
       box(m, 0.006, 0.12, 0.006, DARK, -0.14, 0.25, -0.05); box(m, 0.07, 0.04, 0.004, 0xffffff, -0.103, 0.29, -0.05); box(m, 0.07, 0.01, 0.005, 0x2f7fd0, -0.103, 0.283, -0.05);
-    } else if (t === 'art') {           // 砲兵營：履帶底盤、後置砲塔、一根仰起的長砲管，旁邊兩個砲手
+    } else if (t === 'art') {           // 砲兵營：M109 自走砲（外部模型，砲管抬高三十度，染成陣營色），旁邊兩個砲手
+      if (!asset(m, 'm109', { size: 0.47, tint: c.main, low: 0.1, y: 0.05, x: 0.025 })) {
       tracks(m, 0.3, 0.08, 0.95); box(m, 0.34, 0.07, 0.15, c.main, 0, 0.145, 0); box(m, 0.17, 0.085, 0.14, c.dark, -0.07, 0.222, 0); box(m, 0.05, 0.03, 0.06, c.lite, -0.1, 0.28, 0.02);
       { const br = cyl(m, 0.013, 0.34, STEEL, 0.13, 0.3, 0, 'x'); br.rotation.z = Math.PI / 2 - 0.42; const mz = cyl(m, 0.02, 0.04, DARK, 0.27, 0.362, 0, 'x'); mz.rotation.z = Math.PI / 2 - 0.42; }
+      }
       soldier(m, c, -0.02, 0.17, -0.3); soldier(m, c, -0.14, -0.16, 0.3);
     } else if (t === 'res') {           // 後備營：兩個兵、一頂小帳篷和補給箱（臨時動員，人不多）
       soldier(m, c, 0.08, -0.05, 0); soldier(m, c, -0.01, 0.09, -0.25);

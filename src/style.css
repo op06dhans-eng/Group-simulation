@@ -300,7 +300,7 @@ button.primary.danger{background:#c0461a;border-color:#ffb36b}
 .uintro{margin:.4rem 0;padding:.35rem .55rem;border-radius:.45rem;background:#14222e;border-left:.25rem solid #ffd866;font-size:.92rem;line-height:1.55}
 .uintro summary{cursor:pointer;font-weight:700;color:#ffe89a;margin-bottom:.2rem}
 
-/* 支援按鈕：左邊是發射車的側面剪影，右邊是名稱和剩餘次數 */
+/* 支援按鈕：左邊是裝備的側面剪影（發射車、自走砲、直升機、轟炸機），右邊是名稱和剩餘次數 */
 .sups{display:grid;grid-template-columns:1fr 1fr;gap:.35rem}
 .supb{display:flex;align-items:center;gap:.4rem;padding:.4rem .45rem;text-align:left;min-height:3.4rem}
 .supb .sico{flex:none;width:4.2rem;height:1.85rem}
@@ -308,7 +308,6 @@ button.primary.danger{background:#c0461a;border-color:#ffb36b}
 .supb .stx small{font-size:.74rem;line-height:1.25;margin-top:.1rem}
 .supb.arty{border-color:#ffb000}
 .supb[disabled] .sico{opacity:.35}
-.supb.air{justify-content:center;text-align:center}
 
 .supb{flex-direction:column;align-items:center;text-align:center;gap:.15rem;padding:.45rem .35rem}
 .supb .sico{width:6rem;height:2.6rem}
