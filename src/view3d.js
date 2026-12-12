@@ -1460,6 +1460,7 @@ function make3D(el, MAP, cb) {
     if (fxList.length) fxList.length = 0;       // 還收不乾淨就直接清空
     units.forEach((o, id) => { if (o.dying) { scene.remove(o.g); units.delete(id); } });
     units.forEach(o => { o.mv = o.mv2 = o.act = null; o.g.visible = true; o.tag.visible = true; if (o.g.userData.rim) o.g.userData.rim.visible = true; o.sink = 0; if (o.shown != null) { o.shown = null; tagDraw(o); } o.tag.material.color.set(0xffffff); });
+    hidCut.forEach(id => { const o = units.get(id); if (o) o.g.visible = false; });       // 等著播登場過場的增援繼續藏著
     if (cb.onCut) cb.onCut(null); render();
   }
   const fxAdd = a => { fxList.push(a); if (!fxOn) { fxOn = true; requestAnimationFrame(fxTick); } };
@@ -1741,6 +1742,8 @@ function make3D(el, MAP, cb) {
     return best;
   }
   let cutNow = null;       // 正在播（或排隊中）的那一批過場
+  const hidCut = new Set();       // 已經抵達、但登場過場還沒播的增援：先不顯示
+  function reveal() { if (!hidCut.size) return; hidCut.forEach(id => { const o = units.get(id); if (o) o.g.visible = true; }); hidCut.clear(); render(); }       // 不播過場了（換到別的畫面、下一回合已經開打）：直接顯示
   function cutAbort() {       // 使用者拖曳、縮放或要求略過：過場立刻結束，鏡頭馬上還給使用者
     const b = cutNow; if (!b) return; cutNow = null; b.abort = true; const t = now(); (b.fx || []).forEach(a => { if (a.t0 > t) a.t0 = t; });
     if (b.saved) { Object.assign(cam, b.saved); b.saved = null; } if (phaseT && phaseT.e) phaseT.e = t; if (cb.onCut) cb.onCut(null);
@@ -1798,17 +1801,17 @@ function make3D(el, MAP, cb) {
       }
     }, end: () => {
       finish(); if (cb.onCut && batch.cur === f.id) cb.onCut(null);
-      if (last) { if (cutNow === batch) cutNow = null; if (batch.saved && !batch.abort) { const a = Object.assign({}, cam), b = batch.saved; batch.saved = null; fxAdd({ t0: now(), update: t => { if (t >= 0.8 || batch.abort) { if (!batch.abort) Object.assign(cam, b); return false; } cutCam(a, b, t / 0.8); } }); } }
+      if (last) { if (cutNow === batch) cutNow = null; if (cb.onCutEnd) cb.onCutEnd(); if (batch.saved && !batch.abort) { const a = Object.assign({}, cam), b = batch.saved; batch.saved = null; fxAdd({ t0: now(), update: t => { if (t >= 0.8 || batch.abort) { if (!batch.abort) Object.assign(cam, b); return false; } cutCam(a, b, t / 0.8); } }); } }
     } };
     (batch.fx = batch.fx || []).push(fx); fxAdd(fx);
     return D;
   }
   function cut(list, at) {       // 依序播放一批增援的過場；回傳全部播完的時間點
-    if (cutNow) cutAbort(); const batch = {}; cutNow = batch; let t = at || now() + 0.15; list.forEach((f, i) => { t += fxReinf(f, t, batch, i === list.length - 1); }); return t + 0.85;
+    if (cutNow) cutAbort(); const batch = {}; cutNow = batch; let t = at || now() + 0.15; list.forEach((f, i) => { hidCut.delete(f.id); const o = units.get(f.id); if (o) o.g.visible = false; t += fxReinf(f, t, batch, i === list.length - 1); }); render(); return t + 0.85;
   }
   // 一回合的動畫照結算順序分三段播：先是引爆、偵察、火力（這時候棋子還在原地），再是移動與空降，最後是交戰。回傳各段的時間，讓棋子知道什麼時候開始走
   let pend = null;
-  function play(list) { flush();       // 上一回合還沒播完的先收掉。第一段：引爆、火力、空中支援（棋子還在原地）；空降跟著移動一起開始
+  function play(list) { reveal(); flush();       // 上一回合還沒播完的先收掉。第一段：引爆、火力、空中支援（棋子還在原地）；空降跟著移動一起開始
     const pre = { blast: fxBlast, drone: fxDrone, fire: fxFire, air: fxAir }, t0 = now() + 0.25; let t = t0;
     for (const f of list) if (pre[f.t]) t += pre[f.t](f, t) * 0.8;
     const fireEnd = t === t0 ? 0 : t - now() - 0.3;       // 沒有火力階段就不用等
@@ -1822,7 +1825,7 @@ function make3D(el, MAP, cb) {
     let legs = 0; units.forEach((o, id) => { if (o.mv2) { o.mv2.t0 = ce + 0.1; legs = 1; }
       if (o.dying) { const at = deadPre.includes(id) ? pend.a + Math.max(0, pend.fireEnd - 0.2) : (deadPost.includes(id) ? ce + 0.2 : clashAt); fxAdd({ t0: at, update: () => false, end: () => { scene.remove(o.g); if (units.get(id) === o) units.delete(id); } }); } });
     phaseT = { a: pend.a, b: pend.a + pend.fireEnd, c: clashAt, d: ce + (legs ? 2.0 : 0.6), clash: ce > clashAt };
-    { const rf = list.filter(f => f.t === 'reinf' && f.how); if (rf.length) { rf.forEach(f => { const o = units.get(f.id); if (o) o.g.visible = false; }); phaseT.e = cut(rf, phaseT.d + 0.3); } }       // 第四段：增援登場的過場動畫（輪到之前先藏起來）
+    list.filter(f => f.t === 'reinf' && f.how).forEach(f => { hidCut.add(f.id); const o = units.get(f.id); if (o) o.g.visible = false; });       // 有登場過場的增援先藏起來：過場改在下一回合一開始播（外面呼叫 cut），結算動畫裡不播
     fxAdd({ t0: now(), update: () => now() < (phaseT.e || phaseT.d) });
     fxAdd({ t0: phaseT.d - 0.05, update: () => false, end: tagSync });       // 讓「動畫播放中」一直維持到最後一段
     pend = null;
@@ -1948,7 +1951,7 @@ function make3D(el, MAP, cb) {
   dom.addEventListener('pointerdown', e => { if (e.isPrimary) pts.clear(); try { dom.setPointerCapture(e.pointerId); } catch (x) {} pts.set(e.pointerId, { x: e.clientX, y: e.clientY, b: e.button, sh: e.shiftKey }); if (pts.size === 1) moved = 0; pinch = 0; mid = null; });
   dom.addEventListener('pointermove', e => {
     const p = pts.get(e.pointerId); if (!p) return; const dx = e.clientX - p.x, dy = e.clientY - p.y; p.x = e.clientX; p.y = e.clientY; moved += Math.abs(dx) + Math.abs(dy);
-    if (cutNow && (moved > 14 || pts.size === 2)) cutAbort();       // 過場播放中：輕點不算，真的拖曳或兩指操作才把鏡頭還給使用者
+    if (cutNow) return;       // 增援登場的過場播放中：鏡頭由過場帶著走，拖曳和縮放先不理（要結束請按畫面上的「略過動畫」）
     if (pts.size === 1) { if (p.b === 2 || p.sh) pan(dx, dy); else if (moved > 6) { cam.az -= dx * 0.006; cam.pol -= dy * 0.005; } }
     else if (pts.size === 2) { const [a, b] = [...pts.values()], d = Math.hypot(a.x - b.x, a.y - b.y), m = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }; if (pinch) cam.dist *= pinch / d; pinch = d; if (mid) pan(m.x - mid.x, m.y - mid.y); mid = m; }
     render();
@@ -1957,7 +1960,7 @@ function make3D(el, MAP, cb) {
   dom.addEventListener('pointerup', up); dom.addEventListener('pointercancel', up); dom.addEventListener('lostpointercapture', e => { pts.delete(e.pointerId); }); root.addEventListener('blur', () => { pts.clear(); pinch = 0; mid = null; });
   // 繪圖環境被系統收回（顯示卡忙不過來、分頁被丟到背景太久）：先擋下預設行為，等它恢復再重畫；通知外面
   dom.addEventListener('webglcontextlost', e => { e.preventDefault(); if (cb.onFail) cb.onFail('lost'); }); dom.addEventListener('webglcontextrestored', () => { shadowDirty = true; render(); if (cb.onFail) cb.onFail('back'); });
-  dom.addEventListener('wheel', e => { e.preventDefault(); if (cutNow) cutAbort(); cam.dist *= Math.exp(e.deltaY * 0.0012); render(); }, { passive: false });
+  dom.addEventListener('wheel', e => { e.preventDefault(); if (cutNow) return; cam.dist *= Math.exp(e.deltaY * 0.0012); render(); }, { passive: false });
   const ray = new T.Raycaster();
   function pick(clientX, clientY) {
     const r = dom.getBoundingClientRect(); ray.setFromCamera(new T.Vector2((clientX - r.left) / r.width * 2 - 1, -((clientY - r.top) / r.height) * 2 + 1), camera);
@@ -1969,7 +1972,7 @@ function make3D(el, MAP, cb) {
   }
   resize();
   function screenOf(k) { const [x, z] = hexXZ(k), v = new T.Vector3(x, heightAt(x, z), z).project(camera), r = renderer.domElement.getBoundingClientRect(); return [r.left + (v.x + 1) / 2 * r.width, r.top + (1 - v.y) / 2 * r.height]; }       // 某一格在畫面上的位置（測試用）
-  return { dbg: () => [...units].map(([id, o]) => ({ id, shown: o.shown, fin: o.fin, h: o.h, x: o.g.position.x, z: o.g.position.z, y: o.g.userData.m ? o.g.userData.m.position.y : 0, ry: o.g.userData.m ? o.g.userData.m.rotation.y : 0 })), himars: HIM ? [HIM.x * 100, HIM.z * 100] : null, setOverlay, setUnits, setGhosts, setFocus, setLinks, setLabels, play, playClash, cut, cutState, cutJump, skip, flush, phase, demo, screenOf, busy: () => fxList.length > 0, say, setTime, setSkin, skin: () => skin, shot: () => { renderer.render(scene, camera); return renderer.domElement; }, resize, render,
+  return { dbg: () => [...units].map(([id, o]) => ({ id, vis: o.g.visible, shown: o.shown, fin: o.fin, h: o.h, x: o.g.position.x, z: o.g.position.z, y: o.g.userData.m ? o.g.userData.m.position.y : 0, ry: o.g.userData.m ? o.g.userData.m.rotation.y : 0 })), himars: HIM ? [HIM.x * 100, HIM.z * 100] : null, setOverlay, setUnits, setGhosts, setFocus, setLinks, setLabels, play, playClash, cut, cutState, cutJump, reveal, skip, flush, phase, demo, screenOf, busy: () => fxList.length > 0, say, setTime, setSkin, skin: () => skin, shot: () => { renderer.render(scene, camera); return renderer.domElement; }, resize, render,
     turn: d => { cam.az += d; render(); }, zoom: f => { cam.dist *= f; render(); }, tilt: d => { cam.pol += d; render(); }, reset: () => { flush(); pts.clear(); pinch = 0; mid = null; Object.assign(cam, home); render(); }, view: o => { Object.assign(cam, o); render(); }, getView: () => ({ tx: cam.tx, tz: cam.tz, dist: cam.dist }) };
 }
 root.make3D = make3D;

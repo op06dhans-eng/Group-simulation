@@ -314,3 +314,22 @@ button.primary.danger{background:#c0461a;border-color:#ffb36b}
 .supb .stx{flex:none;width:100%}
 .supb.air{justify-content:center}
 .chip .cl{flex:none;white-space:nowrap;font-weight:700}
+
+/* 增援登場過場播放中：地圖上方的提示列；右邊的命令面板先鎖住 */
+#cutbar{position:absolute;left:50%;top:9.5%;transform:translateX(-50%);z-index:6;display:none;align-items:center;gap:.7rem;padding:.4rem .5rem .4rem .9rem;border-radius:2rem;background:#0b1620ee;border:2px solid #ffe838;color:#fff;white-space:nowrap;box-shadow:0 4px 14px #0008}
+#cutbar.on{display:flex}
+#cutbar b{font-size:1.05rem;color:#ffe838}
+#cutbar span{font-size:.9rem;color:#c5d3de}
+#cutbar button{pointer-events:auto;border-radius:1.5rem;padding:.35rem .9rem;font-weight:700}
+#app.cutlock #panel{pointer-events:none;opacity:.45;filter:grayscale(.4)}
+@media (max-width:700px){#cutbar span{display:none}}
+
+/* 炸橋：上方的三步驟說明、看起來像按鈕的按鈕 */
+.bhow{margin:.1rem 0 .45rem;padding:.4rem .6rem;border-radius:.45rem;background:#2e2a14;border:1px solid #ffd866;font-size:.9rem;line-height:1.5}
+.bhow summary{cursor:pointer;font-weight:700;color:#ffe89a}
+.bhow ol{margin:.3rem 0 .2rem;padding-left:1.3rem}
+.bhow .bq{margin-top:.3rem;padding-top:.3rem;border-top:1px dashed #6b5f2a}
+.bhow .bq b{color:#ffe89a}
+.bri button.go,.bri button.det{position:relative;padding-right:2rem;box-shadow:0 .18rem 0 #0008;border-width:2px}
+.bri button.go:after,.bri button.det:after{content:"▶";position:absolute;right:.6rem;top:50%;transform:translateY(-50%);font-size:1rem;opacity:.9}
+.bri button.go:active,.bri button.det:active{transform:translateY(.12rem);box-shadow:none}

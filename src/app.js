@@ -54,7 +54,7 @@ function safeGet(k) { try { return localStorage.getItem(k); } catch (e) { return
 function safeSet(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* 預覽環境可能沒有儲存空間 */ } }
 
 function start(ctl) {
-  st.ctl = ctl; st.S = G.newState((Math.random() * 1e9) | 0); st.seen = {}; st.events = []; st.lastO = null; st.hist = []; st.rec = []; st.rp = null; st.cardUrl = null;
+  st.ctl = ctl; st.cutSeen = 0; st.cutLock = 0; st.S = G.newState((Math.random() * 1e9) | 0); st.seen = {}; st.events = []; st.lastO = null; st.hist = []; st.rec = []; st.rp = null; st.cardUrl = null;
   st.tut = tutOn() && Object.values(ctl).includes('human') ? { n: 0 } : null;
   beginTurn();
 }
@@ -209,7 +209,7 @@ function onHex(k, uid, ex) {
 }
 // 立體地圖上的點擊：可能同時點到幾個重疊的立牌，優先處理「選取中的棋子可以攻擊的對手」
 function pick3(hits, hexK, ex) {
-  const S = st.S; if (st.view !== 'plan' || !S) return;
+  const S = st.S; if (st.view !== 'plan' || !S || st.cutLock) return;
   const sel = !st.pend && st.sel && S.units.find(x => x.id === st.sel);
   if (sel && !sel.off) {
     const op = G.options(S, sel), t = hits.map(h => h.k).concat(hexK ? [hexK] : []).find(k => op.attack.includes(k));
@@ -242,9 +242,9 @@ function act(a, arg) {
   else if (a === 'trivx') { st.trivia = null; st.uinfo = null; }
   else if (a === 'rp_key') { const km = keyMoment(); if (!km) return; rpStart(); st.rp.i = Math.max(0, st.rec.findIndex(r => r.turn === km.turn)); st.rp.step = 0; st.rp.q = km; rpApply(); return; }
   else if (a === 'passok') { st.side = 'red'; st.view = 'plan'; if (st.tut) st.tut = { n: 0 }; }
+  else if (a === 'cutskip') { if (V3 && V3.flush) V3.flush(); cutDone(); return; }
   else if (a === 'recut') { if (V3 && V3.cut && !V3.busy()) V3.cut(st.events.filter(e => e.k === 'reinf' && e.fx && e.fx.how).map(e => e.fx)); return; }
   else if (a === 'next') { st.tut = null;
-    if (V3 && st.v3d && V3.cutState && V3.cutState() === 'wait' && st.view === 'result' && st.cutAsk !== st.S.turn) { st.cutAsk = st.S.turn; V3.cutJump(); toast('增援登場！不想看的話，再按一次「下一回合」。'); return; }       // 增援的過場還沒播就按下一回合：先跳過戰鬥、把過場播出來，不要整段不見
     if (V3 && V3.flush) V3.flush();       // 動畫還沒播完就按下一回合：剩下的直接收掉，不要拖到下令階段
     if (ONLINE) { netAct('h_next'); return; } if (st.S.over) st.view = 'over'; else { beginTurn(); return; } }
   else if (a === 'demo') { runTurn(); return; }
@@ -294,6 +294,13 @@ function v3Fail(why) {
   if (why === 'back') { toast('立體地圖恢復了。'); return; }
   if (why === 'lost') { toast('立體地圖暫時中斷，正在恢復……'); v3FailT = setTimeout(() => toFlat('立體地圖沒能恢復，先改用平面地圖繼續。之後可以按「改成立體」再試一次。'), 4000); return; }
   toFlat('立體地圖出了問題，先改用平面地圖繼續。可以按「改成立體」再試一次。');
+}
+let cutT = 0;
+function cutDone() { clearTimeout(cutT); if (!st.cutLock) return; st.cutLock = 0; cutBar(); render(); }       // 過場播完、被略過或逾時：解除鎖定
+function cutBar() {       // 過場播放中，地圖上方的提示列（含「略過動畫」）；同時把右邊的命令面板鎖住
+  let el = $('#cutbar'); if (!el) { el = document.createElement('div'); el.id = 'cutbar'; $('#mapwrap').appendChild(el); }
+  const on = !!st.cutLock && st.view === 'plan'; $('#app').classList.toggle('cutlock', on); el.className = on ? 'on' : '';
+  if (on) el.innerHTML = '<b>🎬 第 ' + st.S.turn + ' 回合開始：藍軍增援登場</b><span>動畫播完就可以下令</span>' + btn('cutskip', null, '略過動畫 ▶', 'sm');
 }
 function showCut(c) {
   let el = $('#cut'); if (!el) { el = document.createElement('div'); el.id = 'cut'; $('#mapwrap').appendChild(el); }
@@ -454,7 +461,7 @@ let V3 = null, v3tried = false, v3Key = '';
 function drawMap() {
   const S = st.S, svg = $('#map'), wrap = $('#mapwrap');
   if (!S) { svg.innerHTML = ''; return; }
-  if (st.v3d && !v3tried) { v3tried = true; try { V3 = window.make3D($('#gl'), MAP, { onPick: pick3, hexAt, onCut: showCut, onFail: v3Fail }); } catch (e) { V3 = null; window.__v3err = String(e && e.stack || e); } if (!V3) st.v3d = false; }
+  if (st.v3d && !v3tried) { v3tried = true; try { V3 = window.make3D($('#gl'), MAP, { onPick: pick3, hexAt, onCut: showCut, onCutEnd: cutDone, onFail: v3Fail }); } catch (e) { V3 = null; window.__v3err = String(e && e.stack || e); } if (!V3) st.v3d = false; }
   const use3 = st.v3d && !!V3; wrap.classList.toggle('m3d', use3);
   $('#mapctl').innerHTML = (st.view === 'plan' ? btn('thr', null, st.thr ? '隱藏對方威脅' : '對方威脅範圍', 'thrb' + (st.thr ? ' on' : '')) : '') + (V3 ? btn('cam', 'mode', use3 ? '改成平面' : '改成立體') : '') + (use3 ? btn('cam', 'l', '⟲') + btn('cam', 'r', '⟳') + btn('cam', 'up', '俯') + btn('cam', 'down', '仰') + btn('cam', 'in', '＋') + btn('cam', 'out', '－') + btn('cam', 'reset', '回正') + btn('cam', 'skip', '略過動畫') + btn('cam', 'skin', skinNow() === 'tac' ? '改成電玩風格' : '改成戰術圖台') : '');
   $('#maptip').textContent = use3 ? '拖曳：旋轉　滾輪或兩指：縮放　右鍵或兩指拖曳：平移　畫面不對勁就按「回正」' : '';
@@ -467,6 +474,12 @@ function drawMap() {
     const ph = st.fxQueue ? V3.play(st.fxQueue) : null;       // 先排動畫（回傳火力階段多長），棋子等火力打完才開始移動
     const moveEnd = V3.setUnits(unitSlots(), !!st.fxQueue, ph ? ph.fireEnd : 0); if (ph) V3.playClash(moveEnd);       // 移動要多久就等多久，全部到位才開打
     V3.setGhosts(ghostList()); V3.setLinks(S.links);
+    if (st.view === 'plan' && !st.fxQueue && V3.cut) {       // 新回合一開始：上一回合抵達的增援先播登場過場，播完（或按略過）才能下令
+      if (st.cutSeen !== S.turn) { st.cutSeen = S.turn; const cl = (st.events || []).filter(e => e.k === 'reinf' && e.fx && e.fx.how && S.units.some(u => u.id === e.fx.id && u.str > 0)).map(e => e.fx);
+        if (cl.length) { st.cutLock = S.turn; V3.cut(cl); clearTimeout(cutT); cutT = setTimeout(cutDone, 8000 + cl.length * 6500); } }
+      V3.reveal();
+    } else if (st.view !== 'result' && V3.reveal) V3.reveal();
+    cutBar();
     if (V3.setTime) V3.setTime(skinNow() === 'tac' ? 0.5 : Math.max(0, Math.min(1, (Math.min(S.turn, G.TURNS) - 1) / (G.TURNS - 1))));
     sayOrders(); sayReinf();
     { let fc = null;       // 選中的單位：把它本身、目的地、攻擊目標交給立體畫面特別標出來
@@ -579,6 +592,12 @@ function engRoute(u, id) {
 function bridgeBox() {
   const S = st.S, o = ord(), engs = blueEngs();
   let s = '<div class="sec">炸橋</div><div class="box brg">';
+  s += '<details class="bhow"' + (st.bhowOff ? '' : ' open') + '><summary>💡 炸橋要怎麼做？（三個步驟）</summary><ol>'
+    + '<li><b>工兵到位：</b>工兵連走到橋頭 2 格內（要和橋頭同一岸）。</li>'
+    + '<li><b>裝炸藥：</b>按藍色按鈕，工兵連花一整個回合裝好。</li>'
+    + '<li><b>引爆：</b>之後任何一回合都能按「引爆」，那回合一開始橋就斷。</li></ol>'
+    + '<div class="bq"><b>工兵離開了還能炸嗎？</b>可以。炸藥裝好就一直有效，工兵連不必守在橋頭。</div>'
+    + '<div class="bq"><b>什麼時候炸不了？</b>紅軍站上橋的任何一端，就來不及了。</div></details>';
   for (const id of ['tamkang', 'guandu']) {
     const L = S.links[id], nm = LINKS[id].name, blown = L.state === 'blown', near = engs.find(u => inPrimeRange(u.k, id)), eng = near || engs[0];
     const xo = eng && o.units[eng.id], priming = engs.find(u => o.units[u.id] && o.units[u.id].type === 'prime' && o.units[u.id].link === id), det = o.detonate.includes(id);
@@ -590,16 +609,16 @@ function bridgeBox() {
     else if (step === 3) {
       if (redOnEnd(id)) s += '<div class="bwarn">紅軍已經占住橋頭，現在炸不了。要先把橋頭的紅軍打退。</div>';
       else if (det) s += '<div class="bnow">✔ 已決定：這回合一開始就引爆。</div>' + btn('det', id, '取消引爆', 'sm');
-      else s += btn('det', id, '💥 引爆' + nm + '<small>回合一開始就炸；紅軍 +' + G.VP_BLOW + ' 分，橋永久不能通行。送出命令前會再跟你確認一次</small>', 'det');
+      else s += '<div class="dim">炸藥已經裝好，工兵連可以離開。想炸的那一回合再按下面的按鈕；不按就一直留著。</div>' + btn('det', id, '👉 按這裡：💥 引爆' + nm + '<small>這回合一開始就炸；紅軍 +' + G.VP_BLOW + ' 分，橋永久不能通行。送出命令前會再跟你確認一次</small>', 'det');
     } else if (!engs.length) s += '<div class="bwarn">工兵連已經失去戰力，沒辦法再裝炸藥。</div>';
     else if (step === 2) {
-      if (priming) s += '<div class="bnow">✔ ' + esc(priming.label) + '這回合裝炸藥，下一回合起就能引爆。</div>' + btn('hold1', priming.id, '取消', 'sm');
-      else s += btn('engx', near.id + '|prime:' + id, '第 2 步：叫' + esc(near.label) + '裝炸藥<small>要花一整個回合，這回合工兵不能做別的事；下一回合起才能引爆</small>', 'go');
+      if (priming) s += '<div class="bnow">✔ 已下令：' + esc(priming.label) + '這回合裝炸藥。送出命令、這回合結算完，下一回合起就能引爆。</div>' + btn('hold1', priming.id, '取消', 'sm');
+      else s += '<div class="dim">' + esc(near.label) + '已經在橋頭附近（' + G.hexName(near.k) + '），可以開始裝炸藥了。</div>' + btn('engx', near.id + '|prime:' + id, '👉 按這裡：叫' + esc(near.label) + '裝炸藥<small>要花一整個回合，這回合工兵不能做別的事；下一回合起才能引爆</small>', 'go');
     } else {
       const r = engRoute(eng, id), going = xo && (xo.type === 'move' || xo.type === 'road') && r && xo.path[xo.path.length - 1] === r.k;
       s += '<div class="dim">工兵連現在在' + G.hexName(eng.k) + '，離這座橋太遠。要走到橋頭 2 格內（而且跟橋頭同一岸）才能裝炸藥。</div>';
       if (going) s += '<div class="bnow">✔ ' + esc(eng.label) + '這回合前往' + G.hexName(r.k) + (r.ok ? '，到了之後下一回合就能裝炸藥。' : '，還要再走一回合才到得了。') + '</div>' + btn('hold1', eng.id, '取消', 'sm');
-      else if (r) s += btn('enggo', eng.id + '|' + id, '第 1 步：派' + esc(eng.label) + '過去<small>' + (r.ok ? '這回合走得到' + G.hexName(r.k) + '，下一回合就能裝炸藥' : '這回合先走到' + G.hexName(r.k) + '，下一回合再繼續') + '</small>', 'go');
+      else if (r) s += btn('enggo', eng.id + '|' + id, '👉 按這裡：派' + esc(eng.label) + '過去<small>' + (r.ok ? '這回合走得到' + G.hexName(r.k) + '，下一回合就能裝炸藥' : '這回合先走到' + G.hexName(r.k) + '，下一回合再繼續') + '</small>', 'go');
       else s += '<div class="bwarn">工兵連這回合走不過去（路被擋住或被壓制）。</div>';
     }
     s += '</div>'; }
@@ -703,11 +722,10 @@ const RFTXT = {
   heli: ['機降', '搭運輸直升機直接飛到淡水這一側落地，不用走被堵住的橋和路。好處是快；代價是只帶得了輕裝備，碰上戰車會吃虧。'] };
 function reinfBox() {
   const es = st.events.filter(e => e.k === 'reinf' && e.fx && RFTXT[e.fx.how]); if (!es.length) return '';
-  let s = '<div class="box rf"><b>★ 藍軍增援登場</b><div class="dim">下面這幾支部隊在這回合結束時抵達，下一回合開始可以下令。</div>';
+  let s = '<div class="box rf"><b>★ 藍軍增援登場</b><div class="dim">下面這幾支部隊在這回合結束時抵達。按「下一回合」後會先播一段登場動畫，播完就可以對它們下令。</div>';
   es.forEach((e, i) => { const T = TYPES[(st.S.units.find(u => u.id === e.fx.id) || {}).type] || {}, x = RFTXT[e.fx.how];
     s += '<div class="rfi" data-a="hi" data-arg="' + st.events.indexOf(e) + '"><span class="rfk">' + (T.ch || '援') + '</span><div><b>' + esc(e.fx.label) + '</b>　' + x[0] + '<div class="rfw">位置：' + G.hexName(e.hexes[0]) + '　戰力 ' + (T.atk || 3) + '、兵力 ' + (T.str || 3) + '</div><div class="dim">' + x[1] + '</div></div></div>'; });
   s += '<div class="dim"><b>怎麼用：</b>這幾個營人不多，正面硬碰重裝營會吃虧。拿來從背後牽制、搶回沒人守的要點，逼紅軍分兵回頭，最划算。</div>';
-  if (st.v3d && V3 && V3.cut) s += btn('recut', null, '▶ 再看一次登場動畫', 'sm');
   return s + '</div>';
 }
 function resultPanel() {
@@ -800,6 +818,7 @@ function helpHtml() {
     + '<li>雙方下完命令後同時結算：引爆 → 火力 → 移動 → 交戰（含後撤與前進）→ 工兵作業。</li></ul></div>'
     + (window.MODEL_CREDITS ? '<div class="box help"><b>立體模型出處</b><div class="dim">' + window.MODEL_CREDITS.map(c => '「' + c[0] + '」，作者 ' + c[1] + '（' + c[2] + '）').join('；') + '。取自 Sketchfab，已縮減並改色。</div></div>' : '');
 }
+document.addEventListener('toggle', e => { const t = e.target; if (t && t.classList && t.classList.contains('bhow')) st.bhowOff = !t.open; }, true);       // 炸橋說明收合與否：重畫面板時要記得
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-a]'); if (b && !b.disabled) { act(b.dataset.a, b.dataset.arg); return; }
   const u = e.target.closest('.u'); if (u) { onHex(u.dataset.k, u.dataset.u); return; }
