@@ -58,6 +58,7 @@ function makeGame(MAP) {
   };
   const BLUE_REINF = [[2, 'mech', '機步二營'], [2, 'arm', '戰車二營'], [3, 'mar', '66旅陸戰一營', '3,11', 'march'], [3, 'mar', '99旅陸戰一營', '0,8', 'landing'], [3, 'sof', '特戰營', '7,0', 'heli'], [4, 'arm', '戰車三營', '9,10', 'rear'],
     [5, 'res', '後備一營', '10,10', 'mobil'], [5, 'res', '後備二營', '11,12', 'mobil'], [6, 'res', '後備三營', '12,7', 'mobil']];
+  const FORD_COST = 2;       // 兩棲裝甲營一道命令「先走到河邊再渡河」：渡河算 2 點移動力
   const ART_FIRE = 1, RED_AMPH = [3, 4];       // 砲兵營還在時，藍軍每回合多幾次遠程火力；紅軍兩棲裝甲營在哪幾回合結束時上岸
   const SIDE = { red: '紅軍', blue: '藍軍' };
   const other = s => s === 'red' ? 'blue' : 'red';
@@ -84,7 +85,7 @@ function makeGame(MAP) {
     const links = {}; Object.keys(LINKS).forEach(id => { links[id] = { state: 'open', primed: false }; });
     const control = {}; OBJ.forEach(o => { control[o.k] = 'blue'; });
     const ft = opt.fireTurn || FIRE_TURN, sup = opt.sup || { red: { fire: ft.red, air: 2 }, blue: { fire: ft.blue, air: 1, arty: opt.art !== 0 ? (opt.artFire === undefined ? ART_FIRE : opt.artFire) : 0 } };       // 遠程火力每回合都有，空中支援整場有限
-    return { artFire: opt.artFire === undefined ? ART_FIRE : opt.artFire, amph: opt.amph === undefined ? RED_AMPH.slice() : (opt.amph || []), fireTurn: ft, reinfMax: opt.reinfMax || 0, flee: opt.flee || FLEE, spread: opt.spread === undefined ? SPREAD : !!opt.spread, meet: opt.meet === undefined ? MEET : !!opt.meet, redFast: opt.redFast || RED_FAST, redMp: opt.redMp === undefined ? RED_MP : +opt.redMp, redRoad: opt.redRoad === undefined ? RED_ROAD : +opt.redRoad, vp: 0, vpGoal: opt.vpGoal || VP_GOAL, vpHist: [], turn: 1, over: null, exited: 0, rf: opt.rf || 1, portTurns: opt.portTurns || PORT_TURNS, contest: opt.contest === undefined ? 0 : +opt.contest, blueReinf: opt.blueReinf === undefined ? BLUE_REINF.map(x => x.slice()) : (typeof opt.blueReinf === 'number' ? (opt.blueReinf ? [[opt.blueReinf, 'mech', '機步二營'], [opt.blueReinf, 'arm', '戰車二營']] : []) : opt.blueReinf), units: U, links, control, sup: JSON.parse(JSON.stringify(sup)), portHeld: 0, reinf: 0, seed: (seed >>> 0) || 1,
+    return { artFire: opt.artFire === undefined ? ART_FIRE : opt.artFire, amph: opt.amph === undefined ? RED_AMPH.slice() : (opt.amph || []), fireTurn: ft, reinfMax: opt.reinfMax || 0, flee: opt.flee || FLEE, fordMove: opt.fordMove !== false, spread: opt.spread === undefined ? SPREAD : !!opt.spread, meet: opt.meet === undefined ? MEET : !!opt.meet, redFast: opt.redFast || RED_FAST, redMp: opt.redMp === undefined ? RED_MP : +opt.redMp, redRoad: opt.redRoad === undefined ? RED_ROAD : +opt.redRoad, vp: 0, vpGoal: opt.vpGoal || VP_GOAL, vpHist: [], turn: 1, over: null, exited: 0, rf: opt.rf || 1, portTurns: opt.portTurns || PORT_TURNS, contest: opt.contest === undefined ? 0 : +opt.contest, blueReinf: opt.blueReinf === undefined ? BLUE_REINF.map(x => x.slice()) : (typeof opt.blueReinf === 'number' ? (opt.blueReinf ? [[opt.blueReinf, 'mech', '機步二營'], [opt.blueReinf, 'arm', '戰車二營']] : []) : opt.blueReinf), units: U, links, control, sup: JSON.parse(JSON.stringify(sup)), portHeld: 0, reinf: 0, seed: (seed >>> 0) || 1,
       stats: { loss: { red: 0, blue: 0 }, blown: [], objTurn: {}, hist: [], counter: 0, wasted: { red: 0, blue: 0 }, hitExposed: { red: 0, blue: 0 } }, ai: {} };
   }
   function rnd(S) { let t = (S.seed += 0x6D2B79F5) >>> 0; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }
@@ -181,12 +182,20 @@ function makeGame(MAP) {
         }
       }
     }
-    o.ford = canFord(S, u);
+    o.ford = canFord(S, u); const fordHere = o.ford.map(f => f.to);
     // 攻擊：緊鄰的對手可以直接打；隔一段距離的對手，可以「先利用地形靠上去，到了旁邊就打」，一道命令完成
-    steps(S, u.k, 'normal').map(s => s.to).concat(TYPES[u.type].ford || TYPES[u.type].amph ? o.ford.map(f => f.to) : []).filter(enemyAt).forEach(t => { o.atkAll[t] = [[]]; });
+    steps(S, u.k, 'normal').map(s => s.to).concat(TYPES[u.type].ford || TYPES[u.type].amph ? fordHere : []).filter(enemyAt).forEach(t => { o.atkAll[t] = [[]]; });
     Object.keys(o.normal).sort((a, b) => (room(S, a, u.side) ? 0 : 1) - (room(S, b, u.side) ? 0 : 1) || o.normal[a].length - o.normal[b].length || (cover(b) ? 1 : 0) - (cover(a) ? 1 : 0))
       .forEach(k => steps(S, k, 'normal').forEach(s => { if (enemyAt(s.to)) (o.atkAll[s.to] = o.atkAll[s.to] || []).push(o.normal[k]); }));
-    o.attack = Object.keys(o.atkAll); o.attack.forEach(t => { o.atkPath[t] = o.atkAll[t][0]; });       // atkAll：所有可以靠上去的走法（最好的排最前面）
+    o.attack = Object.keys(o.atkAll); o.attack.forEach(t => { o.atkPath[t] = o.atkAll[t][0]; });
+    // （本來就走得到的格子、或繞一圈又回到同一岸的格子，不算渡河目標）
+    // 兩棲裝甲營：不在河邊也可以一道命令「先走到河邊，再渡河」。渡河算 FORD_COST 點移動力；走到河邊時如果已經接敵就得停下，不能接著渡；被壓制時不能渡
+    if (TYPES[u.type].amph && !u.suppressed && S.fordMove !== false) {
+      const via = {};
+      for (const k of Object.keys(o.normal)) { if (!AMPH[k] || best[k] + FORD_COST > T.mp || contact(S, k, u.side)) continue;
+        for (const to of AMPH[k]) { if (fordHere.includes(to) || enemyAt(to) || o.normal[to] || H[to].bank === H[u.k].bank) continue; const c = best[k] * 10 + dist(k, to); if (!via[to] || c < via[to].c) via[to] = { c, from: k }; } }
+      Object.keys(via).forEach(to => o.ford.push({ link: 'amph:' + to, to, from: via[to].from, path: o.normal[via[to].from] }));
+    }       // atkAll：所有可以靠上去的走法（最好的排最前面）
     if (TYPES[u.type].eng) {
       for (const l of engLinks(u)) {
         const L = S.links[l.id];
@@ -254,7 +263,7 @@ function makeGame(MAP) {
     const log = (k, text, hexes, card, fx) => ev.push({ k, text, hexes: hexes || [], card: card || null, fx: fx || null });
     // 沒走到指定位置就停下的部隊：另外標記（halt），結算畫面會用亮黃框標出來，並說明原因。why：met 半路遇敵、zoc 接敵、block 被擋、full 站滿、late 來不及
     const halt = (why, text, hexes, card) => { log('stop', text, hexes, card); ev[ev.length - 1].halt = why; };
-    const goal = m => m.atk ? '預定的攻擊發起位置' : hexName(m.path[m.path.length - 1]);
+    const goal = m => m.atk ? '預定的攻擊發起位置' : hexName(m.fordTo || m.path[m.path.length - 1]);
     const byId = id => S.units.find(u => u.id === id && u.str > 0);
     const roll = (atk, mod) => { const x = atk * mod / 3, b = Math.floor(x); return b + (rnd(S) < x - b ? 1 : 0); };
     const hurt = (u, d) => { d = Math.min(d, u.str); u.str -= d; S.stats.loss[u.side] += d; return d; };
@@ -301,10 +310,12 @@ function makeGame(MAP) {
       if ((o.type === 'move' || o.type === 'road') && !u.off && Array.isArray(o.path) && o.path.length)
         movers.push({ u, path: o.path.slice(0, o.type === 'road' ? roadOf(S, u) : mpOf(S, u)), i: 0, mode: o.type === 'road' ? 'road' : 'normal', mp: mpOf(S, u), rc: roadOf(S, u), done: false });
       if (o.type === 'attack' && !u.off && Array.isArray(o.path) && o.path.length) movers.push({ u, path: o.path.slice(0, mpOf(S, u)), i: 0, mode: 'normal', mp: mpOf(S, u), rc: 0, done: false, atk: true });
-      if (o.type === 'ford' && !u.off) { const f = canFord(S, u).find(x => x.link === o.link); if (f) movers.push({ u, path: [f.to], i: 0, mode: 'ford', mp: 2, done: false }); }
+      if (o.type === 'ford' && !u.off && Array.isArray(o.path) && o.path.length && TYPES[u.type].amph && String(o.link).startsWith('amph:') && S.fordMove !== false)       // 先走到河邊，再渡河
+        movers.push({ u, path: o.path.slice(0, mpOf(S, u)), i: 0, mode: 'normal', mp: mpOf(S, u), rc: 0, done: false, fordTo: String(o.link).slice(5), walk: o.path.length });
+      else if (o.type === 'ford' && !u.off) { const f = canFord(S, u).find(x => x.link === o.link); if (f) movers.push({ u, path: [f.to], i: 0, mode: 'ford', mp: 2, done: false }); }
     }
     movers.sort((a, b) => a.path.length - b.path.length || (a.u.side === 'blue' ? -1 : 1));
-    const ROUNDS = Math.max(6, ...movers.map(m => m.path.length));       // 一輪走一格：走得最遠的單位要幾格，就跑幾輪
+    const ROUNDS = Math.max(6, ...movers.map(m => m.path.length + (m.fordTo ? 1 : 0)));       // 一輪走一格：走得最遠的單位要幾格，就跑幾輪
     for (let round = 0; round < ROUNDS; round++) {
       const moved = new Set(); let prog = true;
       while (prog) {
@@ -330,11 +341,16 @@ function makeGame(MAP) {
           }
           const occ = unitsAt(S, nx);
           if (occ.length && occ[0].side !== u.side) { m.done = true; halt('met', uname(u) + '原本要前往' + goal(m) + '，半路被' + uname(occ[0]) + '擋住去路，停在' + hexName(u.k) + '。', [u.k], 'zoc'); continue; }
-          if (occ.length >= STACK && (m.i >= m.path.length - 1 || m.mode === 'ford')) { if (m.mode === 'normal') m.mp += enterCost(nx); if (m.mode === 'road') m.rc += roadCost(nx); m.full = nx; continue; }       // 終點站滿就等；只是路過則可以穿過去
+          if (occ.length >= STACK && ((m.i >= m.path.length - 1 && !(m.fordTo && m.mode === 'normal')) || m.mode === 'ford')) { if (m.mode === 'normal') m.mp += enterCost(nx); if (m.mode === 'road') m.rc += roadCost(nx); m.full = nx; continue; }       // 終點站滿就等；只是路過則可以穿過去
           (m.hist = m.hist || [u.k]).push(nx); u.k = nx; m.i++; u.moved = true; moved.add(m); prog = true;
           if (m.mode === 'road') u.nx = '走大路';
           if (m.mode !== 'ford' && m.i < m.path.length && contact(S, nx, u.side)) { m.done = true; m.met = true; }
-          if (m.mode === 'ford') { u.nx = '正在渡河'; log('ford', uname(u) + '渡河到' + hexName(nx) + '。', [nx], 'ford'); m.done = true; }
+          if (m.mode === 'ford') { u.nx = '正在渡河'; log('ford', uname(u) + (m.fordTo ? '從' + hexName(m.hist[m.hist.length - 2]) + '下水，' : '') + '渡河到' + hexName(nx) + '。', [nx], 'ford'); m.done = true; }
+          else if (m.fordTo && m.i === m.walk && m.i === m.path.length) {       // 走到河邊了：還有移動力、沒接敵、對岸不是敵軍，下一步就下水
+            if (contact(S, nx, u.side)) { m.done = true; halt('zoc', uname(u) + '走到' + hexName(nx) + '時遭遇敵方部隊（接敵），必須停下，沒有渡河到' + hexName(m.fordTo) + '。', [nx], 'zoc'); }
+            else if (m.mp < FORD_COST || !(AMPH[nx] || []).includes(m.fordTo)) m.done = true;
+            else { m.path.push(m.fordTo); m.mode = 'ford'; }
+          }
         }
       }
     }
@@ -511,7 +527,7 @@ function makeGame(MAP) {
     return ev;
   }
 
-  return { mpOf, roadOf, FLEE, ART_FIRE, RED_AMPH, AMPH, AMPH_NEAR, fordEnd, fordName, BLUE_REINF, oddsDist, CRT, FIRE_TURN, FIRE_DMG, AIR_DMG, VP_GOAL, VP_SITE, VP_EXIT, VP_BLOW, VP_KILL, DROP_MAX, dropZone, MAP, H, K, P, LINKS, SITE, OBJ, TYPES, SIDE, EXITS, EXIT_NEED, roadCost, urban, PORT_TURNS, STACK, TURNS, RANGE, ADR, unitsAt, room, other, nbrs, dist, land, cover, steps, options, canFord, enterCost,
+  return { mpOf, roadOf, FLEE, ART_FIRE, RED_AMPH, AMPH, AMPH_NEAR, FORD_COST, fordEnd, fordName, BLUE_REINF, oddsDist, CRT, FIRE_TURN, FIRE_DMG, AIR_DMG, VP_GOAL, VP_SITE, VP_EXIT, VP_BLOW, VP_KILL, DROP_MAX, dropZone, MAP, H, K, P, LINKS, SITE, OBJ, TYPES, SIDE, EXITS, EXIT_NEED, roadCost, urban, PORT_TURNS, STACK, TURNS, RANGE, ADR, unitsAt, room, other, nbrs, dist, land, cover, steps, options, canFord, enterCost,
     newState, resolve, emptyOrders, estimate, strength, adjVia, CRT, alive, unitAt, score, engLinks, contact, anchors, inAD, inFireRange, farFromBase, hexName, uname, linkBetween, rnd };
 }
 root.makeGame = makeGame;

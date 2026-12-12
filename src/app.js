@@ -25,7 +25,7 @@ const CARDS = {
   march: ['駐地出動', '66 旅陸戰一營從林口的駐地出動。林口在紅軍灘頭的南邊，中間隔著山地，趕到灘頭要好幾回合。它不一定要趕去決戰：光是出現在紅軍後方，紅軍就得分兵提防。', ''],
   landing: ['逆登陸', '99 旅陸戰一營從別的防區跨區增援，在紅軍灘頭的南邊上岸。攻方把兵力往前推的時候，後方的灘頭和港口就空了；守方從海上繞到後面，逼攻方回頭。兵力不多，但位置要命。', ''],
   heli: ['機降', '特戰營搭直升機，直接落在淡海新市鎮，不用走被堵住的橋和路。空中機動的好處是快、能跳過地面的阻礙；代價是只帶得了輕裝備，碰上裝甲部隊會吃虧。', ''],
-  amph: ['兩棲裝甲', '紅軍的兩棲裝甲營在第 3、4 回合各上岸一個。它的火力不強（攻擊力 2、兵力 2），但車子會浮水：不靠橋、也不靠渡河點，河岸任何地方都能直接開過去。藍軍就算把橋炸了，也擋不住它；整條河岸都得有人看著。', ''],
+  amph: ['兩棲裝甲', '紅軍的兩棲裝甲營在第 3、4 回合各上岸一個。它的火力不強（攻擊力 2、兵力 2），但車子會浮水：不靠橋、也不靠渡河點，淡水河邊任何地方都能直接開過去，而且一道命令就能「先走到河邊、再游到對岸」（渡河算 2 點移動力）。藍軍就算把橋炸了，也擋不住它；整條河岸都得有人看著。', ''],
   arty: ['砲兵', '藍軍的砲兵營在林口市區東側、緊鄰市區的台地樹林裡，開局就在。只要它還在，藍軍每回合除了一次海馬士多管火箭（HIMARS），還可以多一次「砲兵營射擊」，兩種在「支援」裡是分開的按鈕，威力一樣。但砲兵一開火位置就曝光，對方的遠程火力和空中支援都打得到它；它只有 2 點兵力，很容易被打掉。對紅軍來說，先打掉砲兵通常是最划算的事。', ''],
   reservist: ['臨時動員', '後備營是戰事開打後才臨時召集起來的部隊：人剛到齊、裝備和訓練都不足，所以兵力只有 1 點、攻擊力 1。它擋不住正規部隊的進攻，能做的只是占住一個位置、多拖一點時間。動員需要時間，所以它們第 5、6 回合才出現。', ''],
   reserve: ['增援到了', '藍軍後方的預備隊在第 2 回合抵達關渡大橋東端一帶。守方的任務不是一開始就打贏，而是撐到預備隊趕到，再回頭反擊或牽制。', '畢德爾《軍事力量》第三章：縱深與預備隊'],
@@ -196,7 +196,7 @@ function onHex(k, uid, ex) {
     { const pa = plannedAt(k, sel.id); if ((op.normal[k] || op.road[k]) && pa.length) toast(sel.label + '會前往' + G.hexName(k) + '，和' + pa.map(u => u.label).join('、') + '會合。'); }
     if (op.normal[k]) { o.units[sel.id] = { type: 'move', path: op.normal[k] }; st.sel = null; render(); return; }
     if (op.road[k]) { o.units[sel.id] = { type: 'road', path: op.road[k] }; st.sel = null; render(); return; }
-    if (f) { o.units[sel.id] = { type: 'ford', link: f.link }; st.sel = null; render(); return; }
+    if (f) { if (fullMsg(k, sel.id)) return; o.units[sel.id] = f.path ? { type: 'ford', link: f.link, path: f.path } : { type: 'ford', link: f.link }; st.sel = null; render(); return; }
   }
   if (mine.length) {
     if (tokenClick) st.sel = uid; else { const i = mine.findIndex(u => u.id === st.sel); st.sel = mine[(i + 1) % mine.length].id; }
@@ -256,7 +256,7 @@ function act(a, arg) {
   else if (a === 'atk') { setAttack(S.units.find(x => x.id === st.sel), arg); st.sel = null; }
   else if (a === 'join') { const u = S.units.find(x => x.id === st.sel), op = G.options(S, u); if (fullMsg(arg, u.id)) return; if (op.normal[arg]) o.units[u.id] = { type: 'move', path: op.normal[arg] }; else if (op.road[arg]) o.units[u.id] = { type: 'road', path: op.road[arg] }; st.sel = null; }
   else if (a === 'adv') { const x = o.units[arg]; if (x && x.type === 'attack') x.hold = !x.hold; }
-  else if (a === 'fordgo') { o.units[st.sel] = { type: 'ford', link: arg }; st.sel = null; }
+  else if (a === 'fordgo') { const su = st.S.units.find(x => x.id === st.sel), f = su && G.options(st.S, su).ford.find(x => x.link === arg); o.units[st.sel] = f && f.path ? { type: 'ford', link: arg, path: f.path } : { type: 'ford', link: arg }; st.sel = null; }
   else if (a === 'engx') { const [uid, rest] = arg.split('|'), [t, link] = rest.split(':'); st.sel = uid; st.pend = null; o.units[uid] = { type: t, link }; }
   else if (a === 'eng') { const [t, link] = arg.split(':'); o.units[st.sel] = { type: t, link }; }
   else if (a === 'land') { st.pend = { kind: 'land', id: st.sel }; }
@@ -346,7 +346,7 @@ function orderMarks(O, side, S, fromPos) {
     let a = '';
     if ((o.type === 'move' || o.type === 'road') && from) a = arrow([ctr(from)].concat(o.path.map(ctr)), o.type === 'road' ? 'road' : 'move', col, off);
     if (o.type === 'attack' && from) { const p = (o.path || []).map(ctr), end = o.path && o.path.length ? o.path[o.path.length - 1] : from; if (p.length) a += arrow([ctr(from)].concat(p), 'move', col, off); a += arrow([ctr(end), ctr(o.target)], 'atk', col, off); }
-    if (o.type === 'ford' && from && G.fordEnd(o.link, from)) a = arrow([ctr(from), ctr(G.fordEnd(o.link, from))], 'ford', col, off);
+    if (o.type === 'ford' && from && G.fordEnd(o.link, from)) { const p = o.path && o.path.length ? o.path : null, bank = p ? p[p.length - 1] : from; a = (p ? arrow([ctr(from)].concat(p.map(ctr)), 'move', col, off) : '') + arrow([ctr(bank), ctr(G.fordEnd(o.link, from))], 'ford', col, off); }
     if (o.type === 'land') { const [x, y] = ctr(o.target); a = arrow([[x - 70, y - 120], [x, y]], 'ford', col) + '<text class="tag" x="' + (x - 70) + '" y="' + (y - 126) + '">空降</text>'; }
     if (['block', 'clear', 'prime'].includes(o.type) && from) { const [x, y] = ctr(from); a = '<text class="tag" x="' + x + '" y="' + (y + 46) + '">' + { block: '設阻絕', clear: '撤阻絕', prime: '備爆破' }[o.type] + '</text>'; }
     if (on) top += '<g class="rt on">' + a + '</g>';       // 選中的單位：路線加粗、畫在最上層
@@ -536,7 +536,7 @@ function mission(S, u, o) {
   if (o.type === 'attack') return '攻擊 ' + G.hexName(o.target) + '的' + foes(S, u, o.target) + (o.hold ? '（打完不前進）' : '');
   if (o.type === 'move') return '前往 ' + G.hexName(end);
   if (o.type === 'road') return '前往 ' + G.hexName(end) + '（走大路）';
-  if (o.type === 'ford') return '強渡到 ' + G.hexName(G.fordEnd(o.link, u.k));
+  if (o.type === 'ford') return (o.path && o.path.length ? '經' + G.hexName(o.path[o.path.length - 1]) + '渡河到 ' : '強渡到 ') + G.hexName(G.fordEnd(o.link, u.k));
   if (o.type === 'land') return '空降 ' + G.hexName(o.target);
   return ({ block: '設阻絕：', clear: '撤阻絕：', prime: '準備爆破：' })[o.type] + LINKS[o.link].name;
 }
@@ -545,7 +545,7 @@ function orderText(S, u, o) {
   if (o.type === 'move') return '移動到' + G.hexName(o.path[o.path.length - 1]);
   if (o.type === 'road') return '走大路趕到' + G.hexName(o.path[o.path.length - 1]);
   if (o.type === 'attack') return (o.path && o.path.length ? '先推進到' + G.hexName(o.path[o.path.length - 1]) + '，再' : '') + '攻擊' + G.hexName(o.target) + '的' + foes(S, u, o.target) + '（' + (o.hold ? '打完留在原地' : '打贏就前進占領') + '）';
-  if (o.type === 'ford') return '從' + G.fordName(o.link) + '渡河';
+  if (o.type === 'ford') return o.path && o.path.length ? '先走到' + G.hexName(o.path[o.path.length - 1]) + '，再渡河到' + G.hexName(G.fordEnd(o.link, u.k)) : '從' + G.fordName(o.link) + '渡河';
   if (o.type === 'land') return '空降到' + G.hexName(o.target);
   return { block: '設置阻絕：', clear: '撤除阻絕：', prime: '準備爆破：' }[o.type] + LINKS[o.link].name;
 }
@@ -669,9 +669,12 @@ function planPanel() {
     if (!sel.off) {
       { const hx = MAP.hexes.find(h => G.K(h.c, h.r) === sel.k), far = Math.max(0, ...Object.values(op.road).map(p => p.length)), N = [];
         if (T.art) N.push('要它開火，按下面「支援」裡的「砲兵營射擊」。');
-        if (T.amph) { const blk = op.ford.filter(f => op.attack.includes(f.to)).length;
-          if (!op.ford.length) N.push('<b>兩棲裝甲營：它現在不在河邊，這回合不能渡河。</b>先把它移動到淡水河邊的格子（例如八里、淡江大橋南端、關渡大橋西端），下一回合就能直接渡河，不用靠橋或渡河點。面海的格子（台北港、灘頭）不算河邊。');
-          else N.push('<b>兩棲裝甲營：它現在在河邊，可以直接渡河。</b>按下面的「渡河 →」，或直接點對岸亮藍色的格子。渡河要花一整個回合，上岸後這回合不能再走。' + (blk ? (blk === op.ford.length ? '<br><b class="warn">對岸能上岸的格子現在都有藍軍</b>，不能直接開過去，只能隔河攻擊（攻擊力減半）；或換一段河岸再渡。' : '<br>對岸有藍軍的那幾格不能直接上岸，只能隔河攻擊（攻擊力減半）。') : '')); }
+        if (T.amph) { const go = op.ford.filter(f => !op.attack.includes(f.to)), blk = op.ford.length - go.length, here = go.some(f => !f.path);
+          const rule = '渡河算 2 點移動力，上岸後這回合不能再走；對岸有藍軍的格子不能上岸；走到河邊時如果已經遭遇藍軍（接敵）就得停下，渡不過去。';
+          if (go.length) N.push('<b>兩棲裝甲營：這回合可以渡河。</b>按下面的「渡河 →」，或直接點對岸亮藍色的格子' + (here ? '。' : '——它現在不在河邊也沒關係，一道命令會先走到河邊、再游到對岸。') + '不用靠橋或渡河點。<br>' + rule + (blk ? '<br>對岸有藍軍的那幾格只能隔河攻擊（攻擊力減半）。' : ''));
+          else if (sel.suppressed) N.push('<b>兩棲裝甲營：這回合被火力壓制，不能渡河。</b>');
+          else if (blk) N.push('<b>兩棲裝甲營：<span class="warn">對岸能上岸的格子現在都有藍軍</span>，不能直接開過去。</b>只能隔河攻擊（攻擊力減半），或沿著河岸換一段再渡。');
+          else N.push('<b>兩棲裝甲營：這回合還渡不了河。</b>離河邊太遠，或河邊那一格已經貼著藍軍。先往淡水河邊靠（例如八里、淡江大橋南端、關渡大橋西端），下一回合再渡。面海的格子（台北港、灘頭）不算河邊。<br>' + rule); }
         if (sel.suppressed) N.push('<b class="warn">被火力壓制</b>：這回合最多走一格，攻防減半。');
         if (hx && !hx.road) N.push('它現在不在道路上：要先走到旁邊的道路格「上路」（這一步算兩格），再沿路前進。');
         N.push('走大路這回合最遠 ' + far + ' 格（滿額 ' + G.roadOf(S, sel) + ' 格）。途中遭遇敵方部隊（接敵）就必須停下，所以前面有對方時走不遠；舊市區一格算兩格。');
@@ -682,7 +685,9 @@ function planPanel() {
       // 會合：這回合走得到、已經有一個自己人的格子
       Object.keys(Object.assign({}, op.road, op.normal)).filter(k => k !== sel.k && plannedAt(k, sel.id).length === 1).forEach(k => {
         s += btn('join', k, '會合 → ' + G.hexName(k) + '（和' + plannedAt(k, sel.id).map(e => e.label).join('、') + '同一格）' + (op.normal[k] ? '' : '<small>走大路</small>'), 'joinb'); });
-      op.ford.forEach(f => { if (!op.attack.includes(f.to)) s += btn('fordgo', f.link, '渡河 → ' + G.hexName(f.to), 'fordb'); });
+      { const fo = op.ford.filter(f => !op.attack.includes(f.to)), via = fo.filter(f => f.path).sort((a, b) => a.path.length - b.path.length);       // 直接渡河的全部列出；要先走一段的最多列 4 個（其餘直接點地圖上亮藍色的格子）
+        fo.filter(f => !f.path).concat(via.slice(0, 4)).forEach(f => { s += btn('fordgo', f.link, (f.path ? '先走到' + G.hexName(f.from) + '，再渡河 → ' : '渡河 → ') + G.hexName(f.to), 'fordb'); });
+        if (via.length > 4) s += '<div class="dim">對岸其他亮藍色的格子也可以直接點。</div>'; }
     }
     const cur = o.units[sel.id]; if (cur && cur.type === 'attack') s += '<div class="dim why">攻擊的對象是「那一格」，不是某一支部隊。雙方同時行動、先移動後交戰：對方如果同一回合撤走，這次攻擊會撲空，我軍前進占領那一格，不會追上去。</div>' + btn('adv', sel.id, cur.hold ? '目前：打完留在原地（按一下改成前進占領）' : '目前：打贏就前進占領（按一下改成留在原地）', 'ghost');
     s += '</div>';
