@@ -787,14 +787,14 @@ function menuHtml() {
     + '<div class="mrow">' + btn('start', 'pvb', '<b>一個人玩：我當藍軍</b><small>守方｜電腦當紅軍</small>', 'm blue') + btn('start', 'pvr', '<b>一個人玩：我當紅軍</b><small>攻方｜電腦當藍軍</small>', 'm red') + '</div>'
     + '<div class="mrow">' + btn('start', 'hot', '<b>兩組對抗（同一台裝置輪流）</b><small>藍軍先下令，再換紅軍，同時結算</small>', 'm') + btn('start', 'demo', '<b>看電腦示範一局</b><small>雙方都由電腦下令</small>', 'm') + '</div>'
     + '<div class="mrow">' + (window.FIREBASE_CONFIG || Q.get('be') === 'local' ? btn('h_open', null, '<b>連線對抗：老師開房間</b><small>紅藍兩組各用一台裝置，掃 QR 碼加入</small>', 'm host') : '<div class="dim">連線對抗（兩組各用一台裝置）要從正式網址開啟才能使用。</div>') + '</div>'
-    + '<div class="box hint first"><b>第一次玩？</b>直接選上面任何一種開始。第一回合畫面右邊會一步一步帶你下命令，不用先讀規則。' + btn('tut_set', null, '第一回合引導：' + (tutOn() ? '開' : '關'), 'sm') + '</div>'
+    + '<div class="box hint first"><b>第一次玩？</b>直接選上面任何一種開始。第一回合會有引導一步一步帶你下命令，不用先讀規則。' + btn('tut_set', null, '第一回合引導：' + (tutOn() ? '開' : '關'), 'sm') + '</div>'
     + '<details class="rules"><summary>想先看規則（三條規則、怎麼分勝負、為什麼是這裡）</summary><h3>三條規則</h3><ol><li><b>先壓制，再集中兵力突擊。</b>打同一格的部隊合併計算戰力比；被火力壓制的守軍戰力減半，2 比 1 以上就能把守軍逼退並占領。</li><li><b>兵力就是攻擊力。</b>單位損失多少兵力，攻擊力就等比例下降；殘破的部隊留在後面守據點，換完整的上去打。</li><li><b>地形是守方的朋友。</b>市區、舊市區、山地的守軍防禦加倍，裝甲攻進市區攻擊力減半；能繞就繞，不能繞就先壓制再打。</li></ol>'
     + '<h3>怎麼分勝負</h3><p>看<b>紅軍的戰果分數</b>。紅軍在 10 回合內累積到 ' + G.VP_GOAL + ' 分就獲勝；沒有達到，藍軍獲勝（分數越低，藍軍贏得越漂亮）。</p><ol><li><b>據點：</b>每回合結束時，紅軍控制台北港得 2 分、淡江大橋南端 1 分、淡江大橋北端 2 分、關渡大橋東端 2 分。</li><li><b>突破：</b>紅軍每有一個單位從「往台北」的出口離開，得 ' + G.VP_EXIT + ' 分。</li><li><b>炸橋的代價：</b>藍軍每炸一座橋，紅軍得 ' + G.VP_BLOW + ' 分。</li><li><b>殲滅：</b>每消滅對方一個單位，對自己有利 ' + G.VP_KILL + ' 分。</li></ol><p>所以紅軍光占著港口不動不會贏，藍軍光靠炸橋或放棄部隊也守不住。</p>'
     + '<h3>為什麼是這裡</h3><p>以前從河口南岸進台北，要穿過五股、新莊、三重的密集市區才到得了橋，一路被城鎮拖住。淡江大橋接通之後，拿下台北港的一方可以沿台61線直接過河，從淡水、關渡這條城鎮少得多的路往台北去。所以港口、台61線和淡江大橋，是這一局雙方都要搶的三樣東西；守方什麼時候設阻絕、什麼時候炸橋，是最難的決定。</p></details>'
     + '<p class="dim">這是為教學設計的假想情境，雙方是不具名的紅軍與藍軍。</p></div>';
 }
 function render() {
-  document.documentElement.style.fontSize = st.fs + 'px';
+  applyFs();
   const app = $('#app'); app.className = 'v-' + st.view + (st.view === 'host' && net.phase === 'lobby' ? ' v-lobbybig' : '');
   $('#menu').innerHTML = st.view === 'menu' ? menuHtml() : '';
   $('#pass').innerHTML = st.view === 'pass' ? '<div class="passbox"><h2>藍軍已經下完命令</h2><p>請把裝置交給紅軍。</p>' + btn('passok', null, '我是紅軍，開始下令', 'primary red') + '</div>' : '';
@@ -1461,6 +1461,10 @@ function verWarn(hv) {       // 老師的遊戲檔和同學開的版本不同：
   if (!el) { el = document.createElement('div'); el.id = 'verwarn'; document.body.appendChild(el); }
   el.textContent = '版本不一致：老師的遊戲是第 ' + hv + ' 版，你這邊是第 ' + window.BUILD + ' 版。請老師改用最新的遊戲檔，或重新整理這一頁。';
 }
+// 字級：手機（直拿窄螢幕或橫拿矮螢幕）自動縮成八成，玩家自己按「字＋／－」的設定照樣有效
+var SMALL = window.matchMedia ? window.matchMedia('(max-width:820px) and (orientation:portrait),(max-height:520px) and (orientation:landscape)') : null;
+function applyFs() { document.documentElement.style.fontSize = Math.round(st.fs * (SMALL && SMALL.matches ? 0.78 : 1)) + 'px'; }
+if (SMALL && SMALL.addEventListener) SMALL.addEventListener('change', applyFs);
 async function netInit() {
   net.be = await makeBackend();
   if (net.role === 'ref') {

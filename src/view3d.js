@@ -1862,12 +1862,12 @@ function make3D(el, MAP, cb) {
 
   // ---------- 鏡頭 ----------
   const camera = new T.PerspectiveCamera(36, 1, 0.1, 400);
-  const home = { az: 0.2, pol: 0.8, dist: 9.2, tx: W * 0.36, tz: D * 0.4 }, cam = Object.assign({}, home);       // 開場鏡頭拉近，對準灘頭、港口、淡江大橋這一帶
+  const home0 = { az: 0.2, pol: 0.8, dist: 9.2, tx: W * 0.36, tz: D * 0.4 }, home = () => { if (!el.clientWidth || !el.clientHeight) return Object.assign({}, home0); const a = el.clientWidth / el.clientHeight; return Object.assign({}, home0, a < 0.95 ? { dist: home0.dist * Math.min(1.5, 0.95 / a), tx: home0.tx - 0.4 } : {}); }, cam = home();       // 手機直拿畫面窄：開場鏡頭拉遠一點、往灘頭偏，左邊的紅軍才看得到       // 開場鏡頭拉近，對準灘頭、港口、淡江大橋這一帶
   let need = false, shadowDirty = true, camSeen = [null, null], lastT = null;
   let frameBad = 0;
   function frame() { try { frame0(); frameBad = 0; } catch (e) { need = false; oops('畫面', e); if (++frameBad === 5 && cb.onFail) setTimeout(() => cb.onFail('error'), 0); } }
   function frame0() {
-    need = false; for (const k of ['az', 'pol', 'dist', 'tx', 'tz']) if (!isFinite(cam[k])) { Object.assign(cam, home); break; }       // 鏡頭數值壞掉（不是數字）就回到預設視角，免得整個畫面再也轉不動
+    need = false; for (const k of ['az', 'pol', 'dist', 'tx', 'tz']) if (!isFinite(cam[k])) { Object.assign(cam, home()); break; }       // 鏡頭數值壞掉（不是數字）就回到預設視角，免得整個畫面再也轉不動
     renderer.shadowMap.needsUpdate = shadowDirty; shadowDirty = false; focusTick(); const idleT = performance.now() / 1000; waterU.t.value = idleT;
     for (const s of ships) { s.g.position.y = 0.006 + 0.0032 * s.k * Math.sin(idleT * 1.15 / s.k + s.ph); s.g.rotation.z = 0.02 * Math.sin(idleT * 0.85 / s.k + s.ph * 1.7); s.g.rotation.x = 0.011 * Math.sin(idleT * 0.6 + s.ph); }
     if (cb.onCam && (cam.tx !== camSeen[0] || cam.tz !== camSeen[1])) { camSeen = [cam.tx, cam.tz]; setTimeout(cb.onCam, 0); }       // 鏡頭移動了：通知小地圖更新準星
@@ -1901,7 +1901,8 @@ function make3D(el, MAP, cb) {
     renderer.render(scene, camera);
   }
   const render = () => { shadowDirty = true; if (!need) { need = true; requestAnimationFrame(frame); } };
-  function resize() { const w = el.clientWidth, h = el.clientHeight; if (!w || !h) return; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); render(); }
+  let camTouched = false;       // 玩家還沒動過鏡頭：畫面大小一變（開局、手機轉向）就重新套用開場鏡頭
+  function resize() { const w = el.clientWidth, h = el.clientHeight; if (!w || !h) return; if (!camTouched) Object.assign(cam, home()); renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); render(); }
   if (root.ResizeObserver) new ResizeObserver(resize).observe(el); root.addEventListener('resize', resize);
   // 貼圖：自然色地形 + 目前的格線、箭頭、標記
   const base = new Image(); let baseOk = false, ovImg = null, seq = 0;
@@ -1961,7 +1962,7 @@ function make3D(el, MAP, cb) {
   const dom = renderer.domElement, pts = new Map(); let moved = 0, pinch = 0, mid = null;
   const pan = (dx, dy) => { const k = cam.dist * 0.0016, rx = Math.cos(cam.az), rz = -Math.sin(cam.az), fx = -Math.sin(cam.az), fz = -Math.cos(cam.az); cam.tx += (-dx * rx + dy * fx) * k; cam.tz += (-dx * rz + dy * fz) * k; };
   dom.addEventListener('contextmenu', e => e.preventDefault());
-  dom.addEventListener('pointerdown', e => { if (e.isPrimary) pts.clear(); try { dom.setPointerCapture(e.pointerId); } catch (x) {} pts.set(e.pointerId, { x: e.clientX, y: e.clientY, b: e.button, sh: e.shiftKey }); if (pts.size === 1) moved = 0; pinch = 0; mid = null; });
+  dom.addEventListener('pointerdown', e => { camTouched = true; if (e.isPrimary) pts.clear(); try { dom.setPointerCapture(e.pointerId); } catch (x) {} pts.set(e.pointerId, { x: e.clientX, y: e.clientY, b: e.button, sh: e.shiftKey }); if (pts.size === 1) moved = 0; pinch = 0; mid = null; });
   dom.addEventListener('pointermove', e => {
     const p = pts.get(e.pointerId); if (!p) return; const dx = e.clientX - p.x, dy = e.clientY - p.y; p.x = e.clientX; p.y = e.clientY; moved += Math.abs(dx) + Math.abs(dy);
     if (cutNow) return;       // 增援登場的過場播放中：鏡頭由過場帶著走，拖曳和縮放先不理（要結束請按畫面上的「略過動畫」）
@@ -1973,7 +1974,7 @@ function make3D(el, MAP, cb) {
   dom.addEventListener('pointerup', up); dom.addEventListener('pointercancel', up); dom.addEventListener('lostpointercapture', e => { pts.delete(e.pointerId); }); root.addEventListener('blur', () => { pts.clear(); pinch = 0; mid = null; });
   // 繪圖環境被系統收回（顯示卡忙不過來、分頁被丟到背景太久）：先擋下預設行為，等它恢復再重畫；通知外面
   dom.addEventListener('webglcontextlost', e => { e.preventDefault(); if (cb.onFail) cb.onFail('lost'); }); dom.addEventListener('webglcontextrestored', () => { shadowDirty = true; render(); if (cb.onFail) cb.onFail('back'); });
-  dom.addEventListener('wheel', e => { e.preventDefault(); if (cutNow) return; cam.dist *= Math.exp(e.deltaY * 0.0012); render(); }, { passive: false });
+  dom.addEventListener('wheel', e => { e.preventDefault(); camTouched = true; if (cutNow) return; cam.dist *= Math.exp(e.deltaY * 0.0012); render(); }, { passive: false });
   const ray = new T.Raycaster();
   function pick(clientX, clientY) {
     const r = dom.getBoundingClientRect(); ray.setFromCamera(new T.Vector2((clientX - r.left) / r.width * 2 - 1, -((clientY - r.top) / r.height) * 2 + 1), camera);
@@ -1986,7 +1987,7 @@ function make3D(el, MAP, cb) {
   resize();
   function screenOf(k) { const [x, z] = hexXZ(k), v = new T.Vector3(x, heightAt(x, z), z).project(camera), r = renderer.domElement.getBoundingClientRect(); return [r.left + (v.x + 1) / 2 * r.width, r.top + (1 - v.y) / 2 * r.height]; }       // 某一格在畫面上的位置（測試用）
   return { hAt: (x, z) => heightAt(x, z), wetAt: (x, z) => WET ? WET(x, z) : null, dbg: () => [...units].map(([id, o]) => ({ id, vis: o.g.visible, shown: o.shown, fin: o.fin, h: o.h, x: o.g.position.x, z: o.g.position.z, y: o.g.userData.m ? o.g.userData.m.position.y : 0, ry: o.g.userData.m ? o.g.userData.m.rotation.y : 0 })), himars: HIM ? [HIM.x * 100, HIM.z * 100] : null, setOverlay, setUnits, setGhosts, setFocus, setLinks, setLabels, play, playClash, cut, cutState, cutJump, reveal, skip, flush, phase, demo, screenOf, busy: () => fxList.length > 0, say, setTime, setSkin, skin: () => skin, shot: () => { renderer.render(scene, camera); return renderer.domElement; }, resize, render,
-    turn: d => { cam.az += d; render(); }, zoom: f => { cam.dist *= f; render(); }, tilt: d => { cam.pol += d; render(); }, reset: () => { flush(); pts.clear(); pinch = 0; mid = null; Object.assign(cam, home); render(); }, view: o => { Object.assign(cam, o); render(); }, getView: () => ({ tx: cam.tx, tz: cam.tz, dist: cam.dist }) };
+    turn: d => { camTouched = true; cam.az += d; render(); }, zoom: f => { camTouched = true; cam.dist *= f; render(); }, tilt: d => { camTouched = true; cam.pol += d; render(); }, reset: () => { flush(); pts.clear(); pinch = 0; mid = null; Object.assign(cam, home()); render(); }, view: o => { camTouched = true; Object.assign(cam, o); render(); }, getView: () => ({ tx: cam.tx, tz: cam.tz, dist: cam.dist }) };
 }
 root.make3D = make3D;
 })(typeof window !== 'undefined' ? window : globalThis);

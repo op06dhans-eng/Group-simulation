@@ -16,7 +16,7 @@ body{margin:0;background:#14202b;color:#eef2f5;font-family:"Noto Sans TC","PingF
 .m3d #gl{display:block}.m3d #map{display:none}
 #mapctl{position:absolute;left:.6rem;bottom:.6rem;display:flex;gap:.3rem;z-index:5;flex-wrap:wrap;max-width:60%}
 #mapctl button{background:#12202bdd;padding:.3rem .65rem;font-size:1rem;min-width:2.4rem}
-#maptip{position:absolute;right:.6rem;bottom:.6rem;z-index:5;font-size:.78rem;color:#c5d3de;background:#12202bcc;border-radius:.4rem;padding:.2rem .5rem;pointer-events:none}
+#maptip{position:absolute;right:.6rem;bottom:.6rem;z-index:5;font-size:.78rem;max-width:36%;text-align:right;color:#c5d3de;background:#12202bcc;border-radius:.4rem;padding:.2rem .5rem;pointer-events:none}
 .v-menu #mapctl,.v-menu #maptip,.v-lobbybig #mapctl,.v-lobbybig #maptip{display:none}
 #map{max-width:100%;max-height:100%;width:auto;height:100%;border-radius:8px;user-select:none;-webkit-user-select:none}
 #panel{flex:0 0 23rem;max-width:42vw;overflow-y:auto;padding:.7rem .8rem 2rem;background:#1b2a37;border-left:1px solid #2d4152}
@@ -103,7 +103,31 @@ button.primary.blue{background:#1f5fb4;border-color:#6aa6f0}button.primary.red{b
 .passbox{text-align:center;max-width:26rem;padding:1rem}
 #toast{position:fixed;left:50%;bottom:1.5rem;transform:translateX(-50%);background:#000c;color:#fff;padding:.6rem 1rem;border-radius:.6rem;opacity:0;pointer-events:none;transition:opacity .2s;z-index:30;max-width:90vw}
 #toast.on{opacity:1}
-@media (max-width:820px){#app{flex-direction:column;height:auto;min-height:100vh}#mapwrap{flex:none}#map{height:auto;width:100%}#panel{flex:none;max-width:none;width:100%;border-left:0}}
+/* 手機直拿：地圖固定佔上面一大塊、面板在下面自己捲動（地圖不會被擠掉） */
+@media (max-width:820px) and (orientation:portrait){
+  #app{flex-direction:column;height:100vh;height:100dvh;min-height:0}
+  #mapwrap{flex:0 0 auto;height:54vh;height:54dvh;padding:3px}
+  #map{height:100%;width:auto}
+  #panel{flex:1 1 auto;min-height:0;max-width:none;width:100%;border-left:0;border-top:2px solid #2d4152;padding:.5rem .6rem 2rem}
+}
+/* 手機橫拿：地圖在左、面板在右，面板窄一點 */
+@media (max-height:520px) and (orientation:landscape){
+  #app{height:100vh;height:100dvh}
+  #panel{flex:0 0 40vw;max-width:40vw;padding:.4rem .5rem 1.5rem}
+  #mapwrap{padding:3px}
+}
+/* 小螢幕：地圖上的按鈕、圖例、快報縮小，不改變任何操作 */
+@media (max-width:820px) and (orientation:portrait),(max-height:520px) and (orientation:landscape){
+  #mapctl{left:.3rem;bottom:.3rem;gap:.2rem;max-width:calc(100% - .6rem)}
+  #mapctl button{font-size:.72rem;padding:.18rem .42rem;min-width:1.8rem}
+  #maplegend{left:.3rem;top:.3rem;gap:.4rem;padding:.15rem .4rem;font-size:.68rem}
+  #maplegend i{width:.8rem;height:.8rem}
+  #news{left:auto;right:.3rem;top:.3rem;width:58%;padding:.15rem .4rem;gap:.3rem}
+  #news b{font-size:.68rem}#news .nw span{font-size:.75rem}
+  #maptip{display:none}
+  #phase{font-size:.85rem;padding:.3rem .8rem;top:2.2rem}
+  .top{gap:.25rem;margin-bottom:.35rem}.top button{padding:.2rem .5rem;font-size:.8rem}
+}
 
 button.m.host{background:#2e5d4a;border-color:#5fc48a}
 .room{font-weight:700;color:#ffd866}
@@ -455,7 +479,7 @@ text{font-family:"Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif;po
 <body>
 <div id="app"><div id="mapwrap"><svg id="map" viewBox="0 0 1296 1136" xmlns="http://www.w3.org/2000/svg"></svg><div id="gl"></div><div id="mapctl"></div><div id="maptip"></div><div id="phase"></div><div id="maplegend"></div></div><div id="panel"></div></div>
 <div id="menu"></div><div id="pass"></div><div id="toast"></div>
-<script>window.BUILD = "84";</script>
+<script>window.BUILD = "85";</script>
 <script src="config.js?v=1"></script>
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
@@ -3154,12 +3178,12 @@ function make3D(el, MAP, cb) {
 
   // ---------- 鏡頭 ----------
   const camera = new T.PerspectiveCamera(36, 1, 0.1, 400);
-  const home = { az: 0.2, pol: 0.8, dist: 9.2, tx: W * 0.36, tz: D * 0.4 }, cam = Object.assign({}, home);       // 開場鏡頭拉近，對準灘頭、港口、淡江大橋這一帶
+  const home0 = { az: 0.2, pol: 0.8, dist: 9.2, tx: W * 0.36, tz: D * 0.4 }, home = () => { if (!el.clientWidth || !el.clientHeight) return Object.assign({}, home0); const a = el.clientWidth / el.clientHeight; return Object.assign({}, home0, a < 0.95 ? { dist: home0.dist * Math.min(1.5, 0.95 / a), tx: home0.tx - 0.4 } : {}); }, cam = home();       // 手機直拿畫面窄：開場鏡頭拉遠一點、往灘頭偏，左邊的紅軍才看得到       // 開場鏡頭拉近，對準灘頭、港口、淡江大橋這一帶
   let need = false, shadowDirty = true, camSeen = [null, null], lastT = null;
   let frameBad = 0;
   function frame() { try { frame0(); frameBad = 0; } catch (e) { need = false; oops('畫面', e); if (++frameBad === 5 && cb.onFail) setTimeout(() => cb.onFail('error'), 0); } }
   function frame0() {
-    need = false; for (const k of ['az', 'pol', 'dist', 'tx', 'tz']) if (!isFinite(cam[k])) { Object.assign(cam, home); break; }       // 鏡頭數值壞掉（不是數字）就回到預設視角，免得整個畫面再也轉不動
+    need = false; for (const k of ['az', 'pol', 'dist', 'tx', 'tz']) if (!isFinite(cam[k])) { Object.assign(cam, home()); break; }       // 鏡頭數值壞掉（不是數字）就回到預設視角，免得整個畫面再也轉不動
     renderer.shadowMap.needsUpdate = shadowDirty; shadowDirty = false; focusTick(); const idleT = performance.now() / 1000; waterU.t.value = idleT;
     for (const s of ships) { s.g.position.y = 0.006 + 0.0032 * s.k * Math.sin(idleT * 1.15 / s.k + s.ph); s.g.rotation.z = 0.02 * Math.sin(idleT * 0.85 / s.k + s.ph * 1.7); s.g.rotation.x = 0.011 * Math.sin(idleT * 0.6 + s.ph); }
     if (cb.onCam && (cam.tx !== camSeen[0] || cam.tz !== camSeen[1])) { camSeen = [cam.tx, cam.tz]; setTimeout(cb.onCam, 0); }       // 鏡頭移動了：通知小地圖更新準星
@@ -3193,7 +3217,8 @@ function make3D(el, MAP, cb) {
     renderer.render(scene, camera);
   }
   const render = () => { shadowDirty = true; if (!need) { need = true; requestAnimationFrame(frame); } };
-  function resize() { const w = el.clientWidth, h = el.clientHeight; if (!w || !h) return; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); render(); }
+  let camTouched = false;       // 玩家還沒動過鏡頭：畫面大小一變（開局、手機轉向）就重新套用開場鏡頭
+  function resize() { const w = el.clientWidth, h = el.clientHeight; if (!w || !h) return; if (!camTouched) Object.assign(cam, home()); renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); render(); }
   if (root.ResizeObserver) new ResizeObserver(resize).observe(el); root.addEventListener('resize', resize);
   // 貼圖：自然色地形 + 目前的格線、箭頭、標記
   const base = new Image(); let baseOk = false, ovImg = null, seq = 0;
@@ -3253,7 +3278,7 @@ function make3D(el, MAP, cb) {
   const dom = renderer.domElement, pts = new Map(); let moved = 0, pinch = 0, mid = null;
   const pan = (dx, dy) => { const k = cam.dist * 0.0016, rx = Math.cos(cam.az), rz = -Math.sin(cam.az), fx = -Math.sin(cam.az), fz = -Math.cos(cam.az); cam.tx += (-dx * rx + dy * fx) * k; cam.tz += (-dx * rz + dy * fz) * k; };
   dom.addEventListener('contextmenu', e => e.preventDefault());
-  dom.addEventListener('pointerdown', e => { if (e.isPrimary) pts.clear(); try { dom.setPointerCapture(e.pointerId); } catch (x) {} pts.set(e.pointerId, { x: e.clientX, y: e.clientY, b: e.button, sh: e.shiftKey }); if (pts.size === 1) moved = 0; pinch = 0; mid = null; });
+  dom.addEventListener('pointerdown', e => { camTouched = true; if (e.isPrimary) pts.clear(); try { dom.setPointerCapture(e.pointerId); } catch (x) {} pts.set(e.pointerId, { x: e.clientX, y: e.clientY, b: e.button, sh: e.shiftKey }); if (pts.size === 1) moved = 0; pinch = 0; mid = null; });
   dom.addEventListener('pointermove', e => {
     const p = pts.get(e.pointerId); if (!p) return; const dx = e.clientX - p.x, dy = e.clientY - p.y; p.x = e.clientX; p.y = e.clientY; moved += Math.abs(dx) + Math.abs(dy);
     if (cutNow) return;       // 增援登場的過場播放中：鏡頭由過場帶著走，拖曳和縮放先不理（要結束請按畫面上的「略過動畫」）
@@ -3265,7 +3290,7 @@ function make3D(el, MAP, cb) {
   dom.addEventListener('pointerup', up); dom.addEventListener('pointercancel', up); dom.addEventListener('lostpointercapture', e => { pts.delete(e.pointerId); }); root.addEventListener('blur', () => { pts.clear(); pinch = 0; mid = null; });
   // 繪圖環境被系統收回（顯示卡忙不過來、分頁被丟到背景太久）：先擋下預設行為，等它恢復再重畫；通知外面
   dom.addEventListener('webglcontextlost', e => { e.preventDefault(); if (cb.onFail) cb.onFail('lost'); }); dom.addEventListener('webglcontextrestored', () => { shadowDirty = true; render(); if (cb.onFail) cb.onFail('back'); });
-  dom.addEventListener('wheel', e => { e.preventDefault(); if (cutNow) return; cam.dist *= Math.exp(e.deltaY * 0.0012); render(); }, { passive: false });
+  dom.addEventListener('wheel', e => { e.preventDefault(); camTouched = true; if (cutNow) return; cam.dist *= Math.exp(e.deltaY * 0.0012); render(); }, { passive: false });
   const ray = new T.Raycaster();
   function pick(clientX, clientY) {
     const r = dom.getBoundingClientRect(); ray.setFromCamera(new T.Vector2((clientX - r.left) / r.width * 2 - 1, -((clientY - r.top) / r.height) * 2 + 1), camera);
@@ -3278,7 +3303,7 @@ function make3D(el, MAP, cb) {
   resize();
   function screenOf(k) { const [x, z] = hexXZ(k), v = new T.Vector3(x, heightAt(x, z), z).project(camera), r = renderer.domElement.getBoundingClientRect(); return [r.left + (v.x + 1) / 2 * r.width, r.top + (1 - v.y) / 2 * r.height]; }       // 某一格在畫面上的位置（測試用）
   return { hAt: (x, z) => heightAt(x, z), wetAt: (x, z) => WET ? WET(x, z) : null, dbg: () => [...units].map(([id, o]) => ({ id, vis: o.g.visible, shown: o.shown, fin: o.fin, h: o.h, x: o.g.position.x, z: o.g.position.z, y: o.g.userData.m ? o.g.userData.m.position.y : 0, ry: o.g.userData.m ? o.g.userData.m.rotation.y : 0 })), himars: HIM ? [HIM.x * 100, HIM.z * 100] : null, setOverlay, setUnits, setGhosts, setFocus, setLinks, setLabels, play, playClash, cut, cutState, cutJump, reveal, skip, flush, phase, demo, screenOf, busy: () => fxList.length > 0, say, setTime, setSkin, skin: () => skin, shot: () => { renderer.render(scene, camera); return renderer.domElement; }, resize, render,
-    turn: d => { cam.az += d; render(); }, zoom: f => { cam.dist *= f; render(); }, tilt: d => { cam.pol += d; render(); }, reset: () => { flush(); pts.clear(); pinch = 0; mid = null; Object.assign(cam, home); render(); }, view: o => { Object.assign(cam, o); render(); }, getView: () => ({ tx: cam.tx, tz: cam.tz, dist: cam.dist }) };
+    turn: d => { camTouched = true; cam.az += d; render(); }, zoom: f => { camTouched = true; cam.dist *= f; render(); }, tilt: d => { camTouched = true; cam.pol += d; render(); }, reset: () => { flush(); pts.clear(); pinch = 0; mid = null; Object.assign(cam, home()); render(); }, view: o => { camTouched = true; Object.assign(cam, o); render(); }, getView: () => ({ tx: cam.tx, tz: cam.tz, dist: cam.dist }) };
 }
 root.make3D = make3D;
 })(typeof window !== 'undefined' ? window : globalThis);
@@ -4074,14 +4099,14 @@ function menuHtml() {
     + '<div class="mrow">' + btn('start', 'pvb', '<b>一個人玩：我當藍軍</b><small>守方｜電腦當紅軍</small>', 'm blue') + btn('start', 'pvr', '<b>一個人玩：我當紅軍</b><small>攻方｜電腦當藍軍</small>', 'm red') + '</div>'
     + '<div class="mrow">' + btn('start', 'hot', '<b>兩組對抗（同一台裝置輪流）</b><small>藍軍先下令，再換紅軍，同時結算</small>', 'm') + btn('start', 'demo', '<b>看電腦示範一局</b><small>雙方都由電腦下令</small>', 'm') + '</div>'
     + '<div class="mrow">' + (window.FIREBASE_CONFIG || Q.get('be') === 'local' ? btn('h_open', null, '<b>連線對抗：老師開房間</b><small>紅藍兩組各用一台裝置，掃 QR 碼加入</small>', 'm host') : '<div class="dim">連線對抗（兩組各用一台裝置）要從正式網址開啟才能使用。</div>') + '</div>'
-    + '<div class="box hint first"><b>第一次玩？</b>直接選上面任何一種開始。第一回合畫面右邊會一步一步帶你下命令，不用先讀規則。' + btn('tut_set', null, '第一回合引導：' + (tutOn() ? '開' : '關'), 'sm') + '</div>'
+    + '<div class="box hint first"><b>第一次玩？</b>直接選上面任何一種開始。第一回合會有引導一步一步帶你下命令，不用先讀規則。' + btn('tut_set', null, '第一回合引導：' + (tutOn() ? '開' : '關'), 'sm') + '</div>'
     + '<details class="rules"><summary>想先看規則（三條規則、怎麼分勝負、為什麼是這裡）</summary><h3>三條規則</h3><ol><li><b>先壓制，再集中兵力突擊。</b>打同一格的部隊合併計算戰力比；被火力壓制的守軍戰力減半，2 比 1 以上就能把守軍逼退並占領。</li><li><b>兵力就是攻擊力。</b>單位損失多少兵力，攻擊力就等比例下降；殘破的部隊留在後面守據點，換完整的上去打。</li><li><b>地形是守方的朋友。</b>市區、舊市區、山地的守軍防禦加倍，裝甲攻進市區攻擊力減半；能繞就繞，不能繞就先壓制再打。</li></ol>'
     + '<h3>怎麼分勝負</h3><p>看<b>紅軍的戰果分數</b>。紅軍在 10 回合內累積到 ' + G.VP_GOAL + ' 分就獲勝；沒有達到，藍軍獲勝（分數越低，藍軍贏得越漂亮）。</p><ol><li><b>據點：</b>每回合結束時，紅軍控制台北港得 2 分、淡江大橋南端 1 分、淡江大橋北端 2 分、關渡大橋東端 2 分。</li><li><b>突破：</b>紅軍每有一個單位從「往台北」的出口離開，得 ' + G.VP_EXIT + ' 分。</li><li><b>炸橋的代價：</b>藍軍每炸一座橋，紅軍得 ' + G.VP_BLOW + ' 分。</li><li><b>殲滅：</b>每消滅對方一個單位，對自己有利 ' + G.VP_KILL + ' 分。</li></ol><p>所以紅軍光占著港口不動不會贏，藍軍光靠炸橋或放棄部隊也守不住。</p>'
     + '<h3>為什麼是這裡</h3><p>以前從河口南岸進台北，要穿過五股、新莊、三重的密集市區才到得了橋，一路被城鎮拖住。淡江大橋接通之後，拿下台北港的一方可以沿台61線直接過河，從淡水、關渡這條城鎮少得多的路往台北去。所以港口、台61線和淡江大橋，是這一局雙方都要搶的三樣東西；守方什麼時候設阻絕、什麼時候炸橋，是最難的決定。</p></details>'
     + '<p class="dim">這是為教學設計的假想情境，雙方是不具名的紅軍與藍軍。</p></div>';
 }
 function render() {
-  document.documentElement.style.fontSize = st.fs + 'px';
+  applyFs();
   const app = $('#app'); app.className = 'v-' + st.view + (st.view === 'host' && net.phase === 'lobby' ? ' v-lobbybig' : '');
   $('#menu').innerHTML = st.view === 'menu' ? menuHtml() : '';
   $('#pass').innerHTML = st.view === 'pass' ? '<div class="passbox"><h2>藍軍已經下完命令</h2><p>請把裝置交給紅軍。</p>' + btn('passok', null, '我是紅軍，開始下令', 'primary red') + '</div>' : '';
@@ -4748,6 +4773,10 @@ function verWarn(hv) {       // 老師的遊戲檔和同學開的版本不同：
   if (!el) { el = document.createElement('div'); el.id = 'verwarn'; document.body.appendChild(el); }
   el.textContent = '版本不一致：老師的遊戲是第 ' + hv + ' 版，你這邊是第 ' + window.BUILD + ' 版。請老師改用最新的遊戲檔，或重新整理這一頁。';
 }
+// 字級：手機（直拿窄螢幕或橫拿矮螢幕）自動縮成八成，玩家自己按「字＋／－」的設定照樣有效
+var SMALL = window.matchMedia ? window.matchMedia('(max-width:820px) and (orientation:portrait),(max-height:520px) and (orientation:landscape)') : null;
+function applyFs() { document.documentElement.style.fontSize = Math.round(st.fs * (SMALL && SMALL.matches ? 0.78 : 1)) + 'px'; }
+if (SMALL && SMALL.addEventListener) SMALL.addEventListener('change', applyFs);
 async function netInit() {
   net.be = await makeBackend();
   if (net.role === 'ref') {
