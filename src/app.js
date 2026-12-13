@@ -502,7 +502,7 @@ function drawMap() {
     const seenN = {}, lb = MAP.hexes.filter(h => h.name && h.t !== 'water' && !seenN[h.name] && (seenN[h.name] = 1)).map(h => { const c = ctr(G.K(h.c, h.r)); return { text: h.name, x: c[0], y: c[1], k: G.K(h.c, h.r) }; });
     for (const v of G.VP_SITE) { const own = S.control[v[0]], sub = { text: '每回合 +' + v[2] + ' 分', bg: own === 'red' ? '#d0312d' : '#1f5fb4' }, L = lb.find(x => x.k === v[0]);       // 得分據點：地名下面掛一塊直立的小牌子，顏色是目前控制的一方
       if (L) L.sub = sub; else { const c = ctr(v[0]); lb.push({ text: '', x: c[0], y: c[1], sub }); } }
-    { const c = ctr(G.SITE.port), t = portTag(); lb.push({ text: t.head, x: c[0] + 190, y: c[1] - 80, big: true, dark: true, color: t.color, up: 0.85, sub: { text: t.sub, bg: t.bg } }); }
+    { const c = ctr(G.SITE.port), t = portTag(); lb.push({ text: t.head, x: c[0] - 10, y: c[1] - 290, big: true, dark: true, color: t.color, up: 0.2, sub: { text: t.sub, bg: t.bg } }); }       // 標在港口北邊的海面上：港口附近擠滿部隊時才不會擋住棋子
     for (const e of G.EXITS) { const c = ctr(e); lb.push({ text: '突破口 ➜ 往台北（每個單位 +' + G.VP_EXIT + ' 分）', x: c[0], y: c[1] - 70, big: true, dark: true, color: '#ffd0d0', up: 0.95 }); }
     { const c = MAP.tk.campus; lb.push({ text: '★ 淡江大學｜你在這裡！', x: (c[0] - MAP.geo.e0) / MAP.geo.mpp, y: (MAP.geo.n1 - c[1]) / MAP.geo.mpp - 30, big: true, dark: true, color: '#ffe066', up: 0.55 }); }
     { const g = q => [(q[1] - MAP.geo.e0) / MAP.geo.mpp, (MAP.geo.n1 - q[2]) / MAP.geo.mpp], a = g(MAP.tk.st[4]), b = g(MAP.tk.st[1]); lb.push({ text: '淡海輕軌', x: a[0] + 60, y: a[1] - 10, color: '#1f7a45', small: true, up: 0.3 }); lb.push({ text: '台2線（淡金路）', x: b[0] + 70, y: b[1], color: '#7a4a00', small: true, up: 0.15 }); }
@@ -608,7 +608,7 @@ function bridgeBox() {
   let s = '<div class="sec">炸橋</div><div class="box brg">';
   s += '<details class="bhow"' + (st.bhowOff ? '' : ' open') + '><summary>💡 炸橋要怎麼做？（三個步驟）</summary><ol>'
     + '<li><b>工兵到位：</b>工兵連走到橋頭 2 格內（要和橋頭同一岸）。</li>'
-    + '<li><b>裝炸藥：</b>按藍色按鈕，工兵連花一整個回合裝好。</li>'
+    + '<li><b>裝炸藥：</b>選工兵連後，按橘紅色的「💥 準備爆破」，工兵連花一整個回合裝好。</li>'
     + '<li><b>引爆：</b>之後任何一回合都能按「引爆」，那回合一開始橋就斷。</li></ol>'
     + '<div class="bq"><b>工兵離開了還能炸嗎？</b>可以。炸藥裝好就一直有效，工兵連不必守在橋頭。</div>'
     + '<div class="bq"><b>什麼時候炸不了？</b>紅軍站上橋的任何一端，就來不及了。</div></details>';
@@ -692,8 +692,10 @@ function planPanel() {
         if (hx && !hx.road) N.push('它現在不在道路上：要先走到旁邊的道路格「上路」（這一步算兩格），再沿路前進。');
         N.push('走大路這回合最遠 ' + far + ' 格（滿額 ' + G.roadOf(S, sel) + ' 格）。途中遭遇敵方部隊（接敵）就必須停下，所以前面有對方時走不遠；舊市區一格算兩格。');
         s += '<div class="dim why">' + N.join('<br>') + '</div>'; }
+      if (op.eng.length) { s += '<div class="engbox"><div class="engh">⚠️ 工兵任務（只有工兵能做）</div>';
+        op.eng.forEach(e => { s += btn('eng', e.act + ':' + e.link, ({ block: '⚠️ 設置阻絕：', clear: '⚠️ 撤除阻絕：', prime: '💥 準備爆破：' })[e.act] + LINKS[e.link].name + '<small>' + ({ block: '這回合封住通道，雙方都過不去；之後可以撤除，紅軍不加分', clear: '拆掉阻絕，恢復通行', prime: '花一回合裝好炸藥，之後才能引爆；引爆時紅軍 +' + G.VP_BLOW + ' 分，橋從此不能通行' })[e.act] + '</small>', e.act === 'prime' ? 'engb boom' : 'engb'); });
+        s += '</div>'; }
       s += '<div class="legend"><span><i class="lg move"></i>一般移動（慢，哪裡都能走）</span><span><i class="lg road"></i>走大路（快，只能沿道路）</span><span><i class="lg atk"></i>攻擊</span></div>';
-      op.eng.forEach(e => { s += btn('eng', e.act + ':' + e.link, { block: '設置阻絕', clear: '撤除阻絕', prime: '準備爆破' }[e.act] + '：' + LINKS[e.link].name + (e.act === 'prime' ? '<small>花一回合裝好炸藥，之後才能引爆；引爆時紅軍 +' + G.VP_BLOW + ' 分，橋從此不能通行</small>' : '')); });
       op.attack.forEach(k => { s += btn('atk', k, '攻擊 → ' + G.hexName(k) + '（' + G.unitsAt(S, k).map(e => e.label).join('、') + '）' + (op.atkPath[k].length ? '<small>先靠上去，同一回合就打</small>' : '') + atkPreview(sel, k, op), 'atkb'); });
       // 會合：這回合走得到、已經有一個自己人的格子
       Object.keys(Object.assign({}, op.road, op.normal)).filter(k => k !== sel.k && plannedAt(k, sel.id).length === 1).forEach(k => {

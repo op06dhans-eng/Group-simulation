@@ -378,3 +378,10 @@ button.primary.danger{background:#c0461a;border-color:#ffb36b}
 .top button{white-space:nowrap}
 .top .fsb{white-space:nowrap}
 #verwarn{position:fixed;left:50%;top:.6rem;transform:translateX(-50%);z-index:99;background:#b3261e;color:#fff;font-weight:700;padding:.55rem .9rem;border-radius:.6rem;box-shadow:0 4px 18px #0008;max-width:92vw;font-size:1rem}
+.engbox{margin:.5rem 0 .7rem;padding:.55rem .6rem .3rem;border:2px solid #f0a020;border-radius:.7rem;background:linear-gradient(180deg,#3d2a08,#2a1d07);box-shadow:0 0 0 3px #f0a02022}
+.engh{font-weight:800;color:#ffd166;margin:0 0 .4rem;font-size:1.02rem}
+button.engb{background:#7a5a08;border:2px solid #ffc53d;color:#fff;font-weight:800}
+button.engb small{color:#ffe7a3}
+button.engb.boom{background:#9c2f12;border-color:#ff7a45;animation:engpulse 1.6s ease-in-out infinite}
+button.engb.boom small{color:#ffd7c2}
+@keyframes engpulse{0%,100%{box-shadow:0 0 0 0 #ff7a4555}50%{box-shadow:0 0 0 6px #ff7a4500}}
