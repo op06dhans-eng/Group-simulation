@@ -1381,7 +1381,7 @@ function cleanOrders(o) {
 function hostPublish() {
   net.seq++;
   const plan = net.phase === 'plan';
-  net.be.set('pub', { seq: net.seq, gid: net.gid, phase: net.phase, secs: net.secs, ai: net.ai, auto: net.auto, remain: plan && net.deadline ? Math.max(0, Math.round(remain())) : 0,
+  net.be.set('pub', { ver: window.BUILD || '', seq: net.seq, gid: net.gid, phase: net.phase, secs: net.secs, ai: net.ai, auto: net.auto, remain: plan && net.deadline ? Math.max(0, Math.round(remain())) : 0,
     S: net.phase === 'lobby' ? null : Object.assign({}, st.S, { ai: {} }), events: plan ? [] : st.events, lastO: plan ? null : st.lastO, before: st.before || [], lastTurn: st.lastTurn || 0 });
 }
 function hostPlan() {
@@ -1422,7 +1422,7 @@ function netAct(a, arg) {
 }
 function qrImg(url) { try { const q = window.qrcode(0, 'M'); q.addData(url); q.make(); return q.createSvgTag({ cellSize: 6, margin: 3, scalable: true }); } catch (e) { return '<div class="dim">（QR 碼元件沒有載入，請用下面的連結）</div>'; } }
 function hostPanel() {
-  const S = st.S, base = location.origin + location.pathname;
+  const S = st.S, base = joinBase();
   const link = r => base + '?role=' + r + '&room=' + net.room + (Q.get('be') === 'local' ? '&be=local' : '');
   const qr = () => '<div class="qrs">' + ['blue', 'red'].map(r => '<div class="qr ' + r + '"><b>' + SIDE[r] + '掃這裡</b>' + qrImg(link(r)) + '<a href="' + link(r) + '" target="_blank" rel="noopener">開啟' + SIDE[r] + '頁面</a></div>').join('') + '</div>';
   let s = '<div class="who res">老師主控台｜房間 ' + net.room + '</div><div class="dim" id="netst">' + esc(net.status) + '</div>';
@@ -1449,6 +1449,18 @@ function hostPanel() {
   if (net.phase === 'over') return s + reviewPanel();
   return s + resultPanel();
 }
+// QR 碼要放「同學手機打得開」的網址：老師在教室電腦直接開 HTML 檔時（本機檔案），改用網路上的正式網址
+function joinBase() {
+  const here = location.origin + location.pathname, P = window.PUBLIC_URL;
+  if (!P || Q.get('be') === 'local') return here;
+  return /^https?:$/.test(location.protocol) && here.startsWith(P.replace(/index\.html$/, '')) ? here : P;
+}
+function verWarn(hv) {       // 老師的遊戲檔和同學開的版本不同：明白提醒，免得規則不一致
+  let el = document.getElementById('verwarn'); const bad = hv && window.BUILD && hv !== window.BUILD;
+  if (!bad) { if (el) el.remove(); return; }
+  if (!el) { el = document.createElement('div'); el.id = 'verwarn'; document.body.appendChild(el); }
+  el.textContent = '版本不一致：老師的遊戲是第 ' + hv + ' 版，你這邊是第 ' + window.BUILD + ' 版。請老師改用最新的遊戲檔，或重新整理這一頁。';
+}
 async function netInit() {
   net.be = await makeBackend();
   if (net.role === 'ref') {
@@ -1468,6 +1480,7 @@ async function netInit() {
     st.view = 'lobby';
     net.be.on('pub', v => {
       if (!v || !v.S) { net.pub = null; st.S = null; st.view = 'lobby'; render(); return; }
+      verWarn(v.ver);
       const reveal = net.pub && net.pub.gid === v.gid && net.pub.S.turn === v.S.turn && net.pub.phase === 'result' && v.phase === 'over';       // 老師按了「遊戲結算」：只公布勝負，不重播動畫
       const fresh = (!net.pub || net.pub.gid !== v.gid || net.pub.S.turn !== v.S.turn || net.pub.phase !== v.phase) && !reveal;
       if (st.rp) { clearTimeout(rpT); st.rp = null; }

@@ -14,9 +14,9 @@ html = '''<!DOCTYPE html>
 </style>
 </head>
 <body>
-<div id="app"><div id="mapwrap"><svg id="map" viewBox="0 0 %d %d" xmlns="http://www.w3.org/2000/svg"></svg><div id="gl"></div><div id="mapctl"></div><div id="maptip"></div><div id="maplegend"></div></div><div id="panel"></div></div>
+<div id="app"><div id="mapwrap"><svg id="map" viewBox="0 0 %d %d" xmlns="http://www.w3.org/2000/svg"></svg><div id="gl"></div><div id="mapctl"></div><div id="maptip"></div><div id="phase"></div><div id="maplegend"></div></div><div id="panel"></div></div>
 <div id="menu"></div><div id="pass"></div><div id="toast"></div>
-<script src="config.js?v=1"></script>
+%%CONFIG%%
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>
@@ -43,4 +43,15 @@ window.MAPCSS = %s;
 </body>
 </html>
 ''' % (r('style.css'), r('mapstyle.css'), 1296, 1136, r('mapdata.js'), r('rules.js'), r('ai.js'), json.dumps(r('mapstyle.css'), ensure_ascii=False), r('models.js'), r('view3d.js'), r('app.js'))
-out.write_text(html, encoding='utf-8'); print('built', out, len(html)//1024, 'KB')
+# 第三個參數：web（預設，讀同資料夾的 config.js）或 classroom（連線設定直接寫進檔案，QR 碼指向正式網址，教室電腦直接開檔就能開房間）
+import os
+mode = sys.argv[3] if len(sys.argv) > 3 else 'web'
+build = os.environ.get('BUILD', '')
+head = '<script>window.BUILD = %s;</script>\n' % json.dumps(build)
+if mode == 'classroom':
+    cfg = pathlib.Path(sys.argv[4]).read_text(encoding='utf-8')
+    head += '<script>\n' + cfg + '\nwindow.PUBLIC_URL = "https://op06dhans-eng.github.io/Group-simulation/index.html";\n</script>'
+else:
+    head += '<script src="config.js?v=1"></script>'
+html = html.replace('%CONFIG%', head)
+out.write_text(html, encoding='utf-8'); print('built', out, mode, 'BUILD', build, len(html)//1024, 'KB')
