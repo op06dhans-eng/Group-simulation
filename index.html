@@ -2342,7 +2342,7 @@ function make3D(el, MAP, cb) {
           L.push([w * 1.12, 0.008, d * 1.15, temple ? '#e0a83a' : ['#b5553c', '#a8483a', '#7d8a8f', '#5f8f9f'][Math.floor(rnd(0, 4))], x, y + hh + 0.004, z]); } } }
     if (L.length) scene.add(merged(L)); }
   // ---------- 「你在這裡」：驚聲大樓頂上插一支會跳的大頭針 ----------
-  const youPin = (() => { const tp = campus.localToWorld(new T.Vector3(...campus.userData.top)), g = new T.Group(); g.position.set(tp.x, tp.y - 0.02, tp.z); g.scale.setScalar(0.7); scene.add(g);
+  const youPin = (() => { campus.updateMatrixWorld(true); const tp = campus.localToWorld(new T.Vector3(...campus.userData.top)), g = new T.Group(); g.position.set(tp.x, tp.y - 0.02, tp.z); g.scale.setScalar(0.7); scene.add(g);
     const pole = new T.Mesh(new T.CylinderGeometry(0.008, 0.008, 0.7, 8), LAM(0xd9d9d9)); pole.position.y = 0.35; pole.visible = false; g.add(pole);
     const head = new T.Group(); head.scale.setScalar(1.6); head.position.y = 0.2; g.add(head);
     const ball = new T.Mesh(new T.SphereGeometry(0.06, 18, 14), new T.MeshLambertMaterial({ color: 0xff3b5c, emissive: 0x551020 })); head.add(ball);
