@@ -36,7 +36,7 @@ function makeGame(MAP) {
   const SPREAD = true;        // 合攻時攻方的損失輪流扣（每次扣當下兵力最多的那個，和守方一樣）；false＝舊算法，全扣在攻擊力最高的那個單位
   const MEET = true;          // 互相攻擊只打一場（遭遇戰）；false＝舊算法，雙方各打各的、算兩場
   const RED_FAST = 'all';       // 紅軍移動力加成的對象：all＝所有單位；armor＝只有裝甲單位（戰車、重裝、空降輕裝甲、兩棲裝甲）
-  const BLUE_EXTRA = [];       // 藍軍開局多出來的單位：[類型, 名稱, 位置]
+  const BLUE_EXTRA = [['mech', '機步三營', '10,7']];       // 藍軍開局多一個機步營，放在關渡大橋東端當後方機動預備隊（2026-12-13 小幅加強藍軍：電腦對打紅軍勝率約 47% → 39%）
   const RED_PLUS = 2, RED_MP = 2, RED_ROAD = 2;       // 紅軍開局多兩組「戰車營＋步兵營」；紅軍所有單位的移動力（一般／走大路）各加 2
   // 戰果分數：每回合結束時，紅軍控制的據點各得幾分；另有突破、炸橋、殲滅的加減分。紅軍累積到 VP_GOAL 分就獲勝
   const VP_GOAL = 45, VP_SITE = [[SITE.port, '台北港', 2], [SITE.tkS, '淡江大橋南端', 1], [SITE.tkN, '淡江大橋北端', 2], [SITE.gdE, '關渡大橋東端', 2]], VP_EXIT = 3, VP_BLOW = 2, VP_KILL = 1;
