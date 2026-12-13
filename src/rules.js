@@ -284,11 +284,12 @@ function makeGame(MAP) {
       O[s] = c; });
 
     // 一、引爆
+    const blownNow = [];
     for (const id of O.blue.detonate) {
       const L = S.links[id], l = LINKS[id]; if (!L || !L.primed || L.state === 'blown') continue;
       const redEnd = [l.a, l.b].some(k => { const e = unitAt(S, k); return e && e.side === 'red'; });
       if (redEnd) { log('blowfail', '藍軍想引爆' + l.name + '，但紅軍已經占住橋頭，來不及了。', [l.a, l.b], 'blowlate'); continue; }
-      L.state = 'blown'; L.primed = false; S.stats.blown.push({ id, turn: S.turn });
+      L.state = 'blown'; L.primed = false; S.stats.blown.push({ id, turn: S.turn }); blownNow.push(id);
       log('blow', '藍軍引爆' + l.name + '。這座橋之後雙方都不能再使用。', [l.a, l.b], 'blow', { t: 'blast', link: id });
     }
     // 二、遠程火力與空中支援：打得到任何一格的對方部隊。暴露的會有損失，躲著沒暴露的只會被壓制
@@ -379,6 +380,10 @@ function makeGame(MAP) {
     movers.forEach(m => { if (m.back && m.u.str > 0) halt('full', uname(m.u) + '前面的格子站滿了，停在' + hexName(m.u.k) + '，沒有走到' + goal(m) + '。', [m.u.k]); });
     movers.forEach(m => { if (!m.done && m.i < m.path.length && m.full && m.u.str > 0) halt('full', uname(m.u) + '要去的' + hexName(m.full) + '已經站滿（一格最多兩個單位），停在' + hexName(m.u.k) + '。', [m.u.k]); });
     movers.forEach(m => { if (m.met && m.u.str > 0) halt('zoc', uname(m.u) + '原本要前往' + goal(m) + '，走到' + hexName(m.u.k) + '時遭遇敵方部隊（接敵），必須停下。', [m.u.k], 'zoc'); });
+    for (const id of blownNow) { const l = LINKS[id];       // 這回合才趕到橋頭的紅軍：說清楚橋是在回合一開始就炸斷的，不是站上橋之後才炸
+      for (const m of movers) { const u = m.u; if (u.side !== 'red' || ![l.a, l.b].includes(u.k) || startK[u.id] === u.k || m.mode === 'ford') continue;
+        const ou = O.red.units[u.id]; if (ou && ou.type === 'attack' && [l.a, l.b].includes(ou.target)) continue;       // 要攻擊對岸的，交戰那一段會說明
+        if (!ev.some(e => e.text.startsWith(uname(u)) && e.text.includes(l.name))) log('note', uname(u) + '趕到' + hexName(u.k) + '時，' + l.name + '已經在這回合一開始被藍軍炸斷，只能停在岸邊。', [u.k]); } }
     movers.forEach(m => { if (m.i > 0 && m.mode !== 'ford' && m.u.k !== startK[m.u.id]) log('moved', uname(m.u) + (m.mode === 'road' ? '走大路趕到' : '移動到') + hexName(m.u.k) + '。', [m.u.k]); });       // 一般的移動只寫進歷程紀錄，結算畫面不列，免得太長
     // 空降
     let drops = 0;
@@ -397,7 +402,9 @@ function makeGame(MAP) {
     for (const side of ['blue', 'red']) for (const id of Object.keys(O[side].units)) {
       const o = O[side].units[id], u = byId(id); if (!u || u.side !== side || o.type !== 'attack' || u.off) continue;
       const via = adjVia(S, u, o.target);
-      if (!via) { halt('late', uname(u) + '沒能推進到' + hexName(o.target) + '旁邊，這回合來不及攻擊。', [u.k]); continue; }
+      if (!via) { const br = Object.values(LINKS).find(l => l.type === 'bridge' && ((l.a === u.k && l.b === o.target) || (l.b === u.k && l.a === o.target)));       // 就在橋頭，只是橋斷了或被擋住
+        if (br && S.links[br.id].state !== 'open') halt('late', uname(u) + '到了' + hexName(u.k) + '，但' + br.name + (S.links[br.id].state === 'blown' ? '已經被炸毀' : '上有阻絕') + '，過不了河，這回合打不到' + hexName(o.target) + '。', [u.k]);
+        else halt('late', uname(u) + '沒能推進到' + hexName(o.target) + '旁邊，這回合來不及攻擊。', [u.k]); continue; }
       u.nx = '發起攻擊';
       const key = side + '|' + o.target; (groups[key] = groups[key] || { side, t: o.target, as: [] }).as.push({ u, via, hold: !!o.hold });
     }

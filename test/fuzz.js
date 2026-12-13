@@ -50,7 +50,10 @@ function check(S, pre, O, ev, ctx) {
       if (d > lim) note('一回合走太遠', ctx + ' ' + G.uname(u) + ' ' + p.k + '→' + u.k + ' 距離 ' + d + ' 上限 ' + lim);
       // 過河：沒有通著的橋、沒有渡河命令、不是兩棲，卻換了岸
       if (H[p.k].bank && H[u.k].bank && H[p.k].bank !== H[u.k].bank) { const o = (O[u.side].units || {})[u.id];
-        const bridgeOpen = Object.values(G.LINKS).some(l => l.type === 'bridge' && pre.links[l.id] === 'open' && S.links[l.id].state !== 'blown');
+        const lim2 = Math.max(G.mpOf(S, u), G.roadOf(S, u)) + 2;       // 走得到、而且整回合都通著的橋（開打前沒被炸、沒被擋）
+        const bridgeOpen = Object.values(G.LINKS).some(l => l.type === 'bridge' && pre.links[l.id] === 'open' && S.links[l.id].state !== 'blown' && [[l.a, l.b], [l.b, l.a]].some(([x, y]) => G.dist(p.k, x) + G.dist(x, y) + G.dist(y, u.k) <= lim2));
+        const blownNow = Object.values(G.LINKS).some(l => l.type === 'bridge' && S.links[l.id].state === 'blown' && pre.links[l.id] !== 'blown' && [[l.a, l.b], [l.b, l.a]].some(([x, y]) => p.k === x && u.k === y));
+        if (blownNow && !(o && o.type === 'ford')) note('炸橋同一回合還從橋上過河', ctx + ' ' + G.uname(u) + ' ' + p.k + '→' + u.k);
         const fordOK = o && o.type === 'ford';
         const viaFordLink = Object.values(G.LINKS).some(l => l.type === 'ford' && ((l.a === p.k && l.b === u.k) || (l.b === p.k && l.a === u.k)));
         if (!bridgeOpen && !fordOK && !viaFordLink) note('沒有橋也沒有渡河卻換了岸', ctx + ' ' + G.uname(u) + ' ' + p.k + '→' + u.k); } }

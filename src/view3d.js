@@ -58,9 +58,16 @@ function make3D(el, MAP, cb) {
   const terrain = new T.Mesh(geo, terrMat); terrain.receiveShadow = true; scene.add(terrain);
   // 水面：波光、明暗起伏和岸邊的浪花，只畫在有水的地方（用一張水域遮罩判斷）
   const waterU = { mask: { value: null }, t: { value: 0 } };
+  // 部隊站的位置不能在水上：用水域遮罩判斷。格子中心靠水（橋頭、河岸）時，改站到格子裡最近、四周也是陸地的位置
+  let WET = null; const ANC = new Map();
+  const dryAt = (x, z, r) => { if (WET(x, z)) return false; for (let a = 0; a < 8; a++) if (WET(x + Math.cos(a * 0.785) * r, z + Math.sin(a * 0.785) * r)) return false; return true; };
+  function anchor(x, z) { if (!WET) return [x, z]; const key = x.toFixed(3) + ',' + z.toFixed(3); let v = ANC.get(key); if (v) return v;
+    v = [x, z];
+    if (!dryAt(x, z, 0.12)) { found: for (const cl of [0.12, 0.07]) for (let rad = 0.025; rad <= 0.42; rad += 0.025) { const n = Math.max(8, Math.round(rad * 60)); for (let i = 0; i < n; i++) { const q = i / n * Math.PI * 2, px = x + Math.cos(q) * rad, pz = z + Math.sin(q) * rad; if (dryAt(px, pz, cl)) { v = [px, pz]; break found; } } } }
+    ANC.set(key, v); return v; }
   if (hm.wmask) { waterU.mask.value = new T.TextureLoader().load(hm.wmask, tx => {       // 水域遮罩載入後，才知道道路哪一段在水上（橋的位置）要斷開
       let wet = (x, z) => heightAt(x, z) <= 0.0005;
-      try { const N = 1024, c = document.createElement('canvas'); c.width = c.height = N; const g = c.getContext('2d'); g.drawImage(tx.image, 0, 0, N, N); const d = g.getImageData(0, 0, N, N).data; wet = (x, z) => { const i = Math.max(0, Math.min(N - 1, Math.round((x - X0) / SP * N))), j = Math.max(0, Math.min(N - 1, Math.round((z - Z0) / SP * N))); return d[(j * N + i) * 4] > 107; }; } catch (e) { /* 讀不到就用高度判斷 */ }
+      try { const N = 1024, c = document.createElement('canvas'); c.width = c.height = N; const g = c.getContext('2d'); g.drawImage(tx.image, 0, 0, N, N); const d = g.getImageData(0, 0, N, N).data; wet = (x, z) => { const i = Math.max(0, Math.min(N - 1, Math.round((x - X0) / SP * N))), j = Math.max(0, Math.min(N - 1, Math.round((z - Z0) / SP * N))); return d[(j * N + i) * 4] > 107; }; WET = wet; ANC.clear(); } catch (e) { /* 讀不到就用高度判斷（部隊站位就維持格子中心） */ }
       buildRoads(wet); render(); });
     const wm = new T.Mesh(new T.PlaneGeometry(SP, SP), new T.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: waterU,
       vertexShader: 'varying vec2 vUv; varying vec2 vW; void main(){ vUv = uv; vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xz; gl_Position = projectionMatrix * viewMatrix * w; }',
@@ -1361,7 +1368,7 @@ function make3D(el, MAP, cb) {
     const seen = new Set();
     for (const u of list) { seen.add(u.id); let sp = ghosts.get(u.id);
       if (!sp) { sp = new T.Sprite(new T.SpriteMaterial({ depthTest: false, transparent: true })); sp.scale.set(0.5, 0.375, 1); sp.center.set(0.5, 0); sp.renderOrder = 9; scene.add(sp); ghosts.set(u.id, sp); }
-      sp.material.map = ghostTex(u); sp.material.needsUpdate = true; const x = u.px / 100, z = u.py / 100; sp.userData.d = { x, z, y: heightAt(x, z), slot: u.slot, n: u.n }; const k = u.sel ? 1.5 : 1; sp.scale.set(0.5 * k, 0.375 * k, 1); sp.renderOrder = u.sel ? 12 : 9; sp.userData.sel = !!u.sel; }
+      sp.material.map = ghostTex(u); sp.material.needsUpdate = true; const [x, z] = anchor(u.px / 100, u.py / 100); sp.userData.d = { x, z, y: heightAt(x, z), slot: u.slot, n: u.n }; const k = u.sel ? 1.5 : 1; sp.scale.set(0.5 * k, 0.375 * k, 1); sp.renderOrder = u.sel ? 12 : 9; sp.userData.sel = !!u.sel; }
     ghosts.forEach((sp, id) => { if (!seen.has(id)) { scene.remove(sp); ghosts.delete(id); } });
     render();
   }
@@ -1424,7 +1431,7 @@ function make3D(el, MAP, cb) {
       o.u = u; o.fin = u.str; if (anim) o.shown = u.str0 != null && u.str0 > u.str ? u.str0 : null; else if (o.shown != null && o.shown <= u.str) o.shown = null;       // 結算動畫：牌子先顯示開打前的兵力，被打中的那一刻才扣
       o.tag.material.map = tagTex(o.shown != null ? Object.assign({}, u, { str: o.shown }) : u); o.tag.material.needsUpdate = true; o.tag.scale.set(u.sel ? 0.8 : 0.6, u.sel ? 0.85 : 0.6375, 1); o.tag.renderOrder = u.sel ? 11 : 10;       // 選中的單位牌子放大
       const rc = u.tgt ? 0xff2a1f : (u.sel ? 0 : (u.has ? 0x19c37d : 0)); o.ring.visible = !!rc; if (rc) o.ring.material = RM(rc);
-      const x = u.px / 100, z = u.py / 100, mid = anim && u.mid ? [u.mid[0] / 100, u.mid[1] / 100] : null, e1 = mid || [x, z], v = SPD(u.type);       // mid：開打前站的位置。先走到那裡，交戰演完再走第二段（後撤或前進）
+      const [x, z] = anchor(u.px / 100, u.py / 100), mid = anim && u.mid ? anchor(u.mid[0] / 100, u.mid[1] / 100) : null, e1 = mid || [x, z], v = SPD(u.type);       // mid：開打前站的位置。先走到那裡，交戰演完再走第二段（後撤或前進）
       o.type = u.type; o.side = u.side;
       if (o.h === undefined) { o.h = o.ht = u.aim ? headTo(x, z, u.aim[0] / 100, u.aim[1] / 100) : (u.side === 'red' ? 0.3 : Math.PI - 0.3); }       // 剛出現的部隊：面向最近的對手
       if (anim) o.mv2 = mid && o.d ? mkLeg([mid, [x, z]], v, 1e9) : null;       // 第二段的出發時間等交戰排好才知道
@@ -1433,7 +1440,7 @@ function make3D(el, MAP, cb) {
         const m = mkLeg([[o.d.x, o.d.z]].concat((u.via || []).map(p => [p[0] / 100, p[1] / 100])).concat([e1]), v, now() + 0.2 + (delay || 0));
         const df = Math.abs(angd(headTo(m.pts[0][0], m.pts[0][1], m.pts[1][0], m.pts[1][1]), o.h)); m.turn = df > 0.3 ? df / TURN : 0; o.mv = m; moveEnd = Math.max(moveEnd, 0.2 + (delay || 0) + m.turn + m.dur);
       }
-      o.d = { id: u.id, k: u.k, x, z, y: heightAt(x, z) + 0.01, slot: u.slot, n: u.n };
+      o.d = { id: u.id, k: u.k, x, z, cx: u.px / 100, cz: u.py / 100, y: heightAt(x, z) + 0.01, slot: u.slot, n: u.n };
       if (o.g.userData.heli) { const up = Math.max(0.013, roofAt(x, z, 0.3) - o.d.y + 0.03), hv = (up + 0.058) / 1.42, hg = o.g.userData.heli, rp = o.g.userData.rope; hg.position.y = hv; rp.visible = up > 0.08; rp.scale.y = Math.max(0.01, hv - 0.03); o.tag.position.y = Math.max(0.4, up + 0.26); }       // 直升機：腳下有樓房就停在樓頂上方，放繩子下來；空地就落地
     }
     units.forEach((o, id) => { if (seen.has(id)) return; if (anim || o.dying) { o.dying = true; return; } scene.remove(o.g); units.delete(id); });       // 被打掉的單位：有動畫要播時先留著，等輪到它那一段演完才消失（由 playClash 安排）
@@ -1883,7 +1890,11 @@ function make3D(el, MAP, cb) {
       if (!o.mv && o.mv2 && !run(o.mv2)) o.mv2 = null;
       if (o.act) { const a = o.act; if (tNow >= a.t1) o.act = null; else if (tNow >= a.t0 && !o.mv) o.ht = Math.atan2(-a.dz, a.dx); }       // 交戰中：轉向對手，位置不動
       const df = angd(o.ht, o.h); o.h += Math.max(-TURN * dt, Math.min(TURN * dt, df));       // 朝向用固定的速度慢慢轉過去，不會瞬間跳
-      o.g.position.set(x + rx * off, y, z + rz * off); o.g.scale.setScalar(d.n > 2 ? 0.6 : d.n > 1 ? 0.76 : 1);
+      let ox = rx * off, oz = rz * off;
+      if (!o.mv && !o.mv2 && WET) { [x, z] = anchor(d.cx, d.cz);       // 停著的部隊：站在岸上；同格錯開後如果落水，就縮小間距或改成前後錯開
+        if (off) { const tries = [[ox, oz], [ox * 0.6, oz * 0.6], [-rz * off, rx * off], [rz * off, -rx * off], [ox * 0.3, oz * 0.3], [0, 0]]; for (const t of tries) if (dryAt(x + t[0], z + t[1], 0.05)) { ox = t[0]; oz = t[1]; break; } }
+        y = heightAt(x + ox, z + oz) + 0.01; }
+      o.g.position.set(x + ox, y, z + oz); o.g.scale.setScalar(d.n > 2 ? 0.6 : d.n > 1 ? 0.76 : 1);
       const ud = o.g.userData; if (ud.m) { ud.m.rotation.y = o.h; ud.m.position.y = -0.058 - (o.sink || 0); ud.m.scale.setScalar(d.n > 1 ? 1.14 : 1.42); } });       // 沒有任務的部隊完全靜止
     { const fx = Math.sin(cam.az) * 0.24, fz = Math.cos(cam.az) * 0.24;       // 影子棋子排在那一格靠鏡頭的這一側，不擋住原本站在那裡的棋子
       ghosts.forEach(sp => { const d = sp.userData.d, off = (d.slot - (d.n - 1) / 2) * (d.n > 2 ? 0.31 : 0.45); sp.position.set(d.x + rx * off + fx, d.y + 0.03, d.z + rz * off + fz); }); }
@@ -1974,7 +1985,7 @@ function make3D(el, MAP, cb) {
   }
   resize();
   function screenOf(k) { const [x, z] = hexXZ(k), v = new T.Vector3(x, heightAt(x, z), z).project(camera), r = renderer.domElement.getBoundingClientRect(); return [r.left + (v.x + 1) / 2 * r.width, r.top + (1 - v.y) / 2 * r.height]; }       // 某一格在畫面上的位置（測試用）
-  return { dbg: () => [...units].map(([id, o]) => ({ id, vis: o.g.visible, shown: o.shown, fin: o.fin, h: o.h, x: o.g.position.x, z: o.g.position.z, y: o.g.userData.m ? o.g.userData.m.position.y : 0, ry: o.g.userData.m ? o.g.userData.m.rotation.y : 0 })), himars: HIM ? [HIM.x * 100, HIM.z * 100] : null, setOverlay, setUnits, setGhosts, setFocus, setLinks, setLabels, play, playClash, cut, cutState, cutJump, reveal, skip, flush, phase, demo, screenOf, busy: () => fxList.length > 0, say, setTime, setSkin, skin: () => skin, shot: () => { renderer.render(scene, camera); return renderer.domElement; }, resize, render,
+  return { hAt: (x, z) => heightAt(x, z), wetAt: (x, z) => WET ? WET(x, z) : null, dbg: () => [...units].map(([id, o]) => ({ id, vis: o.g.visible, shown: o.shown, fin: o.fin, h: o.h, x: o.g.position.x, z: o.g.position.z, y: o.g.userData.m ? o.g.userData.m.position.y : 0, ry: o.g.userData.m ? o.g.userData.m.rotation.y : 0 })), himars: HIM ? [HIM.x * 100, HIM.z * 100] : null, setOverlay, setUnits, setGhosts, setFocus, setLinks, setLabels, play, playClash, cut, cutState, cutJump, reveal, skip, flush, phase, demo, screenOf, busy: () => fxList.length > 0, say, setTime, setSkin, skin: () => skin, shot: () => { renderer.render(scene, camera); return renderer.domElement; }, resize, render,
     turn: d => { cam.az += d; render(); }, zoom: f => { cam.dist *= f; render(); }, tilt: d => { cam.pol += d; render(); }, reset: () => { flush(); pts.clear(); pinch = 0; mid = null; Object.assign(cam, home); render(); }, view: o => { Object.assign(cam, o); render(); }, getView: () => ({ tx: cam.tx, tz: cam.tz, dist: cam.dist }) };
 }
 root.make3D = make3D;
