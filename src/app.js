@@ -235,7 +235,7 @@ function pick3(hits, hexK, ex) {
 }
 function act(a, arg) {
   const S = st.S, o = st.O && st.O[st.side];
-  if (a === 'menu') { if (ONLINE) { location.href = location.pathname; return; } clearTimeout(rpT); st.rp = null; st.tut = null; st.view = 'menu'; }
+  if (a === 'menu') { if (ONLINE) { location.href = location.pathname + '?nocover=1'; return; } clearTimeout(rpT); st.rp = null; st.tut = null; st.view = 'menu'; }
   else if (a.startsWith('h_') || a === 'unsend') { netAct(a, arg); return; }
   else if (a === 'start') { start({ pvb: { blue: 'human', red: 'ai' }, pvr: { blue: 'ai', red: 'human' }, hot: { blue: 'human', red: 'human' }, demo: { blue: 'ai', red: 'ai' } }[arg]); return; }
   else if (a === 'submit') { if (st.view === 'plan' && !st.noAsk && safeGet('ts_noask') !== '1' && st.ctl[st.side] === 'human' && (idleUnits().length || supLeft('fire') > 0 || supLeft('arty') > 0)) { st.ask = true; render(); return; } st.ask = false; if (st.view === 'plan' && st.ctl[st.side] === 'human' && detList().length) { st.askDet = true; render(); return; } submit(); return; }
@@ -1516,5 +1516,6 @@ async function netInit() {
   render();
 }
 window.TS = { v3: () => V3, st, G, AI, start, act, onHex, net, view: o => V3 && V3.view(o), fx: q => V3 && V3.play(q), fxBusy: () => !!(V3 && V3.busy()), screenOf: k => V3 && V3.screenOf(k), demo: (a, b, c, d) => V3 && V3.demo(a, b, c, d) };
+{ const cov = $('#cover'); if (cov) { if (ONLINE || Q.has('nocover')) cov.remove(); else { const go = () => { cov.classList.add('out'); setTimeout(() => cov.remove(), 380); }; $('#coverGo').onclick = go; } } }
 if (ONLINE) netInit(); else render();
 })();

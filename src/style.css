@@ -385,3 +385,26 @@ button.engb small{color:#ffe7a3}
 button.engb.boom{background:#9c2f12;border-color:#ff7a45;animation:engpulse 1.6s ease-in-out infinite}
 button.engb.boom small{color:#ffd7c2}
 @keyframes engpulse{0%,100%{box-shadow:0 0 0 0 #ff7a4555}50%{box-shadow:0 0 0 6px #ff7a4500}}
+
+/* 開場封面（學術簡約・黑底白字） */
+#cover{position:fixed;inset:0;z-index:10000;background:#121316;color:#f4f1ea;overflow:auto;display:flex;font-family:'Noto Sans TC','PingFang TC','Microsoft JhengHei',sans-serif;transition:opacity .35s}
+#cover.out{opacity:0;pointer-events:none}
+#cover .cv{margin:auto;width:min(1200px,100%);min-height:100%;box-sizing:border-box;padding:clamp(18px,4vw,56px) clamp(18px,5vw,64px);display:flex;flex-direction:column}
+#cover .cv-mut{color:#a9a7a1}
+#cover .cv-top{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;padding-bottom:14px;border-bottom:2px solid #f4f1ea;font-size:clamp(13px,1.5vw,18px);font-weight:700;letter-spacing:2px}
+#cover .cv-top .cv-mut{font-weight:500}
+#cover .cv-main{flex:1 1 auto;display:flex;flex-wrap:wrap;gap:clamp(24px,4vw,56px);align-items:center;padding:clamp(22px,4vh,44px) 0}
+#cover .cv-txt{flex:1 1 400px;min-width:0;display:flex;flex-direction:column;gap:clamp(14px,2.2vh,22px)}
+#cover h1{margin:0;font-family:'Noto Serif TC','Songti TC','PMingLiU',serif;font-size:clamp(46px,7vw,86px);font-weight:900;line-height:1.15;color:#f4f1ea}
+#cover p{margin:0;font-size:clamp(16px,1.7vw,21px);line-height:1.7;color:#d4d1ca;max-width:34em}
+#cover .cv-go{display:flex;align-items:center;flex-wrap:wrap;gap:14px 24px;margin-top:6px;font-size:clamp(14px,1.4vw,17px)}
+#coverGo{display:inline-flex;align-items:center;gap:12px;padding:16px 38px;border:0;border-radius:999px;background:#f4f1ea;color:#121316;font-family:inherit;font-size:clamp(20px,2vw,24px);font-weight:700;line-height:1;cursor:pointer;transition:transform .15s,background .15s}
+#coverGo:hover{background:#fff;transform:translateY(-1px)}
+#coverGo:focus-visible{outline:3px solid #f4f1ea;outline-offset:4px}
+#cover .cv-pic{flex:1 1 380px;min-width:0;margin:0;display:flex;flex-direction:column;gap:10px}
+#cover .cv-pic img{display:block;width:100%;aspect-ratio:1000/525;height:auto;object-fit:cover;border-radius:6px}
+#cover figcaption{font-size:clamp(12px,1.2vw,15px)}
+#cover .cv-bot{display:flex;justify-content:space-between;align-items:center;gap:8px 16px;flex-wrap:wrap;padding-top:14px;border-top:1px solid #3c3e44;font-size:clamp(13px,1.4vw,17px)}
+#cover .cv-bot b{font-weight:700}
+#cover .nw{white-space:nowrap}
+@media (max-height:500px) and (orientation:landscape){#cover h1{font-size:44px}#cover .cv-main{padding:16px 0}}
