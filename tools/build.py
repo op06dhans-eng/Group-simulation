@@ -18,7 +18,7 @@ html = '''<!DOCTYPE html>
 <div id="cover" role="dialog" aria-label="遊戲封面"><div class="cv">
 <div class="cv-top"><span>淡江大學國際事務與戰略研究所</span><span class="cv-mut">兵棋推演教學遊戲</span></div>
 <div class="cv-main"><div class="cv-txt">
-<h1>淡水河口<br>紅藍對抗</h1>
+<h1>淡水河口<br><span class="cv-r">紅</span><span class="cv-b">藍</span>對抗</h1>
 <p>一場十回合的攻防推演。攻方要拿下台北港、突破河口；守方要在援軍抵達前，用阻滯與炸橋爭取時間。在操作中理解縱深防禦、機動與火力的取捨。</p>
 <div class="cv-go"><button id="coverGo" type="button">進入遊戲<svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button><span class="cv-mut">約 25 分鐘｜分紅藍兩組對抗</span></div>
 </div><figure class="cv-pic"><img src="%%COVERIMG%%" alt="遊戲畫面：淡水河口立體戰場"><figcaption class="cv-mut">遊戲畫面：台北港、淡江大橋至關渡一帶的立體戰場</figcaption></figure></div>

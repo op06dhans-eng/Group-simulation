@@ -407,4 +407,5 @@ button.engb.boom small{color:#ffd7c2}
 #cover .cv-bot{display:flex;justify-content:space-between;align-items:center;gap:8px 16px;flex-wrap:wrap;padding-top:14px;border-top:1px solid #3c3e44;font-size:clamp(13px,1.4vw,17px)}
 #cover .cv-bot b{font-weight:700}
 #cover .nw{white-space:nowrap}
+#cover .cv-r{color:#ef4444}#cover .cv-b{color:#4f8ff7}
 @media (max-height:500px) and (orientation:landscape){#cover h1{font-size:44px}#cover .cv-main{padding:16px 0}}
