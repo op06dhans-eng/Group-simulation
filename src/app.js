@@ -237,7 +237,7 @@ function act(a, arg) {
   const S = st.S, o = st.O && st.O[st.side];
   if (a === 'menu') { if (ONLINE) { location.href = location.pathname + '?nocover=1'; return; } clearTimeout(rpT); st.rp = null; st.tut = null; st.view = 'menu'; }
   else if (a.startsWith('h_') || a === 'unsend') { netAct(a, arg); return; }
-  else if (a === 'start') { start({ pvb: { blue: 'human', red: 'ai' }, pvr: { blue: 'ai', red: 'human' }, hot: { blue: 'human', red: 'human' }, demo: { blue: 'ai', red: 'ai' } }[arg]); return; }
+  else if (a === 'start') { stat('start', { m: arg }); start({ pvb: { blue: 'human', red: 'ai' }, pvr: { blue: 'ai', red: 'human' }, hot: { blue: 'human', red: 'human' }, demo: { blue: 'ai', red: 'ai' } }[arg]); return; }
   else if (a === 'submit') { if (st.view === 'plan' && !st.noAsk && safeGet('ts_noask') !== '1' && st.ctl[st.side] === 'human' && (idleUnits().length || supLeft('fire') > 0 || supLeft('arty') > 0)) { st.ask = true; render(); return; } st.ask = false; if (st.view === 'plan' && st.ctl[st.side] === 'human' && detList().length) { st.askDet = true; render(); return; } submit(); return; }
   else if (a === 'submit2') { st.ask = false; if (st.view === 'plan' && st.ctl[st.side] === 'human' && detList().length) { st.askDet = true; render(); return; } submit(); return; }
   else if (a === 'submit3') { st.askDet = false; submit(); return; }
@@ -258,7 +258,7 @@ function act(a, arg) {
   else if (a === 'recut') { if (V3 && V3.cut && !V3.busy()) V3.cut(st.events.filter(e => e.k === 'reinf' && e.fx && e.fx.how).map(e => e.fx)); return; }
   else if (a === 'next') { st.tut = null;
     if (V3 && V3.flush) V3.flush();       // 動畫還沒播完就按下一回合：剩下的直接收掉，不要拖到下令階段
-    if (ONLINE) { netAct('h_next'); return; } if (st.S.over) { st.settled = true; st.view = 'over'; } else { beginTurn(); return; } }
+    if (ONLINE) { netAct('h_next'); return; } if (st.S.over) { if (!st.settled) stat('end', { win: st.S.over.winner, turn: st.S.over.turn, m: st.ctl.red === 'human' && st.ctl.blue === 'human' ? 'hot' : st.ctl.red === 'human' ? 'pvr' : st.ctl.blue === 'human' ? 'pvb' : 'demo' }); st.settled = true; st.view = 'over'; } else { beginTurn(); return; } }
   else if (a === 'demo') { runTurn(); return; }
   else if (a === 'sel') { st.sel = arg; st.pend = null; const u = S.units.find(x => x.id === arg); if (u && u.off && st.view === 'plan') st.pend = { kind: 'land', id: arg }; }       // 場外的空降單位：一選就亮出可以空降的格子
   else if (a === 'hold') { delete o.units[st.sel]; if (st.pend && st.pend.kind === 'land') { st.pend = null; st.sel = null; } }
@@ -1358,9 +1358,9 @@ async function makeBackend() {
   if (cfg) {
     try {
       const fb = 'https://www.gstatic.com/firebasejs/10.12.2/';
-      const { initializeApp } = await import(fb + 'firebase-app.js');
+      const { initializeApp, getApps } = await import(fb + 'firebase-app.js');
       const { getDatabase, ref, onValue, set } = await import(fb + 'firebase-database.js');
-      const db = getDatabase(initializeApp(cfg));
+      const db = getDatabase(getApps()[0] || initializeApp(cfg));
       onValue(ref(db, '.info/connected'), x => setNet(x.val() ? '已連線' : '連線中，請稍候…'));
       const R = q => ref(db, pre + q);
       return { set: (q, v) => set(R(q), v == null ? null : JSON.stringify(v)).catch(e => setNet('連線錯誤：' + e.message)),
@@ -1408,7 +1408,7 @@ function netSubmit(done) {
   net.sent = done; st.sel = null; st.pend = null; st.view = done ? 'wait' : 'plan'; render();
 }
 function netAct(a, arg) {
-  if (a === 'h_open') { const r = Array.from({ length: 4 }, () => 'ABCDEFGHJKMNPQRSTUVWXYZ'[Math.floor(Math.random() * 23)]).join(''); location.href = location.pathname + '?role=ref&room=' + r + (Q.get('be') === 'local' ? '&be=local' : ''); return; }
+  if (a === 'h_open') { const r = Array.from({ length: 4 }, () => 'ABCDEFGHJKMNPQRSTUVWXYZ'[Math.floor(Math.random() * 23)]).join(''); stat('room', { room: r }); location.href = location.pathname + '?role=ref&room=' + r + (Q.get('be') === 'local' ? '&be=local' : ''); return; }
   if (a === 'unsend') { netSubmit(false); return; }
   if (net.role !== 'ref') return;
   if (a === 'h_secs') { net.secs = +arg; }
@@ -1417,7 +1417,7 @@ function netAct(a, arg) {
   else if (a === 'h_ai') { net.ai = arg; }
   else if (a === 'h_start') { st.S = G.newState((Math.random() * 1e9) | 0); net.gid = Date.now(); st.hist = []; st.settled = false; st.rec = []; st.rp = null; st.cardUrl = null; st.events = []; st.lastO = null; st.before = []; st.seen = {}; net.showQr = false; net.hide = false; hostPlan(); return; }
   else if (a === 'h_now') { hostResolve(); return; }
-  else if (a === 'h_next') { if (net.phase === 'result') { if (st.S.over) { net.phase = 'over'; st.settled = true; hostPublish(); render(); } else hostPlan(); } return; }
+  else if (a === 'h_next') { if (net.phase === 'result') { if (st.S.over) { stat('end', { win: st.S.over.winner, turn: st.S.over.turn, m: 'net', room: net.room }); net.phase = 'over'; st.settled = true; hostPublish(); render(); } else hostPlan(); } return; }
   else if (a === 'h_lobby') { net.phase = 'lobby'; st.S = G.newState(1); st.events = []; st.lastO = null; st.cardUrl = null; hostPublish(); }
   else if (a === 'h_qr') { net.showQr = !net.showQr; }
   render();
@@ -1515,7 +1515,74 @@ async function netInit() {
   }, 1000);
   render();
 }
+
+// ---------- 開啟紀錄：不記 IP，只記時間、裝置類型、來源、版本與一組隨機的裝置代號 ----------
+const STATP = 'hong/TS1stat';
+let statDbP = null;
+function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+function lsSet(k, v) { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) { /* 忽略 */ } }
+function devId() { let d = lsGet('ts_dev'); if (!d) { d = Math.random().toString(36).slice(2, 8).toUpperCase(); lsSet('ts_dev', d); } return d; }
+function devKind() { const tp = navigator.maxTouchPoints || 0, w = Math.min(screen.width, screen.height); if (/iPad/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && tp > 1)) return '平板'; if (tp > 0) return w < 600 ? '手機' : '平板'; return '電腦'; }
+function statOn() { return !!window.FIREBASE_CONFIG && Q.get('be') !== 'local' && !Q.has('stats') && !Q.has('nostat') && lsGet('ts_nostat') !== '1' && !/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname); }
+function statDb() {
+  if (!statDbP) statDbP = (async () => {
+    const fb = 'https://www.gstatic.com/firebasejs/10.12.2/';
+    const { initializeApp, getApps } = await import(fb + 'firebase-app.js');
+    const d = await import(fb + 'firebase-database.js');
+    return { d, db: d.getDatabase(getApps()[0] || initializeApp(window.FIREBASE_CONFIG)) };
+  })();
+  return statDbP;
+}
+function stat(k, x) {
+  if (!statOn()) return;
+  const rec = Object.assign({ k, t: Date.now(), dev: devKind(), id: devId(), src: location.protocol === 'file:' ? '教室檔' : '網址', v: window.BUILD || '' }, x || {});
+  statDb().then(({ d, db }) => d.set(d.push(d.ref(db, STATP)), JSON.stringify(rec))).catch(() => { /* 統計失敗不影響遊戲 */ });
+}
+const MODE = { pvb: '單人當藍軍', pvr: '單人當紅軍', hot: '同機兩組', demo: '看電腦示範', net: '連線對抗' };
+const KIND = { open: '打開遊戲', join: '進入連線房間', start: '開始一局', room: '開房間', end: '打完一局' };
+function statsPage() {
+  const cov = $('#cover'); if (cov) cov.remove();
+  document.title = '開啟紀錄｜淡水河口：紅藍對抗';
+  const me = devId(), box = $('#menu');
+  const d0 = new Date(Date.now() - 6 * 864e5), iso = x => x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0');
+  let from = Q.get('from') || iso(d0), hideMe = false, rows = null, err = '';
+  const day = ms => iso(new Date(ms)), hm = ms => { const x = new Date(ms); return (x.getMonth() + 1) + '/' + x.getDate() + ' ' + String(x.getHours()).padStart(2, '0') + ':' + String(x.getMinutes()).padStart(2, '0'); };
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  function draw() {
+    let h = '<div class="menu stats"><h1>遊戲開啟紀錄（老師用）</h1><p class="sub">只記時間、裝置類型（電腦／平板／手機）、從網址還是教室檔打開、版本，以及每台裝置自己產生的隨機代號；不記 IP，也不記姓名。</p>';
+    h += '<div class="box"><label>從 <input type="date" id="stFrom" value="' + from + '"></label>　<label><input type="checkbox" id="stHide"' + (hideMe ? ' checked' : '') + '> 不算這台裝置（代號 ' + me + '）</label>　<button class="sm" id="stReload">重新讀取</button></div>';
+    h += '<div class="box">這台裝置目前' + (lsGet('ts_nostat') === '1' ? '<b>不會</b>被記錄。<button class="sm" id="stMe">恢復記錄這台</button>' : '<b>會</b>被記錄。<button class="sm" id="stMe">這台以後不要記（自己測試用）</button>') + '</div>';
+    if (err) h += '<div class="box hint">' + esc(err) + '</div>';
+    if (!rows) { box.innerHTML = h + '<p>讀取中…</p></div>'; bind(); return; }
+    const t0 = new Date(from + 'T00:00:00').getTime() || 0;
+    const R = rows.filter(r => r.t >= t0 && !(hideMe && r.id === me));
+    const days = {}; R.forEach(r => { const k = day(r.t); const o = days[k] = days[k] || { open: 0, join: 0, start: 0, room: 0, end: 0, ids: new Set(), others: new Set() }; o[r.k] = (o[r.k] || 0) + 1; o.ids.add(r.id); if (r.id !== me) o.others.add(r.id); });
+    const all = new Set(R.map(r => r.id)), oth = new Set(R.filter(r => r.id !== me).map(r => r.id));
+    h += '<div class="box"><b>' + from + ' 起：</b>打開 ' + R.filter(r => r.k === 'open').length + ' 次、開始 ' + R.filter(r => r.k === 'start').length + ' 局、打完 ' + R.filter(r => r.k === 'end').length + ' 局、開房間 ' + R.filter(r => r.k === 'room').length + ' 次；共 ' + all.size + ' 台不同裝置，其中 <b>' + oth.size + ' 台不是這台</b>。</div>';
+    h += '<table class="sttab"><tr><th>日期</th><th>打開</th><th>開始一局</th><th>打完</th><th>開房間</th><th>進入連線房間</th><th>不同裝置</th></tr>' + Object.keys(days).sort().reverse().map(k => { const o = days[k]; return '<tr><td>' + k + '</td><td>' + o.open + '</td><td>' + o.start + '</td><td>' + o.end + '</td><td>' + o.room + '</td><td>' + o.join + '</td><td>' + o.ids.size + '</td></tr>'; }).join('') + (R.length ? '' : '<tr><td colspan="7">這段期間沒有紀錄</td></tr>') + '</table>';
+    h += '<h3>最近 80 筆</h3><table class="sttab"><tr><th>時間</th><th>事件</th><th>內容</th><th>裝置</th><th>來源</th><th>版本</th></tr>' + R.slice(-80).reverse().map(r => '<tr><td>' + hm(r.t) + '</td><td>' + (KIND[r.k] || esc(r.k)) + '</td><td>' + esc([MODE[r.m] || '', r.room ? '房間 ' + r.room : '', r.role ? ({ ref: '老師端', red: '紅軍', blue: '藍軍' }[r.role] || r.role) : '', r.win ? (r.win === 'red' ? '紅軍勝' : '藍軍勝') + '（第 ' + r.turn + ' 回合）' : ''].filter(Boolean).join('｜')) + '</td><td>' + esc(r.dev) + ' ' + esc(r.id) + (r.id === me ? '（這台）' : '') + '</td><td>' + esc(r.src) + '</td><td>' + esc(r.v) + '</td></tr>').join('') + '</table>';
+    h += '<p class="dim"><button class="sm" id="stBack">回到遊戲</button></p></div>';
+    box.innerHTML = h; bind();
+  }
+  function bind() {
+    const f = $('#stFrom'); if (f) f.onchange = () => { from = f.value; draw(); };
+    const c = $('#stHide'); if (c) c.onchange = () => { hideMe = c.checked; draw(); };
+    const r = $('#stReload'); if (r) r.onclick = load;
+    const m = $('#stMe'); if (m) m.onclick = () => { lsSet('ts_nostat', lsGet('ts_nostat') === '1' ? null : '1'); draw(); };
+    const b = $('#stBack'); if (b) b.onclick = () => { location.href = location.pathname; };
+  }
+  async function load() {
+    rows = null; err = ''; draw();
+    if (!window.FIREBASE_CONFIG) { rows = []; err = '這個版本沒有連線設定，請從正式網址或教室連線檔打開這一頁。'; draw(); return; }
+    try {
+      const { d, db } = await statDb(); const s = await d.get(d.ref(db, STATP)); const v = s.val() || {};
+      rows = Object.values(v).map(x => { try { return JSON.parse(x); } catch (e) { return null; } }).filter(x => x && x.t).sort((a, b) => a.t - b.t);
+    } catch (e) { rows = []; err = '讀不到紀錄：' + e.message; }
+    draw();
+  }
+  $('#app').style.display = 'none'; load();
+}
 window.TS = { v3: () => V3, st, G, AI, start, act, onHex, net, view: o => V3 && V3.view(o), fx: q => V3 && V3.play(q), fxBusy: () => !!(V3 && V3.busy()), screenOf: k => V3 && V3.screenOf(k), demo: (a, b, c, d) => V3 && V3.demo(a, b, c, d) };
 { const cov = $('#cover'); if (cov) { if (ONLINE || Q.has('nocover')) cov.remove(); else { const go = () => { cov.classList.add('out'); setTimeout(() => cov.remove(), 380); }; $('#coverGo').onclick = go; } } }
-if (ONLINE) netInit(); else render();
+if (Q.has('stats')) statsPage(); else { if (ONLINE) netInit(); else render(); setTimeout(() => stat(ONLINE ? 'join' : 'open', ONLINE ? { role: net.role, room: net.room } : null), 1500); }
 })();

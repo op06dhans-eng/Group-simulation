@@ -409,3 +409,9 @@ button.engb.boom small{color:#ffd7c2}
 #cover .nw{white-space:nowrap}
 #cover .cv-r{color:#ef4444}#cover .cv-b{color:#4f8ff7}
 @media (max-height:500px) and (orientation:landscape){#cover h1{font-size:44px}#cover .cv-main{padding:16px 0}}
+
+/* 開啟紀錄頁 */
+.stats .sttab{width:100%;border-collapse:collapse;margin:.6rem 0 1.2rem;font-size:.92rem}
+.stats .sttab th,.stats .sttab td{border-bottom:1px solid rgba(128,128,128,.3);padding:.35rem .5rem;text-align:left;vertical-align:top}
+.stats .sttab th{font-weight:700;white-space:nowrap}
+.stats label{white-space:nowrap}
